@@ -1677,6 +1677,9 @@ float shadowF(){
 }
 void main(){
   uint tile = v_mat.x, em = v_mat.w;
+  // Material 12 keeps the sign atlas lighting on after closing.
+  bool allDaySign = (tile == 9u || tile == 104u) && em == 12u;
+  if (allDaySign) em = 0u;
   if(tile==108u){
     if(v_wpos.z>=700.0)discard;
     tile=14u;
@@ -1852,14 +1855,14 @@ void main(){
     alb *= sponsor; emis += sponsor * u_night * 0.18;
   }
   else if (tile == 105u) { vec3 s = texture(u_siput, v_uv).rgb; alb *= s; if (v_uv.y > 0.9375) emis += s * (0.025 + u_night * 0.35); }
-  else if (tile == 104u) { vec3 s = texture(u_siput, vec2(v_uv.x * 0.5, v_uv.y)).rgb; alb *= s; emis += s * (0.08 + u_night * 0.9)*(1.0-u_closed); }
+  else if (tile == 104u) { vec3 s = texture(u_siput, vec2(v_uv.x * 0.5, v_uv.y)).rgb; alb *= s; emis += s * (0.08 + u_night * 0.9)*(allDaySign ? 1.0 : 1.0-u_closed); }
   else if (tile < 64u) {
     float t = float(tile);
     alb *= atl(u_atlas, t, v_uv).rgb;
     vec4 pr = atl(u_prop, t, v_uv);
     gloss = pr.r;
     emis = atl(u_emi, t, v_uv).rgb * u_night * 1.7;
-    if(tile==9u)emis*=1.0-u_closed;
+    if(tile==9u && !allDaySign)emis*=1.0-u_closed;
     if (tile == 14u) {
       vec2 q = abs(v_wpos.xz - floor(v_wpos.xz / BP + 0.5) * BP);
       float tr = (q.x < 7.0 && q.y > 7.0) ? trackF(q.x) : ((q.y < 7.0 && q.x > 7.0) ? trackF(q.y) : 0.0);
@@ -2131,7 +2134,22 @@ function bodyTopY(S, z, x) {
 }
 function halfWidthAt(S, z, y) {
   const p = sec(S, z); if (p.w <= 1e-4) return 0;
-  const yn = (y - p.yc) / p.hh; if (yn >= 1 || yn <= -1) return 0;
+  let yn = (y - p.yc) / p.hh;
+  // The Merpati's lamp seals follow the crowned shoulders. Invert the
+  // vertical offset in ringXY before projecting a point onto the shell.
+  if (yn > 0 && S.d?.merpatiStock) {
+    const k = S.crown / Math.max(.2, p.hh);
+    if (yn >= 1 + k) return 0;
+    let lo = Math.max(0, yn - k), hi = Math.min(1, yn);
+    for (let j = 0; j < 12; j++) {
+      const t = (lo + hi) / 2;
+      const x2 = (1 - t ** S.nTop) ** (2 / S.nTop);
+      if (t + k * t * t * (1 - x2) < yn) lo = t;
+      else hi = t;
+    }
+    yn = (lo + hi) / 2;
+  }
+  if (yn >= 1 || yn <= -1) return 0;
   const n = yn > 0 ? S.nTop : S.nBot;
   return p.w * Math.pow(1 - Math.pow(Math.abs(yn), n), 1 / n) * (1 - S.tumble * Math.max(yn, 0) ** 2);
 }
@@ -2347,21 +2365,23 @@ function project001Nose(g, seam) {
 // Profile stations aligned to the reference's wheel centres. Each section gives
 // the rear and front corners of the cabin at that height.
 function merpatiCabinEdges(t) {
-  const easing = t * t;
+  // The pillars roll inward and flatten into the roof at the top of the glass.
+  const roll = t ** 7, bow = t - roll, waist = .013 * Math.sin(PI * t);
   return {
-    rear: [lerp(0.755, 0.516, t) - 0.015 * easing, lerp(0.887, 1.375, t), lerp(-1.46, -0.91, t)],
-    front: [lerp(0.74, 0.518, t) - 0.015 * easing, lerp(0.873, 1.372, t), lerp(0.953, 0.219, t)]
+    rear:  [lerp(.746, .597, t) + .047 * bow + waist, lerp(.878, 1.39, t) + .052 * bow, lerp(-1.46, -.927, t) - .086 * bow],
+    front: [lerp(.743, .602, t) + .047 * bow + waist, lerp(.845, 1.375, t) + .054 * bow, lerp(.947, .19, t) + .09 * bow]
   };
 }
 function merpatiScreen(end, t, u) {
   const p = merpatiCabinEdges(t)[end], bow = 1 - u * u;
-  return [p[0] * u, p[1] + bow * (0.018 - t * 0.002), p[2] + (end === 'front' ? 1 : -1) * bow * 0.036];
+  const rise = .037 + (end === 'front' ? .037 : .03) * (1 - t) ** 3;
+  return [p[0] * u, p[1] + bow * rise, p[2] + (end === 'front' ? 1 : -1) * bow * (.062 - .022 * t)];
 }
-function merpatiCabin(S, gOp, gGl, inner, hi) {
+function merpatiCabin(gOp, gGl, inner, hi) {
   const paint = { g: gOp, c: C_WHITE, m: MAT_PAINT, inner: C_INT };
   const glass = { g: gGl, c: C_GLASS, m: MAT_GLASS };
   const rubber = { g: gOp, c: [0.037, 0.041, 0.044], m: MAT_RUBBER, inner: C_INT };
-  const rows = hi ? [0, 0.07, 0.21, 0.4, 0.61, 0.81, 0.96, 1] : [0, 0.075, 0.51, 0.96, 1];
+  const rows = hi ? [0,.079,.21,.36,.51,.65,.76,.83,.89,.932,.969,1] : [0,.079,.55,.885,1];
   function surface(grid, facing, material) {
     const normals = gridNormals(grid, false);
     for (let i = 1; i < grid.length; i++) for (let j = 1; j < grid[i].length; j++) {
@@ -2376,40 +2396,50 @@ function merpatiCabin(S, gOp, gGl, inner, hi) {
       if (inner && lining) quadN(inner, P.map((p, k) => vadd(p, N[k], -0.009)), N.map(n => n.map(v => -v)), lining, MAT_INT);
     }
   }
-  const across = hi ? [-1, -.94, -.56, -.26, 0, .26, .56, .94, 1] : [-1, -.94, 0, .94, 1];
+  const across = hi ? [-1,-.967,-.91,-.76,-.56,-.28,0,.28,.56,.76,.91,.967,1] : [-1,-.94,0,.94,1];
   for (const end of ['front', 'rear']) {
-    const grid = rows.map(t => across.map(u => merpatiScreen(end, t, u)));
+    const grid = rows.map(t => across.map(u => {
+      // Roll the top corners of the windscreen seal into the A- and C-pillars.
+      const inset = (1 - Math.abs(u)) * Math.abs(u) ** 18 * t ** 8;
+      return merpatiScreen(end, t, u - 2.8 * Math.sign(u) * inset * (1 - t ** 18));
+    }));
     surface(grid, [0, 0, end === 'front' ? 1 : -1], (i, j) =>
-      i === rows.length - 2 ? paint : i === 0 || j === 0 || j === across.length - 2 ? rubber : glass);
+      i === rows.length - 2 ? paint : i === 0 || (hi && i === rows.length - 3) || j === 0 || j === across.length - 2 ? rubber : glass);
   }
+  function sideCuts(t) {
+    const {rear, front} = merpatiCabinEdges(t);
+    const corner = t ** 6;
+    const c = rear[2] + lerp(.3,.14,t) + .051 * corner, a = front[2] - .06 - .042 * corner;
+    const seal = .013 + .017 * corner;
+    return [
+      rear[2], c, c + seal, lerp(-.848,-.68,t), lerp(-.824,-.656,t),
+      lerp(-.225,-.236,t), lerp(-.158,-.171,t), a - seal, a, front[2]
+    ];
+  }
+  const ridge = k => Math.sin(k * PI);
   for (const s of [-1, 1]) {
     const grid = rows.map(t => {
       const {rear, front} = merpatiCabinEdges(t);
-      const cuts = [
-        rear[2], lerp(-1.14, -.79, t), lerp(-.83, -.69, t), lerp(-.806, -.666, t),
-        lerp(-.234, -.205, t), lerp(-.165, -.162, t), lerp(.844, .163, t), front[2]
-      ];
-      return cuts.map(z => {
+      return sideCuts(t).map(z => {
         const k = (z - rear[2]) / (front[2] - rear[2]);
-        const arch = Math.sin(k * PI);
-        const x = lerp(rear[0], front[0], k) + (0.023 - 0.017 * t) * arch;
-        const base = lerp(rear[1], front[1], k) + 0.013 * arch;
-        return [s * x, t === 0 ? Math.min(base, bodyTopY(S, z, x) - 0.004) : base, z];
+        const arch = ridge(k);
+        const x = lerp(rear[0], front[0], k) + (.018 - .008 * t) * arch;
+        const y = lerp(rear[1], front[1], k) + (.022 - .035 * (1-t) ** 5) * arch;
+        return [s * x, y, z];
       });
     });
     surface(grid, [s, 0, 0], (i, j) => {
-      if (j === 0 || j === 6 || i === rows.length - 2) return paint;
-      return i === 0 || j === 2 || j === 4 ? rubber : glass;
+      const top = rows.length - (hi ? 3 : 2);
+      if (j === 0 || j === 8 || i >= top) return paint;
+      return i === 0 || (hi && i === top - 1) || j % 2 === 1 ? rubber : glass;
     });
   }
-  const rowsRoof = hi ? [0, .18, .41, .64, .84, 1] : [0, .5, 1];
-  // Match the screen edge coordinates to close the roof seam.
-  const roof = rowsRoof.map(t => across.map(u => {
+  // Sample the same roof perimeter as the screens and the side windows.
+  const {rear, front} = merpatiCabinEdges(1);
+  const roof = sideCuts(1).map(z => across.map(u => {
+    const t = (z - rear[2]) / (front[2] - rear[2]);
     const a = merpatiScreen('rear', 1, u), b = merpatiScreen('front', 1, u);
-    return vadd(a, vadd(b, a, -1), t).map((v, axis) => {
-      const arc = Math.sin(t * PI);
-      return axis === 1 ? v + 0.013 * arc : axis === 0 ? v + 0.006 * u * arc : v;
-    });
+    return [lerp(a[0], b[0], t) + .01 * u * ridge(t), lerp(a[1], b[1], t) + .022 * ridge(t), lerp(a[2], b[2], t)];
   }));
   surface(roof, [0, 1, 0], () => paint);
 }
@@ -2453,7 +2483,7 @@ function buildBody(S, opt) {
   }, null, zone);
   if (S.project001) project001Nose(gOp,P.at(-1));
   if (d.merpatiStock) {
-    merpatiCabin(S, gOp, gGl, inner, !!opt.seals);
+    merpatiCabin(gOp, gGl, inner, !!opt.seals);
     return;
   }
   // greenhouse
@@ -2575,24 +2605,28 @@ function spokeBar(g, y0, z0, y1, z1, w0, w1, x0, x1, thick, c, m) {
   for (let k = 0; k < 5; k++) quadN(g, [A[k], B[k], B[k + 1], A[k + 1]], [Nm[k], Nm[k], Nm[k + 1], Nm[k + 1]], c, m);
 }
 function merpatiWheelCover(g, hw, rim, color, hi) {
-  const x = hw * 0.91, metal = mat(NOTEX, 0.38, 0.55, 0);
+  const x = hw * .97, metal = mat(NOTEX, .34, .58);
   cyl(g, [hw * 0.53, 0, 0], [x, 0, 0], rim * 1.01, rim * 0.955, hi ? 28 : 12, color, metal, true);
   if (!hi) return;
+  // Rolled perimeter and centre cap around the four exposed wheel nuts.
+  lathe(g, [[x, .86 * rim], [x+.007, .9 * rim], [x+.006, .957 * rim], [x-.008, rim]], 28, color, metal);
+  cyl(g, [x,0,0], [x+.007,0,0], rim*.19, rim*.155, 12, color, metal, true);
   for (let i = 0; i < 6; i++) {
     const angle = (i + 0.5) * TAU / 6;
     const radial = [0, Math.cos(angle), Math.sin(angle)], tangent = [0, -radial[2], radial[1]];
-    const center = vadd([x + .002, 0, 0], radial, rim * .752);
+    const center = vadd([x + .002, 0, 0], radial, rim * .737);
     const edge = Array.from({length:10}, (_, k) => {
       const a = k * TAU / 10;
-      return vadd(vadd(center, radial, Math.cos(a) * rim * .101), tangent, Math.sin(a) * rim * .151);
+      return vadd(vadd(center, radial, Math.cos(a) * rim * .119), tangent, Math.sin(a) * rim * .18);
     });
     const normal = [1,0,0];
     for (let k = 0; k < edge.length; k++)
       triN(g, [center, edge[k], edge[(k + 1) % edge.length]], [normal, normal, normal], C_DARK, MAT_RUBBER);
   }
   for (let i = 0; i < 4; i++) {
-    const a = i * TAU / 4, y = Math.cos(a) * rim * 0.255, z = Math.sin(a) * rim * 0.255;
-    cyl(g, [x, y, z], [x + 0.003, y, z], 0.009, 0.007, 6, C_TRIM, MAT_TRIM, true);
+    const a = i * TAU / 4, y = Math.cos(a) * rim * .302, z = Math.sin(a) * rim * .302;
+    cyl(g, [x, y, z], [x + .004, y, z], .015, .013, 8, C_TRIM, MAT_TRIM, true);
+    cyl(g, [x+.004,y,z], [x+.01,y,z], .01, .009, 6, color, metal, true);
   }
 }
 function buildWheel(S, hi) {
@@ -2602,7 +2636,10 @@ function buildWheel(S, hi) {
   const plainTyre = (g, seg) => lathe(g, [[hw * 0.86, rim + 0.005], [hw * 0.98, rim + 0.025], [hw * 1.03, R * 0.8], [hw * 0.98, R * 0.93], [hw * 0.82, R * 0.985], [hw * 0.45, R], [0, R], [-hw * 0.45, R], [-hw * 0.82, R * 0.985], [-hw * 0.98, R * 0.93], [-hw * 1.03, R * 0.8], [-hw * 0.98, rim + 0.025], [-hw * 0.86, rim + 0.005]], seg, tyreC, MAT_RUBBER);
   if (!hi) { // baked into the low-detail car meshes
     const g = new Geo(6000), seg = 12;
-    plainTyre(g, seg);
+    if (style === 'merpatiCover') {
+      // Six profile points keep the baked traffic wheels inexpensive.
+      lathe(g, [[hw*.87,rim],[hw,R*.82],[hw*.78,R],[-hw*.78,R],[-hw,R*.82],[-hw*.87,rim]], seg, tyreC, MAT_RUBBER);
+    } else plainTyre(g, seg);
     const fc = RC || (style === 'steel' ? [0.74, 0.75, 0.76] : style === 'multi' ? [0.8, 0.81, 0.82] : style === 'aero' ? [0.2, 0.21, 0.23] : style === 'mesh' ? [0.78, 0.63, 0.3] : silver);
     if (style === 'merpatiCover') merpatiWheelCover(g, hw, rim, RC || silver, false);
     else cyl(g, [hw * 0.35, 0, 0], [hw * 0.6, 0, 0], rim - 0.004, rim - 0.03, seg, fc, mat(NOTEX, 0.3, 0.9, 0), true);
@@ -2806,7 +2843,7 @@ function lampUnit(X, S, side, sgn, L, kind, amberM = null) {
   const ring = (r, dep, pa = 0, pb = 0) => { const o = []; for (let k = 0; k < nt; k++) { const th = k / nt * TAU; o.push(at(ca + (r * L.ra + pa) * spow(Math.cos(th), e), cb + (r * L.rb + pb) * spow(Math.sin(th), e), dep)); } return o; };
   const cs = at(ca, cb, 0).p, cbk = at(ca, cb, depth).p, F = [-D[0], -D[1], -D[2]];
   // bucket: walls and back plate
-  const wallC = bar ? [0.035, 0.035, 0.04] : tail ? [0.5, 0.035, 0.03] : [0.8, 0.81, 0.84];
+  const wallC = bar ? [0.035, 0.035, 0.04] : tail ? [0.5, 0.035, 0.03] : L.housing || [0.8, 0.81, 0.84];
   const wallM = bar ? mat(NOTEX, 0.45, 0.2, 0) : mat(T_REFL, tail ? 0.24 : 0.14, tail ? 0.55 : 1, em);
   const O = ring(1, 0.001), I = ring(0.84, depth);
   for (let k = 0; k < nt; k++) {
@@ -2948,13 +2985,14 @@ function merpatiPanel(g, S, side, columns, materials, lift, steps, uv = null) {
   for (let i = 1; i < columns.length; i++) {
     const a = columns[i - 1], b = columns[i];
     const column = t => a.slice(1).map((y, j) => point(lerp(a[0], b[0], t), lerp(y, b[j + 1], t)));
-    const slices = Math.max(steps, Math.ceil(Math.abs(a[0] - b[0]) / .065));
+    const slices = Math.max(steps, Math.ceil(Math.abs(a[0] - b[0]) / (steps === 1 ? .13 : .065)));
     previous ??= column(0);
     for (let k = 1; k <= slices; k++) {
       const next = column(k / slices);
-      materials.forEach(([color, material], j) => {
+      materials.forEach(([color, material, alpha], j) => {
         const q = [previous[j], next[j], next[j + 1], previous[j + 1]];
-        quadN(g, q.map(v => v.position), q.map(v => v.normal), color, material, uv && q.map(v => v.uv));
+        quadN(g, q.map(v => v.position), q.map(v => v.normal), color, material,
+          uv && q.map(v => v.uv), alpha && q.map(() => alpha));
       });
       previous = next;
     }
@@ -2966,81 +3004,159 @@ function merpatiPlate(g, S, side, y, material, lift, steps, uv) {
     [[C_WHITE, material]], lift, steps, (x, h) => uv(x / .262, (h - y) / .05));
 }
 
-function merpatiDetails(g, S, hi, far, hazards) {
-  const d = S.d, n = hi ? 4 : 2;
+// A rounded bumper section sweeps from the wheel opening, round the nose or
+// boot and back into the opposite wing. The ends blend into the body shell.
+function merpatiBumper(g, S, front) {
+  const end = front ? 'F' : 'B', z0 = front ? 1.672 : -1.575;
+  const profile = front
+    ? [[.425,-.003],[.434,.008],[.452,.018],[.477,.022],[.505,.022],[.529,.019],[.546,.013],[.557,-.003]]
+    : [[.398,-.002],[.411,.009],[.433,.023],[.466,.029],[.504,.031],[.536,.03],[.565,.026],[.588,.016],[.6,-.003]];
+  for (const s of [-1,1]) {
+    const side = s > 0 ? 'L' : 'R';
+    const grid = profile.map(([y,off]) => {
+      const row = [];
+      for (let k = 0; k <= 20; k++) {
+        const x = s * .75 * k / 20;
+        row.push(vadd(surfPt(S,end,x,y),surfN(S,end,x,y),off));
+      }
+      const start = surfPt(S,end,s*.75,y)[2];
+      for (let k = 1; k <= 13; k++) {
+        const t = k / 13, z = lerp(start,z0,t);
+        row.push(vadd(surfPt(S,side,z,y),surfN(S,side,z,y),off * (1 - smoothstep(.2,1,t))));
+      }
+      return row;
+    });
+    if (s !== (front ? 1 : -1)) grid.reverse();
+    emitGrid(grid, false, () => ({g,c:C_WHITE,m:MAT_PAINT}));
+  }
+}
+
+function merpatiBuffer(g, S, side, x, y, half, depth) {
+  const grid = [];
+  for (let j = 0; j <= 6; j++) {
+    const a = (j / 6 - .5) * PI, row = [];
+    for (let i = 0; i <= 16; i++) {
+      const u = i / 8 - 1, h = y + .018 * Math.sin(a) * Math.sqrt(1 - u ** 8);
+      const w = x + u * half;
+      const offset = depth + .009 * Math.cos(a) * (1 - u ** 8);
+      row.push(vadd(surfPt(S,side,w,h),surfN(S,side,w,h),offset));
+    }
+    grid.push(row);
+  }
+  if (side === 'B') grid.reverse();
+  emitGrid(grid, false, () => ({g,c:C_WHITE,m:MAT_PAINT}));
+}
+
+function merpatiDetails(g, S, hi, far, hazards, X = null) {
+  const d = S.d, n = hi ? 3 : 1;
   const dark = [[.028, .032, .036], MAT_TRIM], rubber = [[.071, .072, .073], MAT_RUBBER];
-  const silver = [[.57, .58, .60], mat(NOTEX, .32, .48)];
-  const amber = [ [.91, .44, .095], hazards ? mat(NOTEX, .3, .1, 4) : MAMB ];
-  const red = [[.53, .047, .03], MTL], redTop = [[.43, .033, .023], MTL], redRib = [[.35, .029, .022], MTL];
-  const lamp = [[.65, .69, .72], mat(NOTEX, .28, .12, 1)];
-  const reflector = [[.78, .80, .81], mat(T_REFL, .29, .35, 1)];
-  const metal = [C_WHITE, MAT_PAINT];
+  const silver = [[.74, .73, .71], mat(NOTEX, .36, .26)];
+  const amber = [[.82, .37, .056], hazards ? mat(NOTEX, .3, .1, 4) : MAMB];
+  const red = [[.53, .047, .03], MTL], metal = [C_WHITE, MAT_PAINT];
   const panel = (side, cols, mats, lift = .012) => merpatiPanel(g, S, side, cols, mats, lift, n);
   const plate = (side, y) => merpatiPlate(g, S, side, y, mat(T.misc,.4), d.plateOff,
     hi ? 8 : 2, plateUV(side === 'F'));
-  // Close the nose across the painted bumper before adding the grille and plates.
-  // The body loft narrows to a vertical line at its extreme front.
-  const bumper = [[-.81,.383,.451,.559],[-.68,.29,.439,.563],[-.46,.268,.431,.568],
-    [0,.269,.427,.57],[.46,.268,.431,.568],[.68,.29,.439,.563],[.81,.383,.451,.559]];
-  merpatiPanel(g, S, 'F', bumper, [[[.94,.935,.92], MAT_PAINT], metal], .008, far ? 1 : 3);
-  if (far) {
-    for (const s of [-1,1]) {
-      lens(g, S, 'F', s * .563, .636, .23, .06, 3.5, .022, ...lamp, 1, 10);
-      lens(g, S, 'F', s * .76, .635, .051, .045, 4, .035, ...amber, 1, 8);
-      merpatiPanel(g, S, 'B', [[s*.336,.64,.739,.813],[s*.74,.64,.739,.813],[s*.811,.655,.73,.768]],
-        [red, amber], .025, 1);
+  const h = d.head, r = d.tail;
+  // Keep the optics in the shared detail range. The player sees the recessed
+  // lamps through glass even on Low, without a second pair of flat inserts.
+  const optics = X && {hi:g, sh:g, gl:X.gl};
+  for (const s of [-1,1]) {
+    if (optics) {
+      lampUnit(optics, S, 'F', s, h, 'head');
+      lampUnit(optics, S, 'B', s, r, 'tail');
+    } else {
+      // Traffic uses closed shells, with no separate glass pass.
+      lens(g,S,'F',s*h.x,h.y,h.ra,h.rb,h.n,.009,[.65,.69,.73],MH,1,12);
+      lens(g,S,'B',s*r.x,r.y,r.ra,r.rb,r.n,.009,...red,1,12);
     }
-    lens(g, S, 'F', 0, .652, .33, .034, 5, .019, ...dark, 1, 10);
+    const a = d.ind;
+    lens(g,S,'F',s*a.x,a.y,a.ra,a.rb,3.6,X ? -.008 : .017,[.72,.31,.053],amber[1],hi ? 3 : 1,hi ? 20 : 10);
+    if (hi) {
+      lens(g,S,'F',s*a.x,a.y,.012,.024,2,-.003,[.9,.43,.08],amber[1],2,14);
+      for (const q of [-2,-1,0,1,2]) {
+        const x = a.x + q*.012, y = a.rb - .002 - Math.abs(q)*.003;
+        merpatiPanel(g,S,'F',[[s*x,a.y-y,a.y+y],[s*(x+.002),a.y-y,a.y+y]],[[[.66,.245,.029],amber[1]]],-.002,1);
+      }
+    }
+    if (far) merpatiPanel(g,S,'B',[[s*.337,.74,.809],[s*.71,.74,.809],[s*.773,.729,.772]], [amber], .014, 1);
+  }
+  if (far) {
+    lens(g, S, 'F', 0, .63, .33, .034, 5, .019, ...dark, 1, 10);
     return;
   }
 
+  merpatiDoors(g, S, hi);
+  if (hi) {
+    merpatiBumper(g,S,true);
+    merpatiBumper(g,S,false);
+  }
   for (const sign of [-1, 1]) {
     const face = (side, cols, colors, lift) => panel(side, cols.map(([x,...ys]) => [x * sign,...ys]), colors, lift);
-    // The clear reflector and amber corner form one low, tapered lens.
-    face('F', [[.342,.605,.611,.624,.637], [.371,.579,.585,.663,.671],
-      [.48,.572,.579,.695,.702], [.68,.570,.576,.704,.711], [.708,.57,.576,.703,.709]], [dark, lamp, dark], .015);
-    face('F', [[.708,.57,.576,.703,.709],[.766,.574,.58,.691,.697],[.813,.591,.596,.663,.668],
-      [.827,.613,.615,.636,.638]], [dark, amber, dark], .015);
-    if (hi) {
-      face('F', [[.397,.608,.622,.647,.654],[.433,.598,.605,.659,.669],
-        [.506,.592,.601,.67,.679],[.534,.598,.606,.652,.671]], [lamp, reflector, lamp], .021);
-      face('F', [[.545,.594,.606,.673,.684],[.58,.587,.599,.681,.691],
-        [.641,.589,.60,.682,.688],[.664,.596,.603,.673,.685]], [lamp, reflector, lamp], .021);
+    // Taper the two grille slots towards the central shield.
+    face('F', [[.04,.573,.585,.607,.62,.65,.664],[.102,.582,.595,.617,.629,.655,.667],
+      [.18,.589,.6,.621,.632,.658,.67],[.31,.595,.605,.624,.636,.661,.671],[.336,.612,.618,.626,.637,.656,.665]],
+      [silver, dark, silver, dark, silver], .011);
+    // Amber strip slopes down to meet the rounded corner of the boot.
+    const indicator = [[.325,.735,.743,.785,.791],[.335,.735,.743,.804,.812],[.363,.735,.743,.812,.818],
+      [.65,.735,.743,.812,.818],[.73,.735,.742,.801,.807],[.77,.732,.738,.784,.79],
+      [.784,.72,.727,.76,.767],[.794,.705,.712,.735,.739]];
+    face('B', indicator, [dark,amber,dark], .009);
+    if (optics) {
+      const cover = indicator.map(([x,,a,b]) => [x * sign,a,b]);
+      merpatiPanel(optics.gl, S, 'B', cover, [[[.87,.36,.03],mat(T_LENS,.05),.34]], .018, n);
     }
-    // The narrow grille sits level with the lamps, split by the painted badge surround.
-    face('F', [[.038,.602,.61,.631,.641,.668,.676],[.115,.595,.601,.628,.638,.678,.687],
-      [.30,.606,.612,.632,.642,.677,.684],[.356,.625,.63,.643,.65,.669,.676]],
-      [silver, dark, silver, dark, silver], .018);
-    face('B', [[.322,.635,.642,.691,.697,.733,.737,.795,.801],
-      [.35,.632,.638,.691,.697,.733,.737,.824,.831], [.70,.63,.637,.691,.697,.733,.737,.824,.831],
-      [.768,.636,.642,.691,.697,.731,.736,.807,.815], [.806,.648,.653,.693,.698,.728,.732,.772,.781],
-      [.818,.667,.673,.696,.70,.724,.728,.745,.753]],
-      [dark, red, redRib, redTop, redRib, amber, dark], .016);
-    face('F', [[.278,.309,.319,.348,.361,.389,.40], [.42,.308,.316,.345,.356,.387,.40],
-      [.51,.322,.329,.349,.359,.384,.394], [.565,.349,.352,.361,.368,.375,.38]],
-      [rubber, dark, silver, dark, rubber], .017);
-    face('F', [[.526,.3,.387],[.612,.292,.413],[.702,.312,.421],[.746,.353,.405]], [metal], .013);
-    lens(g, S, 'F', sign * .65, .356, .048, .039, 2.5, .023, [.20,.22,.22], MAT_TRIM, 2, 12);
-    lens(g, S, 'F', sign * .65, .356, .03, .027, 2.5, .03, [.58,.59,.56], mat(NOTEX,.33,.27,1), 2, 12);
-    lens(g, S, 'F', sign * .685, .483, .073, .019, 4, .012, ...metal, 2, 12);
-    face('B', [[0,.31,.458,.478,.488],[.41,.31,.458,.478,.488],[.64,.321,.461,.481,.491],
-      [.765,.36,.468,.488,.498]], [metal, [[.88,.87,.84], MAT_PAINT], metal], .012);
-    lens(g, S, 'B', sign * .52, .53, .134, .017, 5, .023, ...metal, 2, 16);
-    lens(g, S, 'B', sign * .742, .525, .037, .018, 4, .018, ...metal, 2, 12);
+    if (hi) {
+      // Prism divisions and the clear reversing cell on each tail unit.
+      for (const x of [.471, .677]) {
+        lens(g,S,'B',x*sign,.773,.033,.024,2,.013,[.89,.42,.047],mat(T_REFL,.22,.45,amber[1][3]),2,14);
+        lens(g,S,'B',x*sign,.773,.011,.01,2,.015,[.98,.57,.076],amber[1],1,10);
+      }
+      const divider = [[[.17,.062,.038],MAT_TRIM]];
+      face('B', [[.593,.644,.813],[.6,.644,.813]], divider, .014);
+      face('B', [[.34,.699,.703],[.749,.699,.703],[.782,.699,.703]], [[[.29,.026,.018], MTL]], .014);
+      for (const a of [.395,.428,.461,.494,.527,.56,.625,.658,.691,.724]) {
+        face('B', [[a,.746,.799],[a+.003,.746,.799]], [[[.66,.275,.03],amber[1]]], .012);
+      }
+    }
     const flank = sign > 0 ? 'L' : 'R';
-    panel(flank, [[-.843,.512,.516,.525],[-.804,.501,.508,.539],[.73,.482,.489,.518],
-      [.779,.49,.495,.510]], [[[.74,.73,.71], MAT_PAINT], metal], .019);
+    face('F', [[.278,.301,.31,.345,.36,.391,.403],[.424,.3,.31,.344,.359,.39,.402],
+      [.505,.308,.316,.345,.36,.389,.4],[.538,.323,.332,.348,.364,.384,.394],[.562,.346,.351,.361,.368,.374,.379]],
+      [rubber, dark, silver, dark, rubber], .01);
+    lens(g, S, 'F', sign * .63, .356, .062, .05, 2.5, .014, [.15,.16,.16], MAT_TRIM, 2, 16);
+    lens(g, S, 'F', sign * .63, .356, .045, .037, 2.5, .02, [.58,.59,.56], mat(T_REFL,.17,.62,1), 2, 16);
+    if (hi) {
+      merpatiBuffer(g, S, 'F', sign*.637, .49, .094, .021);
+      lens(g, S, 'F', sign * .63, .356, .018, .016, 2, .023, [.76,.78,.77], mat(NOTEX,.18,.48,1), 2, 12);
+      merpatiBuffer(g, S, 'B', sign*.565, .516, .119, .029);
+    }
+    // Raised rubbing strips break at the door shut line.
+    for (const [a,b] of [[-.836,-.199],[-.18,.874]]) {
+      const strip = z => {
+        const slope = .012 * z;
+        return [z,.464-slope,.478-slope,.502-slope,.513-slope];
+      };
+      panel(flank, [strip(a),strip(b)], [[[.55,.54,.51],MAT_PAINT],metal,[[.86,.86,.84],MAT_PAINT]], .018);
+    }
     lens(g, S, flank, 1.047, .685, .038, .019, 3.5, .011, ...amber, 2, 12);
-    face('B', [[.352,.666,.677],[.396,.667,.678]], [[[.63,.65,.62], MRV]], .026);
+    face('B', [[.354,.668,.691],[.4,.668,.691]], [[[.77,.78,.74], MRV]], .012);
   }
-  panel('F', [[-.272,.294,.387],[-.245,.286,.407],[.245,.286,.407],[.272,.294,.387]], [dark], .013);
+  panel('F', [[-.274,.32,.409],[-.256,.311,.432],[.256,.311,.432],[.274,.32,.409]], [dark], .019);
   panel('B', [[-.325,.633,.782],[-.301,.632,.792],[.301,.632,.792],[.325,.633,.782]], [dark], .015);
-  for (const [side, y, scale] of [['F', .644, 1], ['B', .859, .57]]) {
+  for (const [side, y, scale] of [['F', .628, .95], ['B', .845, .57]]) {
     const badge = (x, lo, hi) => [x * scale, y + lo * scale, y + hi * scale];
     panel(side, [badge(-.063,.004,.022),badge(-.045,-.027,.036),badge(0,-.048,.044),
       badge(.045,-.027,.036),badge(.063,.004,.022)], [silver], .023);
     panel(side, [badge(-.04,.003,.02),badge(-.027,-.021,.03),badge(0,-.034,.035),
-      badge(.027,-.021,.03),badge(.04,.003,.02)], [[[.043,.15,.26], MAT_TRIM]], .033);
+      badge(.027,-.021,.03),badge(.04,.003,.02)], [[[.035,.18,.39], MAT_TRIM]], .033);
+  }
+  if (hi) {
+    panel('F', [[-.016,.631,.646],[0,.598,.654],[.016,.631,.646]], [[[1,.68,.06],MAT_TRIM]], .039);
+    for (const s of [-1,1]) {
+      // Short black mud flaps behind the wheels.
+      for (const axle of [S.axleF,S.axleR]) {
+        box(g,s*.744,.122,axle-.343,.157,.116,.021,C_TRIM,MAT_RUBBER);
+      }
+    }
   }
   plate('F', d.plateF);
   plate('B', d.plateR);
@@ -3060,7 +3176,7 @@ function carDetails(g, S, hi, hazards = false, raisedTrim = false, X = null) {
   const Lcut = (cut, side, a, b, ra, rb, n, off, c, m) => cut ? L(side, a, b, ra, rb, n, off, c, mt(m, T_LAMPCUT + lampCls(cut.n)), undefined, nt, (u, v) => [(Math.abs(a + u * ra) - cut.x) / cut.ra, (b + v * rb - cut.y) / cut.rb]) : L(side, a, b, ra, rb, n, off, c, m);
   const meshM = X ? mat(T_MESH, 0.5, 0.1, 0) : MAT_TRIM, meshUV = (ra, rb) => X ? (u, v) => [u * ra / 0.02, v * rb / 0.02] : null;
   const amber = hazards ? mat(NOTEX,.2,.2,4) : MAMB;
-  if (d.merpatiStock) merpatiDetails(g, S, hi, false, hazards);
+  if (d.merpatiStock) merpatiDetails(g, S, hi, false, hazards, X);
   else {
   if (d.maskF) Lcut(cutF, 'F', 0, d.maskF.y, d.maskF.ra, d.maskF.rb, 10, 0.003, d.maskF.c, mat(NOTEX, 0.12, 0.3, 0));
   if (d.blade) for (const sd of ['L', 'R']) sideBand(g, S, sd, d.blade.z0, d.blade.z1, t => d.blade.y0, t => lerp(d.blade.y1, d.blade.y0 + 0.06, t * t), d.blade.c, mat(NOTEX, 0.12, 0.3, 0), hi ? 20 : 6, 0.003);
@@ -3122,8 +3238,8 @@ function carDetails(g, S, hi, hazards = false, raisedTrim = false, X = null) {
   if (!hi) return;
   if (d.fins) for (const x of [-0.54, -0.27, 0, 0.27, 0.54]) obox(g, [x, 0.23, S.rear + 0.16], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.007, 0.075, 0.17, [0.025, 0.025, 0.03], MAT_TRIM);
   for (const sd of ['L', 'R']) {
-    for (const z of d.merpatiStock && X ? [] : d.doors) sideStrip(gLo, S, sd, z - 0.004, z + 0.004, botY(S, z) + 0.09, S.topF(z) - 0.06, [0.03, 0.03, 0.03], MAT_TRIM);
-    for (const z of d.merpatiStock && X ? [] : d.handles) sideStrip(gLo, S, sd, z - 0.07, z + 0.07, S.topF(z) - 0.115, S.topF(z) - 0.095, [0.05, 0.05, 0.05], d.chromeHandles ? MAT_CHROME : MAT_TRIM);
+    for (const z of d.merpatiStock ? [] : d.doors) sideStrip(gLo, S, sd, z - 0.004, z + 0.004, botY(S, z) + 0.09, S.topF(z) - 0.06, [0.03, 0.03, 0.03], MAT_TRIM);
+    for (const z of d.merpatiStock ? [] : d.handles) sideStrip(gLo, S, sd, z - 0.07, z + 0.07, S.topF(z) - 0.115, S.topF(z) - 0.095, [0.05, 0.05, 0.05], d.chromeHandles ? MAT_CHROME : MAT_TRIM);
     if (d.sideStrip) { const st = d.sideStrip; sideStrip(g, S, sd, S.axleR + S.archR + 0.06, S.axleF - S.archR - 0.06, st.y - st.h, st.y + st.h, st.c, st.m); }
   }
   const zc = S.ghZ1 - 0.06, yc = S.topF(zc) + 0.03;
@@ -3134,29 +3250,59 @@ function carDetails(g, S, hi, hazards = false, raisedTrim = false, X = null) {
   if (X) carFineDetails(X.hi, S);
 }
 /* Car detail: High only. Shut lines, handles, wipers, the fuel flap: the small things that make a body read as panels. */
-function merpatiPanelLines(g, S) {
-  const seams = [0.19, 0.185, 0.18], line = (sd, pts, width = .0045, color = seams) =>
-    surfLine(g, S, sd, pts, width, .008, color, MAT_RUBBER, .023);
-  for (const sd of ['L', 'R']) {
-    line(sd, [[.81,.87],[.854,.796],[.854,.59]]);
-    line(sd, [[.853,.477],[.826,.308],[.795,.246],[-.782,.246]], .0048);
-    line(sd, [[-.188,.901],[-.192,.546]], .005);
-    line(sd, [[-.192,.491],[-.207,.246]], .005);
-    line(sd, [[-1.143,.901],[-1.146,.806],[-1.102,.748],[-.978,.694],[-.907,.638],[-.867,.56],[-.843,.479],[-.813,.32],[-.782,.246]], .0048);
-    line(sd, [[-1.334,.864],[-1.47,.864],[-1.485,.846],[-1.484,.765],[-1.464,.745],
-      [-1.338,.744],[-1.318,.761],[-1.317,.842],[-1.334,.864]], .0033);
-    for (const [z, y] of [[-.015,.812],[-.955,.825]]) {
-      lens(g, S, sd, z, y, .099, .027, 2.6, .011, [.30,.30,.29], MAT_TRIM, 2, 16);
-      lens(g, S, sd, z, y + .007, .075, .010, 3.6, .022, C_WHITE, MAT_PAINT, 2, 14);
+function merpatiDoors(g, S, detailed) {
+  const [front, middle, rear] = S.d.doors;
+  for (const side of ['L', 'R']) {
+    const seam = pts => surfLine(g, S, side, pts, .007, .009, [.16,.155,.15], MAT_RUBBER, detailed ? .045 : .16);
+    seam([[front,.847],[.894,.82],[.896,.5],[.854,.304],[.809,.25],[-.775,.25]]);
+    seam([[middle,.875],[middle,.53],[-.176,.25]]);
+    seam([[rear,.886],[-1.164,.828],[-1.11,.732],[-.962,.654],[-.877,.548],[-.818,.331],[-.775,.25]]);
+    for (const z of S.d.handles) {
+      const y = .781 - .015*z;
+      lens(g,S,side,z,y,.095,.039,2.2,.013,[.27,.26,.25],MAT_TRIM,1,detailed ? 18 : 10);
+      lens(g,S,side,z,y+.014,.079,.014,3,.024,C_WHITE,MAT_PAINT,1,detailed ? 14 : 8);
+      if (detailed) lens(g,S,side,z-.071,y+.003,.009,.01,2,.029,C_TRIM,MAT_TRIM,1,8);
     }
-    line(sd, [[1.655,.561],[1.849,.555],[frontZ(S,.806,.552),.552]], .004);
+  }
+}
+// Raised boot lettering, in strokes measured on a 2 by 3 grid.
+function merpatiBadge(g, S) {
+  const strokes = {
+    M: [[[0,0],[0,3],[1,1.5],[2,3],[2,0]]],
+    E: [[[2,3],[0,3],[0,0],[2,0]], [[0,1.5],[1.6,1.5]]],
+    R: [[[0,0],[0,3],[2,3],[2,1.5],[0,1.5]], [[1,1.5],[2,0]]],
+    P: [[[0,0],[0,3],[2,3],[2,1.5],[0,1.5]]],
+    A: [[[0,0],[1,3],[2,0]], [[.4,1],[1.6,1]]],
+    T: [[[0,3],[2,3]], [[1,3],[1,0]]],
+    I: [[[1,3],[1,0]]],
+    '1': [[[.4,2.4],[1,3],[1,0]]],
+    '.': [[[1,.4],[1,0]]],
+    '5': [[[2,3],[0,3],[0,1.6],[2,1.6],[2,0],[0,0]]]
+  };
+  let x = -.271;
+  for (const letter of 'MERPATI 1.5') {
+    for (const stroke of strokes[letter] || []) {
+      const points = stroke.map(([u,v]) => [x-.009*u, .839+.009*v]);
+      surfLine(g,S,'B',points,.005,.008,[.29,.28,.26],mat(NOTEX,.32,.45));
+    }
+    x -= letter === '.' || letter === ' ' ? .016 : .027;
+  }
+}
+function merpatiPanelLines(g, S) {
+  merpatiBadge(g, S);
+  const seams = [.16,.155,.15], line = (sd, pts, width = .0055, color = seams) =>
+    surfLine(g, S, sd, pts, width, .012, color, MAT_RUBBER, .03);
+  for (const sd of ['L', 'R']) {
+    if (sd === 'R') line(sd, [[-1.334,.864],[-1.47,.864],[-1.485,.846],[-1.484,.765],[-1.464,.745],
+      [-1.338,.744],[-1.318,.761],[-1.317,.842],[-1.334,.864]], .005);
+    line(sd, [[1.655,.571],[1.849,.563],[frontZ(S,.806,.562),.562]], .004);
     line(sd, [[-1.57,.609],[-1.81,.611],[rearZ(S,.809,.613),.613]], .004);
   }
-  line('F', [[-.806,.552],[-.39,.55],[.39,.55],[.806,.552]], .004);
+  line('F', [[-.806,.562],[-.39,.561],[.39,.561],[.806,.562]], .004);
   line('B', [[-.809,.613],[-.38,.61],[.38,.61],[.809,.613]], .0055);
   for (const s of [-1, 1]) {
-    line('T', [[.908,s*.69],[1.24,s*.69],[1.61,s*.685],[1.86,s*.672],[2.04,s*.64]], .004);
-    line('T', [[-1.49,s*.71],[-1.72,s*.719],[-1.93,s*.715],[-2.019,s*.703]], .004);
+    line('T', [[.908,s*.667],[1.24,s*.661],[1.6,s*.646],[1.81,s*.615],[2.012,s*.553],[2.095,s*.503]], .004);
+    line('T', [[-1.49,s*.697],[-1.72,s*.698],[-1.9,s*.683],[-2.065,s*.592],[-2.092,s*.556]], .004);
   }
   for (const [a,b] of [[-.77,-.11],[-.06,.58]]) {
     const pts = [0,.25,.5,.75,1].map(v => {
@@ -3246,7 +3392,7 @@ function carInterior(g, S, gh = null) {
     obox(g, [x, 0.43, I.seatZ], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.24, 0.07, 0.26, SC, IM);
     obox(g, [x, 0.78, I.seatZ - 0.28], [1, 0, 0], [0, 0.96, -0.28], [0, 0.28, 0.96], 0.24, 0.32, 0.07, SC, IM);
     obox(g, [x, 1.13, I.seatZ - 0.37], [1, 0, 0], [0, 0.96, -0.28], [0, 0.28, 0.96], 0.13, 0.07, 0.06, SC, IM);
-    obox(g, [s * (w + 0.0), 0.6, (I.seatZ + I.dashZ) / 2 - 0.3], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.012, 0.27, 0.9, [0.08, 0.08, 0.085], IM);
+    obox(g, [s * (w - (S.d.merpatiStock ? .046 : 0)), 0.6, (I.seatZ + I.dashZ) / 2 - 0.3], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.012, 0.27, 0.9, [0.08, 0.08, 0.085], IM);
   }
   if (I.rearSeatZ !== undefined) { // keep the rear bench under the (often sloping) rear glass
     const zb = I.rearSeatZ - 0.17, top = Math.min(1.1, S.ghF(zb - 0.1) - 0.13), bot = 0.5, hh = Math.max(0.08, (top - bot) / 2);
@@ -3333,18 +3479,18 @@ const PELANDUK = makeSpec({
 const MERPATI = makeSpec({
   id: 'merpati', name: 'Merpati 1.5', blurb: '1.5 · FWD · auto', paint: 1,
   front: 2.17, rear: -2.16, halfW: 0.85, axleF: 1.3, axleR: -1.2, wheelR: 0.3, wheelY: 0.305, archR: 0.355, trackH: 0.73, tireW: 0.185,
-  pF: [1.74, 5.4], pR: [-1.84, 5.7], nTop: 7, nBot: 5.8, crown: 0.022, tumble: 0.057, flare: 0.006,
-  top: [[-2.16,.866],[-2.10,.912],[-1.92,.926],[-1.47,.934],[-1.17,.939],[-.71,.932],[.19,.916],[.95,.892],[1.27,.847],[1.64,.797],[1.94,.751],[2.08,.716],[2.17,.684]],
-  bot: [[-2.16,.292],[-2.10,.241],[-1.91,.205],[-1.55,.19],[1.58,.19],[1.91,.20],[2.09,.225],[2.17,.272]],
-  gh: [[-1.496,.905],[-.946,1.391],[-.64,1.403],[-.3,1.402],[.255,1.388],[.989,.891]],
-  roofF: .255, roofR: -.946, bp: -.188, ghInset: .092, ghTumble: .21, ghRc: .062, ghCrown: .016,
+  pF: [1.54, 3.05], pR: [-1.62, 3.45], nTop: 4.6, nBot: 3.85, crown: .032, tumble: .039, flare: .013,
+  top: [[-2.16,.831],[-2.133,.889],[-2.057,.927],[-1.89,.941],[-1.49,.956],[-1.23,.96],[-.76,.957],[.19,.945],[.85,.92],[1.22,.874],[1.59,.818],[1.93,.758],[2.09,.713],[2.147,.685],[2.17,.654]],
+  bot: [[-2.16,.34],[-2.13,.271],[-2.04,.228],[-1.83,.209],[-1.55,.19],[1.58,.19],[1.86,.202],[2.06,.228],[2.135,.258],[2.17,.306]],
+  gh: [[-1.52,.934],[-.927,1.409],[-.68,1.439],[-.37,1.446],[.19,1.405],[1.009,.923]],
+  roofF: .19, roofR: -.927, bp: -.188, ghInset: .107, ghTumble: .139, ghRc: .08, ghCrown: .037,
   d: {
     merpatiStock: true,
-    head: { x: 0.565, y: 0.637, ra: 0.237, rb: 0.064 },
-    ind: { x: 0.765, y: 0.637, ra: 0.053, rb: 0.052 },
-    tail: { x: 0.565, y: 0.737, ra: 0.239, rb: 0.096 }, tailAmber: true,
-    plateF: 0.388, plateR: 0.709, plateOff: 0.035,
-    exhaust: [-0.45], doors: [0.78, -0.13, -1.23], handles: [0.02, -0.91], mirrorZ: 0.65, wheel: 'merpatiCover', caliper: null
+    head: { x: .557, y: .628, ra: .221, rb: .043, n: 3.2, housing: [.36, .38, .41] },
+    ind: { x: .738, y: .628, ra: .038, rb: .036 },
+    tail: { x: .561, y: .689, ra: .226, rb: .05, n: 5 }, tailAmber: true,
+    plateF: .381, plateR: .709, plateOff: .035,
+    exhaust: [-0.45], doors: [.86, -.19, -1.16], handles: [-.042, -.985], mirrorZ: .716, wheel: 'merpatiCover', caliper: null
   },
   int: { dashZ: 0.52, seatZ: -0.22, rearSeatZ: -0.95, eye: [-0.37, 1.13, -0.32], sw: [-0.37, 0.95, 0.2] }, seatC: [0.14, 0.14, 0.17],
   phys: { m: 1120, Iz: 1650, a: 1.0, b: 1.5, hcg: 0.5, mu: 1.0, muSlide: 0.75, Cf: 62000, Cr: 70000, gears: [2.8, 1.55, 1.0, 0.72], rev: 2.6, fd: 4.0, auto: true, eff: 0.88, idle: 800, red: 6500, limit: 6700, brake: 11000, front: 1.0, turbo: false, roll: 0.0105, pitch: 0.0075,
@@ -3566,7 +3712,7 @@ for (const S of AI_SPECS) { S.cgZ = S.phys ? S.axleF - S.phys.a : 0; }
 /* full-detail body: shared geometry plus the Low-only and High-only groups, as one mesh with index ranges */
 function buildHiBody(S, carbonHood = false, raisedTrim = false) {
   const gOp = new Geo(40000), gGl = new Geo(8000), lo = new Geo(4096), hi = new Geo(24000);
-  buildBody(S, { gOp, gGl, inner: gOp, nSt: 72, M: 56, nArch: 12, ghN: [6, 6, 12], nG: 40, carbonHood, lampCut: !S.d.merpatiStock, seals: hi });
+  buildBody(S, { gOp, gGl, inner: gOp, nSt: 72, M: 56, nArch: 12, ghN: [6, 6, 12], nG: 40, carbonHood, lampCut: true, seals: hi });
   carDetails(gOp, S, true, false, raisedTrim, { lo, hi, gl: gGl });
   carInterior(gOp, S, hi);
   return { body: geoRanges(lo, gOp, hi), glass: gGl };
@@ -3734,18 +3880,25 @@ const cleanText = t => String(t || '').replace(/[^\p{L}\p{N} .,!?&+\-'#@*²]/gu,
 
 /* ---------- surface helpers ---------- */
 function merpatiRoofSection(z) {
-  const front = merpatiCabinEdges(1).front, rear = merpatiCabinEdges(1).rear;
-  if (z > front[2]) return merpatiCabinEdges(clamp((.953 - z) / (.953 - front[2]))).front;
-  if (z < rear[2]) return merpatiCabinEdges(clamp((z + 1.46) / (rear[2] + 1.46))).rear;
+  const {front, rear} = merpatiCabinEdges(1);
+  if (z > front[2] || z < rear[2]) {
+    const end = z > front[2] ? 'front' : 'rear';
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 12; i++) {
+      const t = (lo + hi) / 2;
+      if ((merpatiCabinEdges(t)[end][2] > z) === (end === 'front')) lo = t;
+      else hi = t;
+    }
+    return merpatiCabinEdges((lo + hi) / 2)[end];
+  }
   const t = (z - rear[2]) / (front[2] - rear[2]), arc = Math.sin(t * PI);
-  return [lerp(rear[0], front[0], t) + .006 * arc, lerp(rear[1], front[1], t) + .013 * arc, z];
+  return [lerp(rear[0], front[0], t) + .01 * arc, lerp(rear[1], front[1], t) + .022 * arc, z];
 }
 function ghTopY(S, z, x) { // the greenhouse's upper surface (roof / windscreen / rear glass)
   if (S.d.merpatiStock) {
     const [width, y] = merpatiRoofSection(z);
-    // Front and rear glass bow out in plan as well as across the panel.
-    const rake = z > .255 ? .023 : z < -.946 ? .031 : 0;
-    return y + (.016 + rake) * (1 - clamp(Math.abs(x) / width) ** 2);
+    const rake = z > S.roofF ? .052 : z < S.roofR ? .06 : 0;
+    return y + (.037 + rake) * (1 - clamp(Math.abs(x) / width) ** 2);
   }
   const yT = S.ghF(z), wB = planW(S, z) - S.ghInset, yB = bodyTopY(S, z, wB) - 0.012, h = Math.max(yT - yB, 0);
   const wT = Math.max(wB - S.ghTumble * Math.min(1, h / 0.38), 0.05), rc = Math.min(S.ghRc, h * 0.5, wT * 0.6), xr = clamp(Math.abs(x) / Math.max(wT - rc, 1e-3));
@@ -4510,8 +4663,11 @@ function bench(g, x, z, yaw, col, sitters) {
 }
 /* kopitiam table + two plastic stools in the five-foot way */
 const STOOLS = ['#d4302b', '#2a62c9', '#e8b22a', '#2f9e5c'].map(hex);
-function kopitiam(g, x, z, ux, uz, col, sitters, R) {
-  const tm = mat(NOTEX, 0.35, 0.1), sc = STOOLS[R() * STOOLS.length | 0], pm = mat(NOTEX, 0.4);
+function tableLayout(R) {
+  return {color: STOOLS[R() * STOOLS.length | 0], occupied: [R() < .62, R() < .62]};
+}
+function kopitiam(g, x, z, ux, uz, col, sitters, layout) {
+  const tm = mat(NOTEX, 0.35, 0.1), sc = layout.color, pm = mat(NOTEX, 0.4);
   cyl(g, [x, CURB, z], [x, CURB + 0.03, z], 0.26, 0.26, 12, C_IRON, mat(NOTEX, 0.5, 0.6), true);
   cyl(g, [x, CURB, z], [x, CURB + 0.7, z], 0.04, 0.04, 6, C_IRON, mat(NOTEX, 0.5, 0.6));
   cyl(g, [x, CURB + 0.7, z], [x, CURB + 0.735, z], 0.4, 0.4, 16, hex('#ecebe6'), tm, true);
@@ -4521,7 +4677,7 @@ function kopitiam(g, x, z, ux, uz, col, sitters, R) {
     cyl(g, [sx, CURB + 0.41, sz], [sx, CURB + 0.44, sz], 0.165, 0.165, 10, sc, pm, true);
     col.push([1, sx, sz, 0.2,CURB+.44]);
     const st = addSeat(sx, sz, Math.atan2(-ux * s, -uz * s), CURB, 'stool');
-    if (sitters && R() < 0.62) { const p = mkSitter(sx, sz, st.h, CURB); p.seat = st; st.occ = p; sitters.push(p); }
+    if (sitters && layout.occupied[s < 0 ? 0 : 1]) { const p = mkSitter(sx, sz, st.h, CURB); p.seat = st; st.occ = p; sitters.push(p); }
   }
   col.push([1,x,z,.4,CURB+.735]);
 }
@@ -4981,7 +5137,7 @@ function shopThreshold(g,W,a,b,GF,FW,F,sign,opened,hasSeats,tenant){
   const eat=sign===0||sign===1||sign===3||sign===7;
   let id;
   if(tenant>=0)id=9+tenant%8;
-  else if(!hasSeats&&!opened&&F.seed<.39)id=F.seed<.27?2:5;
+  else if(sign!==1&&!hasSeats&&!opened&&F.seed<.39)id=F.seed<.27?2:5;
   else if(hasSeats||eat)id=(F.old?(sign===1?6:F.seed<.78?0:6):(F.seed<.28?0:F.seed<.65?4:3));
   else if(F.old)id=sign===2||sign===6?7:sign===5?4:F.seed<.55?1:8;
   else id=sign===2||sign===6?7:F.seed<.44?3:F.seed<.72?4:8;
@@ -5244,6 +5400,7 @@ function shopRows(g, X, Z, R, col, houses, sitters) {
       const doubleBay=martBay||diyBay, secondBay=martSecond||(diyBay&&k!==diySite[2]);
       const finish=rowStyle?shopFinish(rowStyle,k,doubleBay||storeBay,soongBay,diyBay,martBay):null;
       const frontage=finish?finish.wall:tint;
+      let mamak = false;
       const soongMark=soongBay?[g.n,g.ni,col.length,sitters.length,SEATB.length]:null;
       if (houses) {
         vwall(g, ax, az, bx, bz, CURB, H, tint, m, 2 * uw, H, half, 0, out, [0.55, 0.55, 1, 1]);
@@ -5270,34 +5427,32 @@ function shopRows(g, X, Z, R, col, houses, sitters) {
         if(finish)shopPier(g,qx,CURB,qz,.38,GF-CURB,.38,finish,martBay?hex("#17675f"):finish.trim);
         else box(g, qx, CURB, qz, 0.38, GF - CURB, 0.38, martBay ? hex("#17675f") : shade(tint, 0.95), M_PLAIN);
         col.push([1, qx, qz, 0.26]);
-        const seatStart=SEATB.length;
-        if (R() < (k === 0 || k === n - 1 ? 0.55 : 0.09)) {
-          const [tx, tz] = W((ua + ub) / 2, 1.05);
-          // Keep the existing random sequence for the other bays.
-          const day=g.open;
-          const mark=[day.n,day.ni,day.col.length,sitters.length,SEATB.length];
-          kopitiam(day,tx,tz,r.t[0],r.t[1],day.col,sitters,R);
-          if(storeBay || soongBay){
-            [day.n,day.ni,day.col.length,sitters.length,SEATB.length]=mark;
-          }else{
-            for(let j=seatStart;j<SEATB.length;j++)SEATB[j].shopStool=true;
-            stackStools(g.closed,...W(ua+.76,1.49));
-          }
-        }
-        // signboard
+        // Roll the table before the sign to keep each block's seeded layout.
+        const layout = R() < (k === 0 || k === n - 1 ? .55 : .09) ? tableLayout(R) : null;
+        const seats = !!layout && !storeBay && !soongBay;
         const sk = R() * 8 | 0, sv1 = 1 - sk * 0.125 - 0.004, sv0 = sv1 - 0.117;
-        const seats=SEATB.length>seatStart;
         let fascia=-1;
         if(finish&&doubleBay)fascia=diyBay?16:17;
         else if(finish&&!storeBay&&!soongBay){
           fascia=shopTenant(rowStyle,k,finish,seats);
           shopThreshold(g,W,ua,ub,GF,FW,finish,sk,half!==0,seats,fascia);
         }
+        // Only the visible Nasi Kandar Bistari sign marks a 24-hour mamak.
+        mamak = !storeBay && !doubleBay && !soongBay && fascia < 0 && sk === 1;
+        if (seats) {
+          const [tx, tz] = W((ua + ub) / 2, 1.05);
+          const firstSeat = SEATB.length;
+          kopitiam(mamak ? g : g.open, tx, tz, r.t[0], r.t[1], mamak ? col : g.open.col, sitters, layout);
+          if (!mamak) {
+            for (let j = firstSeat; j < SEATB.length; j++) SEATB[j].shopStool = true;
+            stackStools(g.closed, ...W(ua + .76, 1.49));
+          }
+        }
         if (!secondBay) {
           const signEnd = ub + (doubleBay ? uw : 0) - .35;
           const [s0x, s0z] = W(ua + 0.35, -0.16), [s1x, s1z] = W(signEnd, -0.16);
           const sy0 = GF + (doubleBay ? .12 : .25), sy1 = GF + (doubleBay ? 1.35 : 1.05);
-          quadO(g, [s0x, sy0, s0z], [s1x, sy0, s1z], [s1x, sy1, s1z], [s0x, sy1, s0z], [out[0], 0, out[1]], [1, 1, 1], fascia>=0 ? mat(96,.92) : storeBay ? mat(105,.75,0,7) : martBay ? mat(105,.7) : mat(T.signs,finish?.91:.4),
+          quadO(g, [s0x, sy0, s0z], [s1x, sy0, s1z], [s1x, sy1, s1z], [s0x, sy1, s0z], [out[0], 0, out[1]], [1, 1, 1], fascia>=0 ? mat(96,.92) : storeBay ? mat(105,.75,0,7) : martBay ? mat(105,.7) : mat(T.signs,finish?.91:.4,0,mamak ? 12 : 0),
             fascia>=0 ? shopSignUV(fascia) : storeBay ? convenienceSignUV(convenience[3]) : martBay ? speedmartUV(1,63) : [0.01, sv0, 0.99, sv0, 0.99, sv1, 0.01, sv1]);
           const [e0x, e0z] = W(ua + 0.35, 0), [e1x, e1z] = W(signEnd, 0);
           quadO(g, [s0x, sy1, s0z], [s1x, sy1, s1z], [e1x, sy1, e1z], [e0x, sy1, e0z], [0, 1, 0], [0.15, 0.15, 0.15], M_PLAIN);
@@ -5308,7 +5463,7 @@ function shopRows(g, X, Z, R, col, houses, sitters) {
         [g.n,g.ni,col.length,sitters.length,SEATB.length]=soongMark;
         soongFacade(g,col,finish);
       }
-      if(!houses && !storeBay){
+      if(!houses && !storeBay && !mamak){
         const [x,z]=W((ua+ub)/2,soongBay?1.64:1.94);
         shutter(g.closed,x,z,out[0],out[1],soongBay?5.78:uw,soongBay?3.72:GF-CURB,
           soongBay?hex('#a5a69c'):shade(frontage,.59));
@@ -6863,11 +7018,9 @@ function updateTrading(minute){
     SOONG.near=false;
     SOONG.reply=null;
     AW.eat=SUBWAY.eat=SOONG.eat=0;
-    BAMLY.reply=null;
-    for(const s of BAMLY.stalls)s.near=false;
     for(const b of BUBBLES){
       const p=b.p;
-      if(p && (p.soongRole || p.bamly || p===AW.worker || p===SUBWAY.worker ||
+      if(p && (p.soongRole || p===AW.worker || p===SUBWAY.worker ||
         p===ROOTY || shopSeat(p.seat) || ICE.vendors.some(v=>p===v.p)))soongClearBubble(p);
     }
   }
@@ -8026,7 +8179,7 @@ function buildSiputTex(){
 function siputSign(g,x,y,z,w,h,row,north=true){
   const v0=1-(row+1)/8,v1=1-row/8;
   const u0=north?1:0,u1=1-u0;
-  quadO(g,[x-w/2,y,z],[x+w/2,y,z],[x+w/2,y+h,z],[x-w/2,y+h,z],[0,0,north?-1:1],[1,1,1],mat(104,.7),[u0,v0,u1,v0,u1,v1,u0,v1]);
+  quadO(g,[x-w/2,y,z],[x+w/2,y,z],[x+w/2,y+h,z],[x-w/2,y+h,z],[0,0,north?-1:1],[1,1,1],mat(104,.7,0,row === 4 ? 12 : 0),[u0,v0,u1,v0,u1,v1,u0,v1]);
 }
 LOTS.siput=function(g,X,Z,R,col,glows,sitters){
   const yellow=hex('#ffd023'),red=hex('#c72a2b'),white=hex('#eeeee7'),dark=hex('#26343a'),metal=mat(NOTEX,.45,.55);
@@ -8177,7 +8330,7 @@ function bamlyCart(g,S,col,glows){
   b(0,2.55,.4,1.05,.035,.12,hex('#fff0c9'),mat(NOTEX,.6,0,6));
   glows.push(X,y+2.5,Z+.35,.4,1,.85,.5);
 }
-function bamlyForChunk(g,ci,cj,col,glows){for(const S of BAMLY.stalls)if(S.ci===ci&&S.cj===cj)bamlyCart(g.open,S,g.open.col,g.open.glows);}
+function bamlyForChunk(g,ci,cj,col,glows){for(const S of BAMLY.stalls)if(S.ci===ci&&S.cj===cj)bamlyCart(g,S,col,glows);}
 function bamlyInit(){
   for(const S of BAMLY.stalls){
     const p=dressPed({},'human');dressHuman(p,'casual_m');
@@ -8188,7 +8341,6 @@ function bamlyInit(){
   }
 }
 function bamlyCanBuy(p){
-  if(!TRADING.open)return false;
   return !!p?.bamly&&BAMLY.stalls.includes(p.bamly)&&chunks.has(ckey(p.bamly.ci,p.bamly.cj))&&running&&!paused&&!WS.open&&!RACE.phase&&!AUDAX&&!PELOTON_RIDE&&mode==='walk'&&!walker.seat&&walker.ko<=0&&!walker.p.airborne&&Math.abs(walker.y-CURB)<.5&&Math.hypot(walker.x-p.x,walker.z-p.z)<2.6;
 }
 function bamlyBuy(p){
@@ -8209,7 +8361,6 @@ function bamlyUpdate(dt){
     BAMLY.reply=null;for(const b of BUBBLES)if(b.p===walker.p&&b.el.textContent===q.me){b.p=null;b.t=0;b.el.hidden=true;}
     if(mode==='walk'&&Math.hypot(walker.x-q.p.x,walker.z-q.p.z)<8)say(q.p,pick(['Siap boss! Makan panas-panas.','Nah, special untuk boss!','Terima kasih, datang lagi!']));
   }}
-  if(!TRADING.open)return;
   for(const S of BAMLY.stalls){
     const p=S.p;if(!p)continue;S.hello=Math.max(0,S.hello-dt);
     if(!chunks.has(ckey(S.ci,S.cj))||Math.hypot(focus.x-S.x,focus.z-S.z)>65){S.near=false;continue;}
@@ -8220,7 +8371,6 @@ function bamlyUpdate(dt){
   }
 }
 function prepareBamly(eye){
-  if(!TRADING.open)return;
 for(const S of BAMLY.stalls){const p=S.p;if(!p||!chunks.has(ckey(S.ci,S.cj)))continue;const d2=(p.x-eye[0])**2+(p.z-eye[2])**2;if(d2<65*65)emitPed(p,p.x,CURB,p.z,d2);}}
 function bamlyMapMarks(c,mark){
   if(RACE.phase||AUDAX)return;
@@ -10977,6 +11127,12 @@ function poseSit(J, p) {
   J.sp[0] = 0; J.sp[1] = -0.06 + 0.01 * Math.sin(p.t * 1.6); J.sp[2] = 0; J.hd[0] = p.headYaw || 0; J.hd[1] = 0.05; J.hd[2] = 0;
   for (let i = 0; i < 2; i++) { setLeg(J, i, -1.52, 1.47, 1, 0.04 * (i ? 1 : -1), 0.08); footFlat(J, i); setArm(J, i, 0.3, -0.48, 0.12, -0.62); }
 }
+function merpatiFootwell(J) {
+  for (let i = 0; i < 2; i++) {
+    setLeg(J, i, -1.75, 1.03);
+    footFlat(J, i, -.25);
+  }
+}
 function poseDrive(J, p) {
   poseSit(J, p); J.sp[1] = -0.14;
   for (let i = 0; i < 2; i++) { setLeg(J, i, -1.32, 1.12, 1, 0, 0.05); footFlat(J, i, -0.25); setArm(J, i, 0.2, -1.22, 0.18, -0.62); }
@@ -12939,6 +13095,7 @@ function preparePeople(eye) {
     D.look = wp.look; D.pal = wp.pal; D.t = simT;
     D.headYaw = clamp(-car.steer * 0.8, -0.4, 0.4);
     computePose(D);
+    if (PCAR.d?.merpatiStock) merpatiFootwell(D.J);
     tr(DRV_M, bodyM, E.sw[0], E.seatY || 0.56, E.seatZ - 0.06, 0, 0, 0);
     for (let i = 0; i < 3; i++) { DRV_M[i] *= s; DRV_M[4 + i] *= s; DRV_M[8 + i] *= s; }
     emitHumanM(D, DRV_M, 0);
@@ -13844,7 +14001,7 @@ function meetDressing(g, X, Z, col, glows, sitters) {
     for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { cyl(g, [tx + a * s, CURB, tz + b * s], [tx + a * s, CURB + H, tz + b * s], 0.03, 0.03, 6, C_POLE, lm); col.push([1, tx + a * s, tz + b * s, 0.06]); }
     const top = [tx, CURB + H + 0.55, tz], cn = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [tx + a * (s + 0.12), CURB + H, tz + b * (s + 0.12)]);
     for (let k = 0; k < 4; k++) { const p0 = cn[k], p1 = cn[(k + 1) % 4]; quadO(g, p0, p1, top, top, [(p0[0] + p1[0]) / 2 - tx, 0.8, (p0[2] + p1[2]) / 2 - tz], tc, mat(NOTEX, 0.7)); quadO(g, p0, p1, [p1[0], p1[1] - 0.24, p1[2]], [p0[0], p0[1] - 0.24, p0[2]], [(p0[0] + p1[0]) / 2 - tx, 0, (p0[2] + p1[2]) / 2 - tz], shade(tc, 0.85), mat(NOTEX, 0.7)); }
-    kopitiam(g, tx, tz, 0, 1, col, sitters, R);
+    kopitiam(g, tx, tz, 0, 1, col, sitters, tableLayout(R));
   }
   for (const [x, z, nx, nz] of MEET_STANDEES) dastrolStandee(g, X + x, Z + z, nx, nz, col);
   // speaker stack by the tents (the music comes from here)
@@ -16235,6 +16392,7 @@ function emitPassengers() {
   const E = PCAR.int, s = f.s || 1;
   f.pose = 'pass'; f.t = simT; f.headYaw = 0.3 * Math.sin(simT * 0.27 + 1); f.act = null;
   computePose(f);
+  if (PCAR.d?.merpatiStock) merpatiFootwell(f.J);
   tr(PASS_M, bodyM, -E.sw[0], E.seatY || 0.56, E.seatZ - 0.06, 0, 0, 0);
   for (let i = 0; i < 3; i++) { PASS_M[i] *= s; PASS_M[4 + i] *= s; PASS_M[8 + i] *= s; }
   f.pal[19] = 0; emitHumanM(f, PASS_M, 0);
