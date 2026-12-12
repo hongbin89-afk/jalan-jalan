@@ -5133,7 +5133,7 @@ function initBreakStaff(){
     dressHuman(p,'casual_m');
     Object.assign(p,{x:sitting?-35.9:-35.34,z:sitting?420.38:418.59,h:sitting?-2.39:-.77,
       pose:sitting?'sit':'stand',s:1,hand:null,free:true,onBreak:true,puffWait:0,phase:sitting?3.1:.52,t:0});
-    Object.assign(p.look,look0('m'),{hair:sitting?'short':'cap',back:'soongApron'});
+    Object.assign(p.look,look0('m'),{hair:sitting?'short':'cap',back:null});
     p.pal=makePal(hex(sitting?'#a74a33':'#f2ebd6'),0,hex('#612532'),T_TEE,
       hex('#25323d'),B_CHINO,hex(sitting?'#c18a60':'#ab6b46'),sitting?0:2,hex('#231e1b'));
     return p;
@@ -5142,15 +5142,41 @@ function initBreakStaff(){
 function laneBreak(){
   return DAY_CLOCK.hour>=7 && DAY_CLOCK.hour<23 && chunks.has(ckey(SOONG.ci,SOONG.cj));
 }
+function forBreakStaff(visit){
+  if(laneBreak())for(const p of LANE.crew)if(p.onBreak)visit(p);
+}
+function endStaffBreak(p){
+  // Keep the original appearance and pose separate from transient combat state.
+  p.breakSpot={...p,J:null,flash:0,puffWait:0,headYaw:0};
+  p.onBreak=false;
+  p.pose='stand';
+  p.headYaw=0;
+  p.awayTime=0;
+  soongClearBubble(p);
+  for(let i=FXP.length-1;i>=0;i--)if(FXP[i].smoker===p)FXP.splice(i,1);
+  PEDS.push(p);
+}
 function updateBreakStaff(dt){
-  if(!laneBreak() || Math.hypot(focus.x+36,focus.z-420)>39)return;
-  for(const p of LANE.crew){
+  const nearby=Math.hypot(focus.x+36,focus.z-420)<=39;
+  for(const [i,p] of LANE.crew.entries()){
+    if(!p.onBreak){
+      p.awayTime=nearby || Math.hypot(focus.x-p.x,focus.z-p.z)<=39 ? 0 : p.awayTime+dt;
+      if(p.awayTime>=10){
+        const index=PEDS.indexOf(p);
+        soongClearBubble(p);
+        dropItem(p);
+        if(index>=0)PEDS.splice(index,1);
+        LANE.crew[i]=p.breakSpot;
+      }
+      continue;
+    }
+    if(!nearby || !laneBreak())continue;
     p.t+=dt;
     p.headYaw=.25*Math.sin(p.t*.91+p.phase);
     p.puffWait-=dt;
     if(Math.sin(p.t*.95+p.phase)>.66 && p.puffWait<=0 && FXP.length<FX_MAX-2){
       p.puffWait=.21;
-      FXP.push({k:2,x:p.x+.19*Math.sin(p.h),z:p.z+.19*Math.cos(p.h),
+      FXP.push({k:2,smoker:p,x:p.x+.19*Math.sin(p.h),z:p.z+.19*Math.cos(p.h),
         y:CURB+(p.pose==='sit'?1.19:1.58),vx:-.33,vy:.53,vz:.08,
         life:1.69,t:0,s:.107,grow:1.38,c:[.86,.87,.87],a:.53});
     }
@@ -5158,8 +5184,7 @@ function updateBreakStaff(dt){
 }
 function prepareLane(eye){
   if(!chunks.has(ckey(SOONG.ci,SOONG.cj)) || Math.hypot(eye[0]+33,eye[2]-423)>39)return;
-  if(laneBreak())for(const p of LANE.crew)
-    emitPed(p,p.x,CURB+(p.pose==='sit'?.448:0),p.z,(p.x-eye[0])**2+(p.z-eye[2])**2);
+  forBreakStaff(p=>emitPed(p,p.x,CURB+(p.pose==='sit'?.448:0),p.z,(p.x-eye[0])**2+(p.z-eye[2])**2));
   for(const [i,[x,z]] of LANE.drains.entries()){
     const t=(simT+i*.34)%1.2;
     if(t<.71){
@@ -11545,7 +11570,7 @@ function pedUpdate(dt, t, px, pz) {
     let moving = 0, hx = 0, hz = 0;
     const distance2=(p.x-(p.moribRest?localX:px))**2+(p.z-(p.moribRest?localZ:pz))**2;
     const far=distance2>120**2;
-    if (far && !p.kampung && !p.rr && !p.meet && !p.homeVisit && !p.isFriend && !(p.protest && p.state === 'protest') && (!p.free || distance2>160**2)) {
+    if (far && !p.breakSpot && !p.kampung && !p.rr && !p.meet && !p.homeVisit && !p.isFriend && !(p.protest && p.state === 'protest') && (!p.free || distance2>160**2)) {
       if (p.temp) { breakCompanion(p); dropItem(p); PEDS.splice(PEDS.indexOf(p), 1); continue; } // drivers and riders you dislodged go home
       const comp = p.comp; breakCompanion(p); dropItem(p); spawnPed(p, px, pz, false);
       if (comp && Math.random() < 0.6) attachCompanion(comp, p);
@@ -11704,6 +11729,13 @@ function freeStep(p, dt, t) {
 }
 /* walk back to the sidewalk loop and blend back into the crowd */
 function returnStep(p, dt) {
+  if(p.breakSpot){
+    p.target=null;
+    const {x,z}=p.breakSpot, dx=x-p.x, dz=z-p.z;
+    if(Math.hypot(dx,dz)<1)return [0,0,0];
+    moveToward(p,x,z,1.4,dt);
+    return [1.4,dx,dz];
+  }
   if(p.kampung)return kgReturn(p,dt);
   if(p.rr)return rrPedReturn(p,dt);
   if (p.isFriend) { p.state = 'follow'; p.target = null; p.ret = null; return [0, 0, 0]; }
@@ -12936,7 +12968,7 @@ const posOf = f => f === walker ? [walker.x, walker.z] : [f.x + f.ox, f.z + f.oz
 let hitStopT = 0;
 function hitStop(t) { if (!REDUCED) hitStopT = Math.max(hitStopT, t); }
 function goFree(p) { if (p.free) return; breakCompanion(p); p.x += p.ox; p.z += p.oz; p.ox = p.oz = 0; p.free = true; p.cross = null; p.y = 0; }
-function fighterAlive(f) { if (!f) return false; if (f === walker) return mode === 'walk' && walker.ko <= 0; if(f.templeRole)return templeVisitorTarget(f); if (f===SOONG.boss) return soongBossTarget(f); if (f.sitter) return SITTERS.includes(f); return PEDS.includes(f) && f.state !== 'down' && f.state !== 'getup' && f.state !== 'fly'; }
+function fighterAlive(f) { if (!f) return false; if (f === walker) return mode === 'walk' && walker.ko <= 0; if(f.onBreak)return laneBreak(); if(f.templeRole)return templeVisitorTarget(f); if (f===SOONG.boss) return soongBossTarget(f); if (f.sitter) return SITTERS.includes(f); return PEDS.includes(f) && f.state !== 'down' && f.state !== 'getup' && f.state !== 'fly'; }
 /* ---------- starting an attack (player or NPC) ---------- */
 function startAttack(f, kind) {
   const c = chOf(f);
@@ -12967,7 +12999,7 @@ function bestTarget(f, range, arc) {
     if (s > bs) { bs = s; best = T; }
   };
   for (const p of PEDS) consider(p);
-  if (isPlayer(f)) { consider(SOONG.boss); forTempleVisitors(consider); }
+  if (isPlayer(f)) { consider(SOONG.boss); forBreakStaff(consider); forTempleVisitors(consider); }
   if (!isPlayer(f)) consider(walker);
   else for (const q of SITTERS) consider(q); // people sitting down are fair game too
   return best;
@@ -12992,7 +13024,7 @@ function resolveAttack(f, kind, A) {
   const hits = [];
   const test = T => {
     if (T === f) return;
-    const tc = chOf(T); if (tc.state === 'fly' || (T !== walker && !PEDS.includes(T) && !T.sitter && !soongBossTarget(T) && !(isPlayer(f)&&templeVisitorTarget(T)))) return;
+    const tc = chOf(T); if (tc.state === 'fly' || (T !== walker && !PEDS.includes(T) && !T.sitter && !T.onBreak && !soongBossTarget(T) && !(isPlayer(f)&&templeVisitorTarget(T)))) return;
     if (T === walker && (mode !== 'walk' || walker.ko > 0)) return;
     if (tc.state === 'down' || tc.state === 'getup') return;
     const [tx, tz] = posOf(T), dx = tx - x, dz = tz - z, d = Math.hypot(dx, dz);
@@ -13005,7 +13037,7 @@ function resolveAttack(f, kind, A) {
   };
   for (const p of PEDS) test(p);
   test(walker);
-  if (isPlayer(f)) {for (const q of SITTERS) test(q);if(soongBossTarget(SOONG.boss))test(SOONG.boss);forTempleVisitors(test);}
+  if (isPlayer(f)) {for (const q of SITTERS) test(q);if(soongBossTarget(SOONG.boss))test(SOONG.boss);forBreakStaff(test);forTempleVisitors(test);}
   hits.sort((a, b) => a[0] - b[0]);
   const n = kind === 'swing' || kind === 'smash' ? 2 : 1;
   for (let k = 0; k < Math.min(n, hits.length); k++) applyHit(hits[k][1], f, dmg * (k ? 0.6 : 1), A, kind);
@@ -13029,6 +13061,7 @@ function applyHit(T, F, dmg, A, kind) {
   if(T===SOONG.boss){soongBossHit(T,dx,dz);return;}
   if(T.templeRole){templeVisitorHit(T,dx,dz,A);return;}
   const p = T, wasSit = !!p.sitter||(p.state==='kampung'&&p.kampung.seated), calm = !(p.free && (p.state === 'fight' || p.state === 'hit') && p.target === F);
+  if(p.onBreak)endStaffBreak(p);
   if(p.kampung)kgLeaveSeat(p);
   if (p.sitter) unseatSitter(p); // knocked clean off the bench
   if (isPlayer(F) && p.isFriend) unfriend(p, p.sp === 'human' ? pick(['Apa ni?! Kawan apa macam ni!', 'Aduh! Kita kan kawan!']) : glyphs() + '?!');
@@ -13095,7 +13128,7 @@ function walkerKO(dt) {
 function decide(p, threat) {
   if (p.cop && !p.beaten && threat === walker && mode === 'walk' && walker.ko <= 0) { p.state = 'fight'; p.target = walker; p.fightT = 0; p.cd = rnd(0.3, 0.7); p.lostT = 0; p.act = null; p.pose = 'stand'; return; }
   const courage = p.brave + p.anger * 0.45 - p.fear * 0.5 + (p.item ? 0.2 : 0);
-  if (threat && fighterAlive(threat) && courage > 0.55 && p.hp > 25) { p.state = 'fight'; p.target = threat; p.fightT = 0; p.cd = rnd(0.2, 0.6); if (Math.random() < 0.5) say(p, reactLine('fight', p)); }
+  if (threat && fighterAlive(threat) && ((p.breakSpot && threat===walker) || (courage > 0.55 && p.hp > 25))) { p.state = 'fight'; p.target = threat; p.fightT = 0; p.cd = rnd(0.2, 0.6); if (Math.random() < 0.5) say(p, reactLine('fight', p)); }
   else if (p.fear > 0.9 && Math.random() < 0.4) { p.state = 'cower'; p.timer = rnd(1.8, 3.2); p.threat = threat; }
   else { p.state = 'flee'; p.timer = rnd(4, 8); p.threat = threat; if (Math.random() < 0.5) say(p, reactLine('flee', p)); }
   p.act = null; p.pose = 'stand';
@@ -16026,6 +16059,8 @@ function talkable(p) {
   if (p===ROOTY) return rootyCanTalk(2.6) && ROOTY.cooldown<=0 && !walker.p.act && !walker.p.item;
   if (p.templeRole) return templeVisitorTarget(p)&&Math.abs(walker.y-groundAt(p.x,p.z).h)<1.25;
   if (p.bamly) return bamlyCanBuy(p);
+  if(p.breakSpot)return false;
+  if(p.onBreak)return laneBreak();
   if (p.soongRole) return soongCanTalk(p);
   if(p.campRole)return campIsNight()&&!TEMPLE.saved&&!DA.active;
   if (p.sitter) return SITTERS.includes(p);
@@ -16060,6 +16095,7 @@ function findTalk() {
   for (const G of BENGKEL.guests) if(G.out) consider(G.p);
   for (const G of SIPUT.guests) if(!G.racing) consider(G.p);
   for (const S of BAMLY.stalls) if(S.p) consider(S.p);
+  forBreakStaff(consider);
   if(SOONG.worker)consider(SOONG.worker);if(SOONG.boss)consider(SOONG.boss);
   if(RESCUE.current)consider(RESCUE.current.p);
   if(AW.worker)consider(AW.worker);
@@ -16088,6 +16124,7 @@ function talkNow() {
   if (p===ROOTY) { rootyStartSelfie(); return; }
   if(p.templeRole){templeVisitorTalk(p);return;}
   if (p.bamly) { bamlyBuy(p); return; }
+  if(p.onBreak){talkCD=1.5;say(p,pick(greetings()));return;}
   if (p.soongRole) { soongTalk(p); return; }
   if(p.kampung){kgTalk(p);return;}
   if(p.rr){rrTalk(p);return;}
