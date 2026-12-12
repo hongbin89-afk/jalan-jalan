@@ -5328,7 +5328,10 @@ function shopRows(g, X, Z, R, col, houses, sitters) {
       const [e0x, e0z] = W(start, 0), [e0bx, e0bz] = W(start, D), [e1x, e1z] = W(end, 0), [e1bx, e1bz] = W(end, D);
       const ec = PASTELS[R() * PASTELS.length | 0];
       vwall(g, e0bx, e0bz, e0x, e0z, CURB, H, shade(ec, 0.95), M_PLAIN, 1, 1, 0, 0, [-r.t[0], -r.t[1]], [0.55, 0.55, 1, 1]);
-      vwall(g, e1x, e1z, e1bx, e1bz, CURB, H, shade(ec, 0.95), M_PLAIN, 1, 1, 0, 0, [r.t[0], r.t[1]], [0.55, 0.55, 1, 1]);
+      // Bring the Soong Kee alley wall just outside the yellow facade and its side piers.
+      const cornerOffset = lane && out[1] === -1 && end === gap * uw ? .02 : 0;
+      if (cornerOffset) vwall(g, e1x, e1z, e1x - cornerOffset, e1z, CURB, H, shade(ec, 0.95), M_PLAIN, 1, 1, 0, 0, out, [0.55, 0.55, 1, 1]);
+      vwall(g, e1x - cornerOffset, e1z, e1bx, e1bz, CURB, H, shade(ec, 0.95), M_PLAIN, 1, 1, 0, 0, [r.t[0], r.t[1]], [0.55, 0.55, 1, 1]);
       // pitched roof (ridge along the row)
       const rh = houses ? 2.4 : 2.2, ov = 0.5;
       const P = (u, d, y) => { const [x, z] = W(u, d); return [x, y, z]; };
