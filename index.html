@@ -934,7 +934,11 @@ function makeMesh(g) {
 function freeMesh(m) { gl.deleteVertexArray(m.vao); gl.deleteBuffer(m.vb); gl.deleteBuffer(m.ib); }
 function drawMesh(m) {
   gl.bindVertexArray(m.vao);
-  if (m.lod) { const r = carHiDraw ? m.lod.hi : m.lod.lo; gl.drawElements(gl.TRIANGLES, r[1], gl.UNSIGNED_INT, r[0] * 4); }
+  if (m.lod) {
+    const high = m.shop ? !TRADING.open : carHiDraw;
+    const [first,count] = high ? m.lod.hi : m.lod.lo;
+    gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_INT,first*4);
+  }
   else gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0);
 }
 /* ---------- car detail levels: one mesh, two index ranges ----------
@@ -1543,6 +1547,7 @@ uniform sampler2D u_shopFront;
 uniform sampler2DShadow u_shadow;
 uniform float u_shadowOn, u_texel, u_alpha, u_coat, u_night, u_wet, u_lamp, u_fogDen, u_fogFar;
 uniform float u_em[8];
+uniform float u_closed;
 uniform vec3 u_localFill; // shop night fill, campfire brightness, campfire ground height
 uniform vec3 u_headPos, u_headDir, u_headRight, u_tailPos, u_headCol;
 uniform float u_head, u_tail;
@@ -1638,8 +1643,11 @@ vec3 lamps(vec3 N, vec3 V, vec3 dc, vec3 F0, float r){
     acc += pointL(vec3(rx + (s == 0 ? -5.8 : 5.8), 7.85, 12.5 + 25.0 * (n0 + float(k))), ca, N, V, dc, F0, r);
   float j = floor(p.z / BP + 0.5), rz = j * BP, m0 = floor((p.x - 12.5) / 25.0);
   vec3 cb = lampColor(j, 1.0);
-  for (int s = 0; s < 2; s++) for (int k = 0; k < 2; k++)
-    acc += pointL(vec3(12.5 + 25.0 * (m0 + float(k)), 7.85, rz + (s == 0 ? -5.8 : 5.8)), cb, N, V, dc, F0, r);
+  for (int s = 0; s < 2; s++) for (int k = 0; k < 2; k++){
+    float lx=12.5+25.0*(m0+float(k));
+    if(u_closed>.5 && rz==400.0 && s==0 && lx> -51.0 && lx<0.0)continue;
+    acc+=pointL(vec3(lx,7.85,rz+(s==0?-5.8:5.8)),cb,N,V,dc,F0,r);
+  }
   if(station>2860.0&&station<3200.0&&p.z < -1710.0&&p.z > -1779.0&&p.y>26.0&&p.y<32.9){
     float x=225.0+2935.0+38.0*floor((station-2916.0)/38.0);
     for(int side=0;side<2;side++)
@@ -1790,8 +1798,16 @@ void main(){
     alb*=folds;
   }
 #ifndef INST
-  // Shop atlas. Tint the plaster, retaining the timber, dark recesses and glass.
-  // The metal byte carries wear only on these surfaces. No extra light passes.
+  else if(tile==97u){
+    float u=abs(v_uv.x), y=v_uv.y;
+    float seam=abs(fract(y*9.0)-.5);
+    float detail=1.0-smoothstep(.025,.11,fwidth(y));
+    float rib=.92+.14*sin(y*56.55)-.45*smoothstep(.36,.5,seam);
+    alb*=mix(.92,rib,detail)*mix(.61,1.0,smoothstep(.05,.6,y));
+    if(y<.085 || (u<.20 && abs(y-.86)<.045)) alb*=.22;
+    if(u<.16 && abs(y-.86)<.017) alb+=vec3(.31);
+  }
+  // The shop atlas stores plaster wear in the metal byte.
   else if(tile>=90u && tile<=96u){
     vec4 ink=texture(u_shopFront,v_uv);
     float lum=dot(ink.rgb,vec3(.27,.62,.11));
@@ -1800,7 +1816,7 @@ void main(){
     metal=0.0;
     if(tile==96u){
       alb=ink.rgb;
-      emis=ink.rgb*(.08+u_night*.94);
+      emis=ink.rgb*(.08+u_night*.94)*(1.0-u_closed);
     }else if(tile==93u){
       alb=ink.rgb*.84;
       float interior=1.0-ink.a;
@@ -1836,13 +1852,14 @@ void main(){
     alb *= sponsor; emis += sponsor * u_night * 0.18;
   }
   else if (tile == 105u) { vec3 s = texture(u_siput, v_uv).rgb; alb *= s; if (v_uv.y > 0.9375) emis += s * (0.025 + u_night * 0.35); }
-  else if (tile == 104u) { vec3 s = texture(u_siput, vec2(v_uv.x * 0.5, v_uv.y)).rgb; alb *= s; emis += s * (0.08 + u_night * 0.9); }
+  else if (tile == 104u) { vec3 s = texture(u_siput, vec2(v_uv.x * 0.5, v_uv.y)).rgb; alb *= s; emis += s * (0.08 + u_night * 0.9)*(1.0-u_closed); }
   else if (tile < 64u) {
     float t = float(tile);
     alb *= atl(u_atlas, t, v_uv).rgb;
     vec4 pr = atl(u_prop, t, v_uv);
     gloss = pr.r;
     emis = atl(u_emi, t, v_uv).rgb * u_night * 1.7;
+    if(tile==9u)emis*=1.0-u_closed;
     if (tile == 14u) {
       vec2 q = abs(v_wpos.xz - floor(v_wpos.xz / BP + 0.5) * BP);
       float tr = (q.x < 7.0 && q.y > 7.0) ? trackF(q.x) : ((q.y < 7.0 && q.x > 7.0) ? trackF(q.y) : 0.0);
@@ -1874,7 +1891,10 @@ void main(){
   }
   if (v_flash > 0.0) { alb = mix(alb, vec3(0.85, 0.08, 0.05), v_flash * 0.7); emis += vec3(0.6, 0.05, 0.02) * v_flash * 0.5; }
 #else
-  if (em == 255u) alb *= u_tint; else if (em > 0u) emis += alb * u_em[int(em)] * emK;
+  if (em == 255u) alb *= u_tint;
+  else if (em==11u) emis+=alb*u_em[5]*(1.0-u_closed);
+  else if (em==9u || em==10u) emis+=alb*u_em[em==9u?7:6]*emK*(1.0-u_closed);
+  else if (em > 0u) emis += alb * u_em[int(em)] * emK;
 #endif
   vec3 V = u_cam - v_wpos; float dist = length(V); V /= dist;
   float NoV = max(dot(N, V), 1e-3);
@@ -1897,6 +1917,11 @@ void main(){
       step(-65.85,p.z) * step(p.z,-60.15) * step(0.12,p.y) * step(p.y,3.51);
     float room = max(aw,subway);
     col += dc * vec3(0.92,0.85,0.73) * (room * u_localFill.x * (0.66 + 0.34*ao));
+  }
+  if(v_wpos.z>410.0 && v_wpos.z<434.0 && v_wpos.x> -42.0 && v_wpos.x< -10.0){
+    vec3 toLamp=vec3(-36.05,3.08,420.0)-v_wpos;
+    float pool=1.0-smoothstep(0.0,32.0,dot(toLamp,toLamp));
+    col+=dc*vec3(.93,.69,.43)*pool*(.36+.43*u_night);
   }
   if (u_localFill.y > 0.0) {
     vec3 fire = vec3(25.0,u_localFill.z+0.46,1096.0)-v_wpos;
@@ -4546,6 +4571,10 @@ function markings(g, X, Z, forest=false) {
     for (const [z0, z1] of [[7.4, 11.2], [88.8, 92.6]]) for (let o = 0.45; o < 6.8; o += 1.0) M(o, o + 0.5, z0, z1, W);
   }
 }
+// In the stretch facing the alley keep the lamps by the two pedestrian entrances.
+function quietLamp(x,z){
+  return x> -51 && x<0 && z>394 && z<400;
+}
 function lamps(g, X, Z, ci, cj, col, glows) {
   const defs = [
     { px: s => [X + 7.7, Z + s], dir: [-1, 0], idx: ci, ax: 0 }, { px: s => [X + 92.3, Z + s], dir: [1, 0], idx: ci + 1, ax: 0 },
@@ -4563,7 +4592,7 @@ function lamps(g, X, Z, ci, cj, col, glows) {
       cyl(g, [x, 8.1, z], [x + d.dir[0] * 1.6, 8.02, z + d.dir[1] * 1.6], 0.045, 0.04, 5, C_POLE, M_POLE);
       const ax = Math.abs(d.dir[0]) > 0;
       box(g, hx - d.dir[0] * 0.15, 7.88, hz - d.dir[1] * 0.15, ax ? 0.75 : 0.3, 0.14, ax ? 0.3 : 0.75, [0.28, 0.29, 0.3], M_POLE);
-      box(g, hx - d.dir[0] * 0.15, 7.85, hz - d.dir[1] * 0.15, ax ? 0.6 : 0.22, 0.03, ax ? 0.22 : 0.6, lc, mat(NOTEX, 0.3, 0, 5), true);
+      box(g, hx - d.dir[0] * 0.15, 7.85, hz - d.dir[1] * 0.15, ax ? 0.6 : 0.22, 0.03, ax ? 0.22 : 0.6, lc, mat(NOTEX, 0.3, 0, quietLamp(hx,hz)?11:5), true);
       col.push([1, x, z, 0.18]);
       glows.push(hx - d.dir[0] * 0.15, 7.8, hz - d.dir[1] * 0.15, 1.15, gl[0], gl[1], gl[2]);
     }
@@ -4963,6 +4992,183 @@ function shopThreshold(g,W,a,b,GF,FW,F,sign,opened,hasSeats,tenant){
     mat(shut?92:93,shut?.67:.80,F.wear),shopDoorUV(id,tenant<0&&F.mirror),[.66,.66,.84,.84]);
 }
 
+// Service lane from the north pavement beside Soong Kee around to the east street.
+const LANE={crew:[],drop:new Float32Array(16),drains:[[-40.22,415],[-35.78,424.8],[-19,432.79]]};
+function soongLane(g,col){
+  const bone=hex('#d5cbb2'),teal=hex('#386761'),rust=hex('#843738'),ink=hex('#252f30');
+  const steel=hex('#979d98'),metal=mat(NOTEX,.47,.42);
+  const b=(x,y,z,w,h,d,c,m=M_PLAIN)=>box(g,x,CURB+y,z,w,h,d,c,m,true);
+  const solid=(x,z,w,h,d,c)=>{
+    b(x,0,z,w,h,d,c);
+    col.push([0,x-w/2,z-d/2,x+w/2,z+d/2,CURB+h]);
+  };
+  const pipe=(a,d,r,c)=>cyl(g,a,d,r,r,7,c,metal,true);
+  // Enclose the bend with a low service annex and a capped boundary wall.
+  solid(-41.15,430.38,.3,4.25,6.78,bone);
+  solid(-34,433.76,14.6,4.25,.46,bone);
+  b(-34,4.25,433.7,14.8,.19,.75,rust);
+  b(-34,0,433.48,14,1.13,.15,teal);
+  b(-19,0,433.51,16,1.13,.13,teal);
+  for(const x of [-40,-36,-32,-28,-24,-20,-16,-12]){
+    b(x,0,433.41,.23,4.25,.21,bone);
+    b(x,3.85,433.29,.35,.23,.24,steel);
+  }
+  // Contrasting skirting, vertical waste pipes and barred upper windows.
+  for(const side of [-1,1]){
+    const x=-38+side*2.96;
+    b(x,0,419,.1,1.14,16,side===1?teal:rust);
+    b(x,1.15,419,.105,.068,16,ink);
+    for(const z of [412.2,418.1,426.45]){
+      pipe([x-side*.13,CURB,z],[x-side*.13,11.9,z],.079,steel);
+      for(const y of [.51,2.4,4.6,8.1])b(x-side*.12,y,z,.24,.068,.22,ink);
+    }
+    for(const z of [414,420,424])for(const y of [5.15,8.62]){
+      b(x,y,z,.12,1.86,1.62,teal);
+      b(x-side*.07,y+.1,z,.045,1.63,1.42,ink);
+      for(const t of [-.55,-.28,0,.28,.55])b(x-side*.12,y+.1,z+t,.04,1.64,.028,steel);
+      b(x-side*.13,y-.05,z,.39,.13,1.79,bone);
+    }
+  }
+  // A painted restaurant board hangs above the kitchen side of the lane.
+  b(-35.1,3.44,416, .19,.92,3.64,rust);
+  g.quad([-35.205,3.62,414.21],[-35.205,3.62,417.79],
+    [-35.205,4.47,417.79],[-35.205,4.47,414.21],C_WHITE,mat(104,.85),
+    [0,.125,1,.125,1,.25,0,.25]);
+  // Recessed drain runs down both legs. The street mouths remain clear.
+  for(const [x,z,w,d] of [[-40.25,419,.42,16],[-35.76,419,.42,16],[-26,432.83,29,.42]]){
+    b(x,.005,z,w,.009,d,ink);
+    const along=w>d;
+    for(let t=-Math.max(w,d)/2;t<Math.max(w,d)/2;t+=.19)
+      b(x+(along?t:0),.015,z+(along?0:t),along?.076:w,.013,along?d:.076,steel,metal);
+  }
+  for(const [x,z] of LANE.drains){
+    const side=z>430?0:Math.sign(x+38),dx=side*.47,dz=side?0:.47;
+    const unit=(u,y,v,w,h,d,c,m=M_PLAIN)=>b(x+dx+side*v+(side?0:u),y,z+dz+(side?u:v),
+      side?d:w,h,side?w:d,c,m);
+    unit(0,2.98,0,1.46,.91,.49,bone);
+    unit(0,3.11,-.25,1.25,.65,.028,ink);
+    for(let j=0;j<11;j++)unit(0,3.13+j*.059,-.28,1.25,.024,.04,steel,metal);
+    for(const u of [-.56,.56])unit(u,2.91,0,.055,.07,.76,ink);
+    pipe([x+dx,3.13,z+dz],[x,2.87,z],.029,bone);
+    pipe([x,2.87,z],[x,2.68,z],.029,bone);
+    ellip(g,x,CURB+.014,z,.54,.012,.69,hex('#475856'),mat(NOTEX,.09,.38));
+  }
+  // Stainless pass, stock pots, a rack of bowls and a strip of kitchen light.
+  solid(-35.32,416.14,.66,.93,2.92,teal);
+  b(-35.38,.93,416.14,.79,.07,3.04,steel,metal);
+  b(-35.045,1,416.14,.11,1.72,3.06,ink);
+  b(-35.14,1.8,416.14,.3,.048,3.05,steel,metal);
+  b(-35.14,2.65,416.14,.32,.15,3.14,rust);
+  b(-35.16,2.59,416.14,.14,.055,2.67,bone,mat(NOTEX,.7,0,10));
+  for(const z of [415.25,415.91]){
+    pipe([-35.39,1.15,z],[-35.39,1.59,z],.26,steel);
+    pipe([-35.39,1.58,z],[-35.39,1.62,z],.28,bone);
+    b(-35.39,1.47,z,.12,.07,.1,ink);
+  }
+  for(const z of [416.56,416.99,417.42]){
+    pipe([-35.21,2.74,z],[-35.21,2.39,z],.013,steel);
+    pipe([-35.21,2.39,z],[-35.21,2.21,z],.086,steel);
+  }
+  for(let k=0;k<9;k++){
+    const y=2.006+.047*(k%3),z=415.14+.46*Math.floor(k/3);
+    cyl(g,[-35.24,y,z],[-35.24,y+.07,z],.089,.15,9,bone,M_PLAIN,true);
+  }
+  for(let k=0;k<5;k++){
+    const z=416.51+.21*k;
+    b(-35.35,1,z,.13,.28,.13,k%2?rust:bone);
+    b(-35.35,1.28,z,.059,.08,.06,ink);
+  }
+  b(-35.11,0,421.53,.18,2.68,1.56,ink);
+  b(-35.21,0,421.53,.04,2.54,1.33,teal);
+  b(-35.26,1.04,421.06,.1,.07,.2,bone);
+  for(let j=0;j<7;j++)b(-35.25,1.65+j*.08,421.53,.06,.04,1.02,ink);
+  b(-35.92,3.04,420,1.93,.13,5.01,rust);
+  b(-36.84,2.82,420,.12,.26,5.05,rust);
+  b(-36.05,2.96,420,.15,.08,1.57,bone,mat(NOTEX,.55,0,6));
+  col.push([3,-36.88,417.48,-35,422.52,CURB+3.17,CURB+2.82]);
+  for(const z of [417.72,422.28])pipe([-35.1,2.57,z],[-36.78,3.16,z],.034,ink);
+  // Slatted beverage crates and taped cartons against the walls.
+  function crates(x,z,count,c){
+    for(let i=0;i<count;i++){
+      const y=i*.448;
+      b(x,y,z,.66,.44,.66,c);
+      for(const t of [-.313,.313]){
+        b(x+t,y+.29,z,.05,.074,.28,ink);
+        b(x,y+.29,z+t,.28,.074,.05,ink);
+      }
+      for(const t of [.02,.22,.39])b(x,y+t,z,.69,.036,.69,shade(c,1.36));
+    }
+    col.push([0,x-.34,z-.34,x+.34,z+.34,CURB+count*.448]);
+  }
+  crates(-35.9,420.38,1,rust);
+  crates(-40.32,418.96,3,teal);
+  crates(-40.32,419.7,2,rust);
+  crates(-31.2,427.54,4,teal);
+  crates(-30.48,427.54,2,rust);
+  crates(-17.72,428.04,2,teal);
+  for(const [x,z,h] of [[-40.2,422.2,.87],[-39.48,422.3,.58],[-40.18,423,.58],[-24,432.54,1.2],[-23.27,432.54,.58],[-14,428,.82]]){
+    solid(x,z,.7,h,.65,hex('#aa7646'));
+    b(x,h,z,.12,.017,.66,hex('#d4b784'));
+    b(x,h*.45,z+.33,.3,.17,.01,bone);
+  }
+  for(const x of [-32,-26,-16]){
+    b(x,0,427.05,2.45,2.74,.12,ink);
+    shutter(g,x,427.13,0,1,2.29,2.62,steel);
+    b(x,2.78,427.4,2.81,.11,.9,rust);
+    b(x,2.71,427.54,.86,.06,.13,bone,mat(NOTEX,.7,0,7));
+  }
+  // Bollards frame the walking line at both ends.
+  for(const [x,z] of [[-38,411.4],[-11.5,430.2]]){
+    for(const side of [-1,1]){
+      const px=x+(x===-38?side*1.4:0),pz=z+(x===-38?0:side*1.4);
+      pipe([px,CURB,pz],[px,1.1,pz],.095,ink);
+      pipe([px,.84,pz],[px,.99,pz],.099,hex('#e9ad31'));
+      col.push([1,px,pz,.105,1.11]);
+    }
+  }
+}
+function initBreakStaff(){
+  LANE.crew=[false,true].map(sitting=>{
+    const p=dressPed({},'human');
+    dressHuman(p,'casual_m');
+    Object.assign(p,{x:sitting?-35.9:-35.34,z:sitting?420.38:418.59,h:sitting?-2.39:-.77,
+      pose:sitting?'sit':'stand',s:1,hand:null,free:true,onBreak:true,puffWait:0,phase:sitting?3.1:.52,t:0});
+    Object.assign(p.look,look0('m'),{hair:sitting?'short':'cap',back:'soongApron'});
+    p.pal=makePal(hex(sitting?'#a74a33':'#f2ebd6'),0,hex('#612532'),T_TEE,
+      hex('#25323d'),B_CHINO,hex(sitting?'#c18a60':'#ab6b46'),sitting?0:2,hex('#231e1b'));
+    return p;
+  });
+}
+function laneBreak(){
+  return DAY_CLOCK.hour>=7 && DAY_CLOCK.hour<23 && chunks.has(ckey(SOONG.ci,SOONG.cj));
+}
+function updateBreakStaff(dt){
+  if(!laneBreak() || Math.hypot(focus.x+36,focus.z-420)>39)return;
+  for(const p of LANE.crew){
+    p.t+=dt;
+    p.headYaw=.25*Math.sin(p.t*.91+p.phase);
+    p.puffWait-=dt;
+    if(Math.sin(p.t*.95+p.phase)>.66 && p.puffWait<=0 && FXP.length<FX_MAX-2){
+      p.puffWait=.21;
+      FXP.push({k:2,x:p.x+.19*Math.sin(p.h),z:p.z+.19*Math.cos(p.h),
+        y:CURB+(p.pose==='sit'?1.19:1.58),vx:-.33,vy:.53,vz:.08,
+        life:1.69,t:0,s:.107,grow:1.38,c:[.86,.87,.87],a:.53});
+    }
+  }
+}
+function prepareLane(eye){
+  if(!chunks.has(ckey(SOONG.ci,SOONG.cj)) || Math.hypot(eye[0]+33,eye[2]-423)>39)return;
+  if(laneBreak())for(const p of LANE.crew)
+    emitPed(p,p.x,CURB+(p.pose==='sit'?.448:0),p.z,(p.x-eye[0])**2+(p.z-eye[2])**2);
+  for(const [i,[x,z]] of LANE.drains.entries()){
+    const t=(simT+i*.34)%1.2;
+    if(t<.71){
+      M4.compose(LANE.drop,x,2.66-4.9*t*t,z,0,0,0);
+      pushPart('acDrop',LANE.drop,PAL_W);
+    }
+  }
+}
+
 function shopRows(g, X, Z, R, col, houses, sitters) {
   const x0 = X + LOT, x1 = X + BP - LOT, z0 = Z + LOT, z1 = Z + BP - LOT;
   const D = houses ? 11 : 16, H = houses ? 7.5 : 12, GF = 4.4, FW = 2.0, SB = houses ? 5 : 0;
@@ -4984,6 +5190,7 @@ function shopRows(g, X, Z, R, col, houses, sitters) {
     { A: [x0 + SB, z0 + SB + D], t: [0, 1], n: [-1, 0], L: z1 - z0 - 2 * SB - 2 * D },
     { A: [x1 - SB, z1 - SB - D], t: [0, -1], n: [1, 0], L: z1 - z0 - 2 * SB - 2 * D }
   ];
+  const lane=!houses && X===SOONG.ci*BP && Z===SOONG.cj*BP;
   const tile = houses ? T.house : T.shop, roofC = [1, 1, 1], roofM = mat(T.rooftile, 0.8);
   for (const r of rows) {
     const rowStyle=houses?null:shopRowStyle(X,Z,r);
@@ -4992,8 +5199,15 @@ function shopRows(g, X, Z, R, col, houses, sitters) {
       ? CONVENIENCE_BAYS.find(([i,j])=>X===i*BP&&Z===j*BP) : null;
     const W = (u, d) => [r.A[0] + r.t[0] * u - r.n[0] * d, r.A[1] + r.t[1] * u - r.n[1] * d];
     const n = Math.max(1, Math.round(r.L / (houses ? 6.6 : 6.2))), uw = r.L / n, out = r.n, back = [-r.n[0], -r.n[1]];
+    const gap = !lane ? -1 : out[1]===-1 ? 4 : out[0]===1 ? n-1 : -1;
+    const spans = gap<0 ? [[0,r.L]] : [[0,gap*uw],[(gap+1)*uw,r.L]].filter(([a,b])=>b-a>.01);
     for (let k = 0; k < n; k++) {
       const ua = k * uw, ub = (k + 1) * uw, tint = PASTELS[R() * PASTELS.length | 0], m = mat(tile, 0.85), half = (R() < 0.5 ? 0 : uw);
+      if(k===gap){
+        flat(g,Math.min(W(ua,0)[0],W(ub,D)[0]),Math.min(W(ua,0)[1],W(ub,D)[1]),
+          Math.max(W(ua,0)[0],W(ub,D)[0]),Math.max(W(ua,0)[1],W(ub,D)[1]),CURB,C_WHITE,mat(T.asphalt,.87),3,4);
+        continue;
+      }
       const [ax, az] = W(ua, 0), [bx, bz] = W(ub, 0);
       const mart = !houses && out[1] === -1 &&
         SPEEDMART_BAYS.find(([i,j,bay]) => X === i * BP && Z === j * BP && (k === bay || k === bay + 1));
@@ -5035,9 +5249,15 @@ function shopRows(g, X, Z, R, col, houses, sitters) {
         if (R() < (k === 0 || k === n - 1 ? 0.55 : 0.09)) {
           const [tx, tz] = W((ua + ub) / 2, 1.05);
           // Keep the existing random sequence for the other bays.
-          const before=storeBay?[g.n,g.ni,col.length,sitters.length,SEATB.length]:null;
-          kopitiam(g,tx,tz,r.t[0],r.t[1],col,sitters,R);
-          if(before){[g.n,g.ni,col.length,sitters.length,SEATB.length]=before;}
+          const day=g.open;
+          const mark=[day.n,day.ni,day.col.length,sitters.length,SEATB.length];
+          kopitiam(day,tx,tz,r.t[0],r.t[1],day.col,sitters,R);
+          if(storeBay || soongBay){
+            [day.n,day.ni,day.col.length,sitters.length,SEATB.length]=mark;
+          }else{
+            for(let j=seatStart;j<SEATB.length;j++)SEATB[j].shopStool=true;
+            stackStools(g.closed,...W(ua+.76,1.49));
+          }
         }
         // signboard
         const sk = R() * 8 | 0, sv1 = 1 - sk * 0.125 - 0.004, sv0 = sv1 - 0.117;
@@ -5063,6 +5283,11 @@ function shopRows(g, X, Z, R, col, houses, sitters) {
         [g.n,g.ni,col.length,sitters.length,SEATB.length]=soongMark;
         soongFacade(g,col,finish);
       }
+      if(!houses && !storeBay){
+        const [x,z]=W((ua+ub)/2,soongBay?1.64:1.94);
+        shutter(g.closed,x,z,out[0],out[1],soongBay?5.78:uw,soongBay?3.72:GF-CURB,
+          soongBay?hex('#a5a69c'):shade(frontage,.59));
+      }
       // back wall
       const [bkx0, bkz0] = W(ub, D), [bkx1, bkz1] = W(ua, D);
       vwall(g, bkx0, bkz0, bkx1, bkz1, CURB, H, shade(tint, 0.9), mat(T.house, 0.9), 2 * uw, 7.5, half, 0, back, [0.55, 0.55, 1, 1]);
@@ -5073,30 +5298,34 @@ function shopRows(g, X, Z, R, col, houses, sitters) {
         flat(g, px - ew[0], pz - ew[1], px + ew[0], pz + ew[1], CURB + 0.012, [0.82, 0.8, 0.76], mat(T.plaza, 0.8), 1.5, 1.5);
       }
     }
-    // row ends
-    const [e0x, e0z] = W(0, 0), [e0bx, e0bz] = W(0, D), [e1x, e1z] = W(r.L, 0), [e1bx, e1bz] = W(r.L, D);
-    const ec = PASTELS[R() * PASTELS.length | 0];
-    vwall(g, e0bx, e0bz, e0x, e0z, CURB, H, shade(ec, 0.95), M_PLAIN, 1, 1, 0, 0, [-r.t[0], -r.t[1]], [0.55, 0.55, 1, 1]);
-    vwall(g, e1x, e1z, e1bx, e1bz, CURB, H, shade(ec, 0.95), M_PLAIN, 1, 1, 0, 0, [r.t[0], r.t[1]], [0.55, 0.55, 1, 1]);
-    // pitched roof (ridge along the row)
-    const rh = houses ? 2.4 : 2.2, ov = 0.5;
-    const P = (u, d, y) => { const [x, z] = W(u, d); return [x, y, z]; };
-    const fA = P(-0.3, -ov, H - 0.3), fB = P(r.L + 0.3, -ov, H - 0.3), mA = P(-0.3, D / 2, H + rh), mB = P(r.L + 0.3, D / 2, H + rh), bA = P(-0.3, D + ov, H - 0.3), bB = P(r.L + 0.3, D + ov, H - 0.3);
-    const ruv = (L, Dd) => [0, 0, L / 3, 0, L / 3, Dd / 3, 0, Dd / 3];
-    const sl = Math.hypot(D / 2 + ov, rh + 0.3);
-    quadO(g, fA, fB, mB, mA, [out[0], 1, out[1]], roofC, roofM, ruv(r.L + 0.6, sl));
-    quadO(g, bB, bA, mA, mB, [back[0], 1, back[1]], roofC, roofM, ruv(r.L + 0.6, sl));
-    const gA0 = P(0, 0, H), gA1 = P(0, D, H), gA2 = P(0, D / 2, H + rh - 0.05), gB0 = P(r.L, 0, H), gB1 = P(r.L, D, H), gB2 = P(r.L, D / 2, H + rh - 0.05);
-    const tri = (a, b, c, o) => { const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const flip = nx * o[0] + nz * o[1] < 0; if (flip) { nx = -nx; ny = -ny; nz = -nz; } const l = Math.hypot(nx, ny, nz) || 1; const ids = [a, b, c].map(p => g.v(p[0], p[1], p[2], nx / l, ny / l, nz / l, shade(ec, 0.95), 0, 0, M_PLAIN)); if (flip) g.t(ids[0], ids[2], ids[1]); else g.t(ids[0], ids[1], ids[2]); };
-    tri(gA0, gA1, gA2, [-r.t[0], -r.t[1]]); tri(gB0, gB1, gB2, [r.t[0], r.t[1]]);
-    const aabb = (k, a, b) => col.push([k, Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]), H + rh + CURB]);
-    if (houses) aabb(0, W(0, 0), W(r.L, D));
-    else { // the five-foot way stays open to people on foot; kind 2 = cars only
-      aabb(0, W(0, FW), W(r.L, D)); aabb(2, W(0, 0), W(r.L, FW));
-      aabb(0, W(-0.15, 0), W(0.15, FW)); aabb(0, W(r.L - 0.15, 0), W(r.L + 0.15, FW));
+    for(const [start,end] of spans){
+      // row ends
+      const [e0x, e0z] = W(start, 0), [e0bx, e0bz] = W(start, D), [e1x, e1z] = W(end, 0), [e1bx, e1bz] = W(end, D);
+      const ec = PASTELS[R() * PASTELS.length | 0];
+      vwall(g, e0bx, e0bz, e0x, e0z, CURB, H, shade(ec, 0.95), M_PLAIN, 1, 1, 0, 0, [-r.t[0], -r.t[1]], [0.55, 0.55, 1, 1]);
+      vwall(g, e1x, e1z, e1bx, e1bz, CURB, H, shade(ec, 0.95), M_PLAIN, 1, 1, 0, 0, [r.t[0], r.t[1]], [0.55, 0.55, 1, 1]);
+      // pitched roof (ridge along the row)
+      const rh = houses ? 2.4 : 2.2, ov = 0.5;
+      const P = (u, d, y) => { const [x, z] = W(u, d); return [x, y, z]; };
+      const fA = P(start-.3, -ov, H - 0.3), fB = P(end + 0.3, -ov, H - 0.3), mA = P(start-.3, D / 2, H + rh), mB = P(end + 0.3, D / 2, H + rh), bA = P(start-.3, D + ov, H - 0.3), bB = P(end + 0.3, D + ov, H - 0.3);
+      const ruv = (L, Dd) => [0, 0, L / 3, 0, L / 3, Dd / 3, 0, Dd / 3];
+      const sl = Math.hypot(D / 2 + ov, rh + 0.3);
+      quadO(g, fA, fB, mB, mA, [out[0], 1, out[1]], roofC, roofM, ruv(end-start + 0.6, sl));
+      quadO(g, bB, bA, mA, mB, [back[0], 1, back[1]], roofC, roofM, ruv(end-start + 0.6, sl));
+      const gA0 = P(start, 0, H), gA1 = P(start, D, H), gA2 = P(start, D / 2, H + rh - 0.05), gB0 = P(end, 0, H), gB1 = P(end, D, H), gB2 = P(end, D / 2, H + rh - 0.05);
+      const tri = (a, b, c, o) => { const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const flip = nx * o[0] + nz * o[1] < 0; if (flip) { nx = -nx; ny = -ny; nz = -nz; } const l = Math.hypot(nx, ny, nz) || 1; const ids = [a, b, c].map(p => g.v(p[0], p[1], p[2], nx / l, ny / l, nz / l, shade(ec, 0.95), 0, 0, M_PLAIN)); if (flip) g.t(ids[0], ids[2], ids[1]); else g.t(ids[0], ids[1], ids[2]); };
+      tri(gA0, gA1, gA2, [-r.t[0], -r.t[1]]); tri(gB0, gB1, gB2, [r.t[0], r.t[1]]);
+      const aabb = (k, a, b) => col.push([k, Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]), H + rh + CURB]);
+      if (houses) aabb(0, W(start, 0), W(end, D));
+      else { // the five-foot way stays open to people on foot; kind 2 = cars only
+        aabb(0, W(start, FW), W(end, D)); aabb(2, W(start, 0), W(end, FW));
+        aabb(0, W(start-.15, 0), W(start+.15, FW)); aabb(0, W(end - 0.15, 0), W(end + 0.15, FW));
+      }
     }
   }
-  if (!houses) { // a few cars in the back lane
+  if(lane){
+    soongLane(g,col);
+  }else if (!houses) { // a few cars in the back lane
     for (let k = 0; k < 4; k++) if (R() < 0.6) {
       const t = parkType(R()), cx = inner[0] + 4 + k * 9, cz = inner[1] + 3;
       parkAt(g, col, t, cx, cz, PI / 2, CAR_COLORS[R() * CAR_COLORS.length | 0]);
@@ -6569,6 +6798,93 @@ function pontianakDraw(u,eye){
     gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
   }
 }
+// Shop hours use the same minute as the HUD. Build both states once per block.
+// A single contiguous index range draws open/shared or shared/closed geometry.
+const TRADING = { open: true, start: 7*60, end: 21*60 };
+function shopLayer(){
+  const g = new Geo(512);
+  g.col = [];
+  g.glows = [];
+  return g;
+}
+function tradingMesh(g){
+  if(!g.open) return makeMesh(g);
+  const mesh = makeMesh(geoRanges(g.open,g,g.closed));
+  mesh.shop = true;
+  return mesh;
+}
+function shopSeat(s){
+  return s && (s.soong || s.aw || s.subway || s.shopStool);
+}
+function updateTrading(minute){
+  const open = minute>=TRADING.start && minute<TRADING.end;
+  if(open===TRADING.open)return;
+  TRADING.open=open;
+  if(!open){
+    if(shopSeat(walker.seat))standUp();
+    // Clear the two walk-in rooms before the doors shut.
+    if(mode==='walk' && !DA.active && !TEMPLE.saved && walker.y<4.5){
+      if(walker.x>118 && walker.x<182 && walker.z>-84 && walker.z< -65.55){
+        Object.assign(walker,{x:150,z:-64.5,y:CURB,vx:0,vz:0});
+      }else if(walker.x>71 && walker.x<76.7 && walker.z> -65.9 && walker.z< -60.1){
+        Object.assign(walker,{x:77.1,y:CURB,vx:0,vz:0});
+      }
+    }
+    iceClose();
+    rootyEndSelfie();
+    SOONG.near=false;
+    SOONG.reply=null;
+    AW.eat=SUBWAY.eat=SOONG.eat=0;
+    BAMLY.reply=null;
+    for(const s of BAMLY.stalls)s.near=false;
+    for(const b of BUBBLES){
+      const p=b.p;
+      if(p && (p.soongRole || p.bamly || p===AW.worker || p===SUBWAY.worker ||
+        p===ROOTY || shopSeat(p.seat) || ICE.vendors.some(v=>p===v.p)))soongClearBubble(p);
+    }
+  }
+  sittersForChunks();
+  talkHintK=null;
+  ambientResizePending=true;
+}
+function streetCrowdSize(){
+  return Math.ceil((Q.lowSpec?LOW_SPEC_PEDESTRIANS:PED_N)*(TRADING.open?1:.34));
+}
+// All panels have a bottom rail and a recessed pull handle.
+// Roll marks are shaded in the material so distant rows only cost two triangles per door.
+function shutter(g,x,z,nx,nz,w,h,tint){
+  const edge=w/2;
+  const v=(u,y)=>[x+nz*u,CURB+y,z-nx*u];
+  g.quad(v(-edge,0),v(edge,0),v(edge,h),v(-edge,h),tint,mat(97,.58,.24),
+    [-edge,0,edge,0,edge,h,-edge,h],[.71,.71,.89,.89]);
+}
+function stackStools(g,x,z){
+  const red=hex('#ba3832'),plastic=mat(NOTEX,.53);
+  for(const u of [-.16,.16])for(const v of [-.16,.16])
+    cyl(g,[x+u,CURB,z+v],[x+u*.78,CURB+.78,z+v*.78],.031,.025,5,red,plastic);
+  for(let i=0;i<6;i++){
+    const y=CURB+.39+i*.079;
+    cyl(g,[x,y,z],[x,y+.06,z],.24,.225,10,i===4?hex('#edb649'):red,plastic,true);
+  }
+  g.col.push([1,x,z,.24,CURB+.85]);
+}
+function shopDoors(g,ci,cj){
+  const shut=g.closed, gray=hex('#89928c');
+  if(ci===AW_SITE.ci && cj===AW_SITE.cj){
+    shutter(shut,150,-65.8,0,1,6.1,3.12,gray);
+    shut.col.push([0,146.9,-66.16,153.1,-65.79,CURB+3.13]);
+  }
+  if(ci===AMCORP.ci && cj===AMCORP.cj){
+    shutter(shut,76.43,-63,1,0,5.58,3.27,gray);
+    shut.col.push([0,76.17,-65.8,76.44,-60.2,CURB+3.3]);
+    shutter(shut,76.44,-50,1,0,9,3.66,gray);
+  }
+  if(ci===SIPUT_SITE.ci && cj===SIPUT_SITE.cj){
+    for(const dx of [-23,-12,0,12,23])
+      shutter(shut,148+dx,64.66,0,-1,dx?9.2:6.5,4,gray);
+  }
+}
+
 function buildChunk(ci, cj) {
   if(coastChunk(ci,cj))return buildMoribChunk(ci,cj);
   if(hillChunk(ci,cj))return hillBuildChunk(ci,cj);
@@ -6577,6 +6893,12 @@ function buildChunk(ci, cj) {
   const X = ci * BP, Z = cj * BP, R = rng((hash2(ci, cj, 5) * 4294967296) >>> 0), type = chunkType(ci, cj);
   PARK = { ci, cj, list: [] }; SEATB = [];
   slab(g, X, Z); markings(g, X, Z); lamps(g, X, Z, ci, cj, col, glows); signals(g, X, Z, col, sig, psig); nameSign(g, X, Z, ci, cj);
+  if(type.kind==='shop' || type.kind==='amcorp' || type.kind==='siput' ||
+     (ci===AW_SITE.ci && cj===AW_SITE.cj)){
+    g.open=shopLayer();
+    g.closed=shopLayer();
+    shopDoors(g,ci,cj);
+  }
   LOTS[type.kind](g, X, Z, R, col, glows, sitters);
   adsForChunk(g, X, Z, ci, cj, type.kind, col, glows);
   bamlyForChunk(g,ci,cj,col,glows);
@@ -6585,7 +6907,8 @@ function buildChunk(ci, cj) {
   const sky = col.filter(q => q[0] === 3), ground = sky.length ? col.filter(q => q[0] !== 3) : col;
   const ck = ckey(ci, cj); for (const p of sitters) p.ck = ck;
   const express=expressBuildChunk(ci,cj,glows);
-  return { ci, cj, rainRoofs:weatherRoofIndex(g), mesh: makeMesh(g), col: ground, sky, glows, sig, psig, sitters, seats, parked, express, kind: type.kind };
+  return { ci, cj, rainRoofs:weatherRoofIndex(g), mesh: tradingMesh(g),
+    shopCols:g.open && [g.closed.col,g.open.col], shopGlows:g.open?.glows, col: ground, sky, glows, sig, psig, sitters, seats, parked, express, kind: type.kind };
 }
 function rebuildChunk(ci, cj) {
   const k = ckey(ci, cj), c = chunks.get(k); if (!c) return;
@@ -6615,8 +6938,9 @@ function forColliders(x, z, r, fn) {
     if(c.jungle){jungleNearbyColliders(c,x,z,r,fn);continue;}
     if(c.kgCount)kgNearbyColliders(x,z,r+4,fn);
     for(let k=c.kgCount||0;k<c.col.length;k++)fn(c.col[k]);
+    if(c.shopCols)for(const q of c.shopCols[TRADING.open?1:0])fn(q);
   }
-  for(const v of ICE.vendors){
+  if(TRADING.open)for(const v of ICE.vendors){
     const b=v.bike, dx=x-b.x,dz=z-b.z;
     if(dx*dx+dz*dz>(r+2)**2)continue;
     const fx=Math.sin(b.h),fz=Math.cos(b.h);
@@ -6684,7 +7008,7 @@ function amcorpLot(g,X,Z,R,col,glows,sitters) {
   const panel=(a,d,y,h,z,c,m=M_PLAIN,uv)=>g.quad([a,CURB+y,z],[d,CURB+y,z],
     [d,CURB+y+h,z],[a,CURB+y+h,z],c,m,uv);
   const atlas=(l,t,r,b)=>[l/1024,1-b/1024,r/1024,1-b/1024,r/1024,1-t/1024,l/1024,1-t/1024];
-  const sign=(x,y,z,w,h,l,t,r,b)=>panel(x-w/2,x+w/2,y,h,z,C_WHITE,mat(105,.8,0,7),atlas(l,t,r,b));
+  const sign=(x,y,z,w,h,l,t,r,b)=>panel(x-w/2,x+w/2,y,h,z,C_WHITE,mat(105,.8,0,l===770||l===866?9:7),atlas(l,t,r,b));
   const glazing=mat(NOTEX,.24,.27);
   flat(g,11,11,89,89,CURB+.004,cream,mat(T.plaza,.88),10,10);
   flat(g,13,78,87,88,CURB+.014,hex('#b39c90'),mat(T.plaza,.86),12,2);
@@ -6804,7 +7128,7 @@ function amcorpLot(g,X,Z,R,col,glows,sitters) {
   sign(shopMid,3.29,groundFront+.188,openingWidth-.12,.81,770,890,1022,950);
   b(shopMid,2.1,71.077,3.05,.79,.04,green);
   sign(shopMid,2.13,71.103,2.98,.73,866,954,1022,1022);
-  for(const x of [61.3,63.2,65.1])b(x,3.235,74.2,.53,.025,.19,C_WHITE,mat(NOTEX,.45,0,7));
+  for(const x of [61.3,63.2,65.1])b(x,3.235,74.2,.53,.025,.19,C_WHITE,mat(NOTEX,.45,0,9));
   solid(shopMid,0,73.69,openingWidth,.98,.9,timber);
   b(shopMid,0,74.15,openingWidth,.13,.024,hex('#25392b'));
   b(shopMid,.98,73.69,openingWidth+.025,.065,.93,steel);
@@ -6866,6 +7190,7 @@ function amcorpLot(g,X,Z,R,col,glows,sitters) {
   const sitter=mkSitter(seat.x,seat.z,seat.h,CURB);
   sitter.seat=seat;seat.occ=sitter;sitters.push(sitter);
   for(const x of [21,79])palm(g,X+81.7,Z+100-x,1.12,R,col);
+  g=g.open; col=g.col;
   for(const u of [65,69.65]){
     const x=X+82.5,z=Z+100-u,seatX=x-.98;
     cyl(g,[x,CURB+.015,z],[x,CURB+.07,z],.34,.31,12,C_WHT,M_PLAIN,true);
@@ -6890,6 +7215,7 @@ function subwayInit() {
   SUBWAY.worker=p;
 }
 function subwayCanOrder(p) {
+  if(!TRADING.open)return false;
   return p && p===SUBWAY.worker && running && !paused && !WS.open && !RACE.phase &&
     !AUDAX && !PELOTON_RIDE && mode==='walk' && !walker.seat && walker.ko<=0 &&
     !walker.p.airborne && Math.abs(walker.y-CURB)<.55 && chunks.has(ckey(AMCORP.ci,AMCORP.cj)) &&
@@ -6912,6 +7238,8 @@ function subwayOrder() {
   updateTalkHint(); updateActionHint();
 }
 function subwayUpdate(dt) {
+  if(!TRADING.open)return;
+
   if (SUBWAY.eat>0) {
     SUBWAY.eat=Math.max(0,SUBWAY.eat-dt);
     if (!SUBWAY.eat && walker.seat?.subway) toast('Sub finished · move to stand');
@@ -6920,6 +7248,8 @@ function subwayUpdate(dt) {
   if (p && Math.hypot(focus.x-p.x,focus.z-p.z)<45) p.t+=dt;
 }
 function prepareSubway(eye) {
+  if(!TRADING.open)return;
+
   const p=SUBWAY.worker;
   if (!p || !chunks.has(ckey(AMCORP.ci,AMCORP.cj))) return;
   const d2=(p.x-eye[0])**2+(p.z-eye[2])**2;
@@ -7042,6 +7372,7 @@ function iceSellerPosition(v) {
 }
 
 function iceCanOrder(v) {
+  if(!TRADING.open)return false;
   if(!v || v.wait<=0 || !running || paused || WS.open || RACE.phase || DA.active ||
     TEMPLE.saved || mode!=='walk' || walker.ko>0 || walker.swimming || walker.p.airborne) return false;
   const b=v.bike, x=b.x+Math.cos(b.h)*ICE_SIDE, z=b.z-Math.sin(b.h)*ICE_SIDE;
@@ -7106,6 +7437,7 @@ function iceUpdate(dt) {
     ICE.eat=mode==='walk'&&!walker.swimming&&walker.ko<=0?Math.max(0,ICE.eat-dt):0;
     if(!ICE.eat)ICE.food=null;
   }
+  if(!TRADING.open)return;
   for(const v of ICE.vendors){
     v.serve=Math.max(0,v.serve-dt);
     v.lid=damp(v.lid,v.serve>0?1:0,11,dt);
@@ -7137,6 +7469,8 @@ function iceUpdate(dt) {
   }
 }
 function prepareIce(eye) {
+  if(!TRADING.open)return;
+
   if(DA.active||TEMPLE.saved)return;
   for(const v of ICE.vendors){
     const b=v.bike, d2=(b.x-eye[0])**2+(b.z-eye[2])**2;
@@ -7160,7 +7494,7 @@ const AW_MUG_M = new Float32Array(16);
 function awInterior(g,X,Z,b,solid,col,glows) {
   const cream=hex('#f6e5c9'), orange=hex('#e56d32'), brown=hex('#643728');
   const steel=hex('#a5adae'), dark=hex('#292426'), paper=hex('#fff1d9');
-  const metal=mat(NOTEX,.38,.52), lit=mat(NOTEX,.62,0,7);
+  const metal=mat(NOTEX,.38,.52), lit=mat(NOTEX,.62,0,9);
   const wallZ=25.25, wallFace=wallZ+.16;
   // Enclose the customer and service area. All three partitions run to the ceiling.
   solid(52,0,wallZ,27,AW_CEILING+.02,.32,cream);
@@ -7178,7 +7512,7 @@ function awInterior(g,X,Z,b,solid,col,glows) {
     const u0=(514+i*170)/1024,u1=(680+i*170)/1024;
     quadO(g,[X+x-.99,CURB+2.59,Z+wallFace+.057],[X+x+.99,CURB+2.59,Z+wallFace+.057],
       [X+x+.99,CURB+3.87,Z+wallFace+.057],[X+x-.99,CURB+3.87,Z+wallFace+.057],
-      [0,0,1],C_WHITE,mat(105,.82,0,7),[u0,.22,u1,.22,u1,.311,u0,.311]);
+      [0,0,1],C_WHITE,mat(105,.82,0,9),[u0,.22,u1,.22,u1,.311,u0,.311]);
   }
   // Flush-mounted lights extend slightly into the ceiling so there is no visible gap.
   for(const [x,z] of [[46,28.4],[54,28.4],[48,32.3],[60,32.3]]){
@@ -7266,7 +7600,7 @@ function awAtlas(c) {
 function awSign(g,x,y,z,w,h,top,bottom,logoOnly=false) {
   const [u0,u1]=logoOnly?[.515,.697]:[.502,.998], v0=1-bottom/1024,v1=1-top/1024;
   quadO(g,[x-w/2,y,z],[x+w/2,y,z],[x+w/2,y+h,z],[x-w/2,y+h,z],
-    [0,0,1],C_WHITE,mat(105,.75,0,7),[u0,v0,u1,v0,u1,v1,u0,v1]);
+    [0,0,1],C_WHITE,mat(105,.75,0,9),[u0,v0,u1,v0,u1,v1,u0,v1]);
 }
 function awBuilding(g,X,Z,col,glows) {
   const orange=hex('#c85b2a'), cream=hex('#f4dfbd'), red=hex('#9e3028'), brown=hex('#503129'), glass=hex('#333b3d');
@@ -7324,7 +7658,7 @@ function awParking(g,X,Z,R,col,glows,sitters,meet) {
       if(!meet&&R()<.29)parkAt(g,col,parkType(R()),X+x,Z+z,h,pick(CAR_COLORS));
     }
   }
-  awBuilding(g,X,Z,col,glows);
+  awBuilding(g,X,Z,col,g.open.glows);
   if(meet)meetDressing(g,X,Z,col,glows,sitters);
 }
 function awInit() {
@@ -7342,6 +7676,7 @@ function awInit() {
   });
 }
 function awCanOrder(p) {
+  if(!TRADING.open)return false;
   return !!p && p===AW.worker && running && !paused && !WS.open && !RACE.phase &&
     !AUDAX && !PELOTON_RIDE && mode==='walk' && !walker.seat && walker.ko<=0 &&
     !walker.p.airborne && Math.abs(walker.y-CURB)<.55 && chunks.has(ckey(AW_SITE.ci,AW_SITE.cj)) &&
@@ -7360,6 +7695,8 @@ function awOrder(p) {
   updateTalkHint(); updateActionHint();
 }
 function awUpdate(dt) {
+  if(!TRADING.open)return;
+
   if (AW.eat>0) {
     AW.eat=Math.max(0,AW.eat-dt);
     if(!AW.eat && walker.seat===AW.seat)toast('Set finished · move to stand');
@@ -7418,6 +7755,7 @@ function buildRootyParts(mk) {
   mk('rootyFoot',g=>e(g,0,-.005,.062,.118,.087,.181,fur));
 }
 function rootyAtMeet() {
+  if(!TRADING.open)return false;
   const M=MEETS[0];
   return !!M && M.ci===AW_SITE.ci && M.cj===AW_SITE.cj && chunks.has(M.key);
 }
@@ -7569,6 +7907,8 @@ function prepareRooty(eye) {
 }
 
 function prepareAW(eye) {
+  if(!TRADING.open)return;
+
   const p=AW.worker;
   if(!p||!chunks.has(ckey(AW_SITE.ci,AW_SITE.cj)))return;
   const d2=(p.x-eye[0])**2+(p.z-eye[2])**2;
@@ -7667,7 +8007,7 @@ LOTS.siput=function(g,X,Z,R,col,glows,sitters){
   // Shop behind the pumps. The front windows face the forecourt.
   solid(48,74,64,18,5.2,white);box(g,X+48,CURB+5.2,Z+74,65,.35,19,red,M_PLAIN);
   for(const x of [25,36,60,71]){
-    box(g,X+x,CURB+.7,Z+64.93,9,3.2,.09,hex('#6e7768'),mat(NOTEX,.55,.1,7));
+    box(g,X+x,CURB+.7,Z+64.93,9,3.2,.09,hex('#6e7768'),mat(NOTEX,.55,.1,9));
     for(const xx of [-4.5,0,4.5])box(g,X+x+xx,CURB+.7,Z+64.85,.07,3.2,.09,white,metal);
     box(g,X+x,CURB+2.1,Z+64.84,9,.08,.08,white,metal);
   }
@@ -7809,7 +8149,7 @@ function bamlyCart(g,S,col,glows){
   b(0,2.55,.4,1.05,.035,.12,hex('#fff0c9'),mat(NOTEX,.6,0,6));
   glows.push(X,y+2.5,Z+.35,.4,1,.85,.5);
 }
-function bamlyForChunk(g,ci,cj,col,glows){for(const S of BAMLY.stalls)if(S.ci===ci&&S.cj===cj)bamlyCart(g,S,col,glows);}
+function bamlyForChunk(g,ci,cj,col,glows){for(const S of BAMLY.stalls)if(S.ci===ci&&S.cj===cj)bamlyCart(g.open,S,g.open.col,g.open.glows);}
 function bamlyInit(){
   for(const S of BAMLY.stalls){
     const p=dressPed({},'human');dressHuman(p,'casual_m');
@@ -7820,6 +8160,7 @@ function bamlyInit(){
   }
 }
 function bamlyCanBuy(p){
+  if(!TRADING.open)return false;
   return !!p?.bamly&&BAMLY.stalls.includes(p.bamly)&&chunks.has(ckey(p.bamly.ci,p.bamly.cj))&&running&&!paused&&!WS.open&&!RACE.phase&&!AUDAX&&!PELOTON_RIDE&&mode==='walk'&&!walker.seat&&walker.ko<=0&&!walker.p.airborne&&Math.abs(walker.y-CURB)<.5&&Math.hypot(walker.x-p.x,walker.z-p.z)<2.6;
 }
 function bamlyBuy(p){
@@ -7840,6 +8181,7 @@ function bamlyUpdate(dt){
     BAMLY.reply=null;for(const b of BUBBLES)if(b.p===walker.p&&b.el.textContent===q.me){b.p=null;b.t=0;b.el.hidden=true;}
     if(mode==='walk'&&Math.hypot(walker.x-q.p.x,walker.z-q.p.z)<8)say(q.p,pick(['Siap boss! Makan panas-panas.','Nah, special untuk boss!','Terima kasih, datang lagi!']));
   }}
+  if(!TRADING.open)return;
   for(const S of BAMLY.stalls){
     const p=S.p;if(!p)continue;S.hello=Math.max(0,S.hello-dt);
     if(!chunks.has(ckey(S.ci,S.cj))||Math.hypot(focus.x-S.x,focus.z-S.z)>65){S.near=false;continue;}
@@ -7849,7 +8191,9 @@ function bamlyUpdate(dt){
     S.near=near;
   }
 }
-function prepareBamly(eye){for(const S of BAMLY.stalls){const p=S.p;if(!p||!chunks.has(ckey(S.ci,S.cj)))continue;const d2=(p.x-eye[0])**2+(p.z-eye[2])**2;if(d2<65*65)emitPed(p,p.x,CURB,p.z,d2);}}
+function prepareBamly(eye){
+  if(!TRADING.open)return;
+for(const S of BAMLY.stalls){const p=S.p;if(!p||!chunks.has(ckey(S.ci,S.cj)))continue;const d2=(p.x-eye[0])**2+(p.z-eye[2])**2;if(d2<65*65)emitPed(p,p.x,CURB,p.z,d2);}}
 function bamlyMapMarks(c,mark){
   if(RACE.phase||AUDAX)return;
   for(const S of BAMLY.stalls)if(Math.hypot(S.x-focus.x,S.z-focus.z)<600)mark(S.x,S.z,(x,y,edge)=>{
@@ -7950,12 +8294,15 @@ function soongFacade(g,col,finish){
   b(0,3.02,-2.18,6.4,.31,.055,maroon);soongPanel(g,X,Y+3.03,Z-2.211,6.35,.29,896,960);
   col.push([3,X-3.2,Z-2.2,X+3.2,Z,Y+3.8,Y+3.02]);
   for(const x of [-2.9,2.9])b(x,0,-.18,.07,3.8,.07,maroon,metal);
-  b(0,4.13,.75,1.3,.05,.15,hex('#fff3d5'),mat(NOTEX,.7,0,6));
+  b(0,4.13,.75,1.3,.05,.15,hex('#fff3d5'),mat(NOTEX,.7,0,10));
   soongPanel(g,X+1.95,Y+1.53,Z+1.72,1.25,.34,960,1024);
   for(const x of [-2.35,2.35]){
     cyl(g,[X+x,Y+2.73,Z+.5],[X+x,Y+4.18,Z+.5],.012,.012,5,cream,M_PLAIN);
     ellip(g,X+x,Y+2.65,Z+.5,.14,.2,.14,hex('#ae3032'),M_PLAIN);
   }
+  stackStools(g.closed,X-2.29,Z+1.19);
+  stackStools(g.closed,X-1.75,Z+1.19);
+  g=g.open; col=g.col;
   // One outdoor table and a reserved customer's stool.
   const T0=SOONG.table,s=SOONG.seat;
   cyl(g,[T0.x,Y,T0.z],[T0.x,Y+.73,T0.z],.055,.055,8,dark,metal,true);
@@ -7968,6 +8315,7 @@ function soongFacade(g,col,finish){
   for(const dx of [-.15,.13])cyl(g,[T0.x+dx,Y+.77,T0.z+.23],[T0.x+dx,Y+.91,T0.z+.23],.04,.035,6,dx<0?maroon:cream,M_PLAIN,true);
 }
 function soongInit(){
+  initBreakStaff();
   for(const role of ['worker','boss']){
     const p=dressPed({},'human');dressHuman(p,'casual_m');const boss=role==='boss';
     Object.assign(p,{name:boss?'Boss CP':'Soong Kee',x:boss?-34.3:-30.3,z:boss?409.9:410,h:PI,s:1,free:true,state:'soong',pose:'stand',hand:null,soongRole:role,dStyle:0,dPh:0,strollI:1,strollDir:1,strollWait:1.5,strollBlocked:0,talkT:0});
@@ -7977,6 +8325,7 @@ function soongInit(){
   }
 }
 function soongCanTalk(p){
+  if(!TRADING.open)return false;
   return !!p?.soongRole&&p===SOONG[p.soongRole]&&p.state==='soong'&&p.pose==='stand'&&running&&!paused&&!WS.open&&!RACE.phase&&!AUDAX&&!PELOTON_RIDE&&mode==='walk'&&walker.ko<=0&&!walker.p.airborne&&(!walker.seat||walker.seat===SOONG.seat)&&Math.abs(walker.y-CURB)<.55&&chunks.has(ckey(SOONG.ci,SOONG.cj))&&Math.hypot(walker.x-p.x,walker.z-p.z)<2.6;
 }
 function soongClearBubble(p){for(const b of BUBBLES)if(b.p===p){b.p=null;b.t=0;b.el.hidden=true;}}
@@ -8003,6 +8352,7 @@ function soongGreeting(){
   return pick(['Hello!','Hi! Apa khabar?',h>=5&&h<12?'Good morning!':h>=12&&h<18?'Good afternoon!':'Good evening!']);
 }
 function soongBossTarget(p){
+  if(!TRADING.open)return false;
   return !!p&&p===SOONG.boss&&p.state==='soong'&&p.pose==='stand'&&chunks.has(ckey(SOONG.ci,SOONG.cj));
 }
 function soongBossHit(p,dx,dz){
@@ -8062,6 +8412,9 @@ function soongBossStep(b,dt){
   b.walk=damp(b.walk,moved>dt*.1?1:0,8,dt);b.phase+=moved/1.1*TAU;
 }
 function soongUpdate(dt){
+  updateBreakStaff(dt);
+  if(!TRADING.open)return;
+
   if(SOONG.eat>0){
     if(mode!=='walk'||walker.seat!==SOONG.seat||walker.ko>0)soongLeave();
     else {SOONG.eat=Math.max(0,SOONG.eat-dt);if(!SOONG.eat){say(walker.p,pick(['Sedap! Beef balls memang best.','好吃，谢谢!','Kenyang! Jom jalan lagi.']));toast(Q.mobile?'Meal finished · move to stand up':'Meal finished · W to walk, E to stand');talkHintK=null;}}
@@ -8077,6 +8430,9 @@ function soongUpdate(dt){
   soongBossStep(b,dt);
 }
 function prepareSoong(eye){
+  prepareLane(eye);
+  if(!TRADING.open)return;
+
   if(!chunks.has(ckey(SOONG.ci,SOONG.cj)))return;
   for(const p of [SOONG.worker,SOONG.boss])if(p){const d2=(p.x-eye[0])**2+(p.z-eye[2])**2;if(d2<65*65)emitPed(p,p.x,CURB,p.z,d2);}
   if(SOONG.eat>0&&Math.hypot(eye[0]-SOONG.table.x,eye[2]-SOONG.table.z)<40){
@@ -8980,7 +9336,7 @@ function aiDrive(a, dt, t) {
     for (const L of LOOSE) if(!L.express||L.yb<1.6)chk(L.x, L.z, 1.8, true);
     for (const L of MCARS) if ((L.x - a.x) ** 2 + (L.z - a.z) ** 2 < 1100) chk(L.x, L.z, 1.8, true);
     for (const b of BIKES) chk(b.x, b.z, 1.15, false);
-    for(const v of ICE.vendors){
+    if(TRADING.open)for(const v of ICE.vendors){
       const b=v.bike;
       chk(b.x,b.z,1.65,v.wait>0);
       chk(b.x+Math.cos(b.h)*ICE_SIDE,b.z-Math.sin(b.h)*ICE_SIDE,1.65,v.wait>0);
@@ -9765,7 +10121,11 @@ function buildPeopleTex() {
   /* ---------- bottoms: u wraps the hips / each leg (front at x = 32), v = crotch|knee .. waist ---------- */
   MV = 1;
   const legShade = (c, gr, k = 1) => { for (const sx of [0, 64, 128]) { const g = c.createLinearGradient(sx - 12, 0, sx + 12, 0); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, `rgba(0,0,0,${0.2 * k})`); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(sx - 12, 0, 24, N); } };
-  layer(B_DENIM, (c, wc) => { c.fillStyle = 'rgba(0,0,255,0.35)'; c.fillRect(0, 0, N, 3); for (const x of [4, 60, 68, 124]) c.fillRect(x, 0, 1, N); c.fillStyle = 'rgba(0,0,255,0.15)'; ell(c, 32, 70, 10, 26); }, (c, gr) => { legShade(c, gr); for (let k = 0; k < 1400; k++) { const x = R() * N, y = R() * N; c.strokeStyle = gr(0.78 + R() * 0.3); c.lineWidth = 0.6; line(c, [[x, y], [x + 3, y + 3]], 0.6); } });
+  layer(B_DENIM, (c, wc) => { c.fillStyle = 'rgba(0,0,255,0.35)'; c.fillRect(0, 0, N, 3); for (const x of [4, 60, 68, 124]) c.fillRect(x, 0, 1, N); const fade = c.createRadialGradient(32,70,0,32,70,31);
+    fade.addColorStop(0, 'rgba(0,0,255,.055)');
+    fade.addColorStop(1, 'rgba(0,0,255,0)');
+    c.fillStyle = fade;
+    c.fillRect(0,32,64,72); }, (c, gr) => { legShade(c, gr); for (let k = 0; k < 1400; k++) { const x = R() * N, y = R() * N; c.strokeStyle = gr(0.78 + R() * 0.3); c.lineWidth = 0.6; line(c, [[x, y], [x + 3, y + 3]], 0.6); } });
   layer(B_TROUSER, (c, wc) => { }, (c, gr) => { legShade(c, gr, 0.8); c.strokeStyle = gr(1); c.lineWidth = 1; line(c, [[32, 8], [32, N]], 1); line(c, [[96, 8], [96, N]], 1); c.fillStyle = gr(0.7); c.fillRect(0, 0, N, 5); });
   layer(B_CHINO, (c, wc) => { c.fillStyle = 'rgba(0,0,255,0.12)'; c.fillRect(0, 0, N, 5); }, (c, gr) => { legShade(c, gr, 0.9); c.strokeStyle = gr(0.65); c.lineWidth = 1; line(c, [[14, 5], [22, 26]], 1); line(c, [[50, 5], [42, 26]], 1); c.fillStyle = gr(0.75); c.fillRect(0, 0, N, 5); });
   layer(B_SHORTS, (c, wc) => { c.fillStyle = 'rgba(0,0,255,0.1)'; c.fillRect(0, N - 6, N, 6); }, (c, gr) => { legShade(c, gr, 0.9); c.fillStyle = gr(0.72); c.fillRect(0, 0, N, 5); });
@@ -9850,8 +10210,25 @@ const TORSO = {
   neck: { m: [[0.53, 0.06, 0.05, 0.055, 0.005], [0.6, 0.052, 0.047, 0.05, 0.008], [0.615, 0.045, 0.04, 0.045, 0.008]], f: [[0.51, 0.055, 0.045, 0.05, 0.005], [0.58, 0.047, 0.042, 0.046, 0.008], [0.595, 0.04, 0.036, 0.04, 0.008]] },
   sh: { m: [0.19, 0.462], mb: [0.195, 0.462], f: [0.168, 0.425] }, headY: { m: 0.6, mb: 0.6, f: 0.58 }
 };
+// Relaxed men's tee. Each row gives height above the hip, half width,
+// front and back depths, and the offset along the direction of travel.
+const CASUAL_TEE = [
+  [-.110, .091, .070, .075, 0],
+  [-.070, .173, .122, .121, 0],
+  [-.020, .178, .121, .121, 0],
+  [ .040, .169, .115, .112, .002],
+  [ .110, .160, .107, .101, .005],
+  [ .190, .164, .110, .102, .008],
+  [ .270, .175, .121, .106, .009],
+  [ .350, .191, .129, .111, .008],
+  [ .407, .198, .119, .111, .004],
+  [ .455, .193, .098, .102, 0],
+  [ .491, .141, .077, .087, -.003],
+  [ .519, .078, .062, .065, 0]
+];
 function buildTorso(g, sex, waist, seg, oversized=false) {
-  const base = TORSO[sex], top = base[base.length - 1][0], out = [], un = waist < 0;
+  const casual = sex === 'm' && waist < 0 && !oversized;
+  const base = casual ? CASUAL_TEE : TORSO[sex], top = base[base.length - 1][0], out = [], un = waist < 0;
   const wr = interpRing(base, waist);
   for (const r of base) if (r[0] < waist) out.push([r[0], r[1], r[2], r[3], r[4], mBot(), (r[0] + 0.11) / (waist + 0.11)]);
   out.push([waist, wr[1], wr[2], wr[3], wr[4], mBot(), 1]);
@@ -9865,7 +10242,8 @@ function buildTorso(g, sex, waist, seg, oversized=false) {
   }
   const nk = TORSO.neck[sex === 'f' ? 'f' : 'm'], tr = out[out.length - 1];
   out.push([tr[0], tr[1], tr[2], tr[3], tr[4], mSkin, 0]);
-  for (const r of nk) out.push([r[0], r[1], r[2], r[3], r[4], mSkin, 0]);
+  const neck = casual ? [[.531,.067,.058,.060,.004], [.578,.057,.052,.054,.009], [.603,.049,.045,.047,.011]] : nk;
+  for (const r of neck) out.push([r[0], r[1], r[2], r[3], r[4], mSkin, 0]);
   if(oversized)for(const ring of out){
     const drape=.035*(1-smoothstep(-.09,.17,ring[0]));
     ring[1]+=drape;ring[2]+=drape;ring[3]+=drape;
@@ -9878,6 +10256,15 @@ const faceUVf = (x, y, z) => [faceU(Math.atan2(x, z)), (y - HEAD.y0) / (HEAD.y1 
 function buildHead(g, sex, seg) {
   const k = sex === 'f' ? 0.94 : 1, jaw = sex === 'f' ? 0.9 : 1;
   const rings = HEADR.map(r => { const q = r.slice(); const j = r[0] < 0.06 ? lerp(jaw, 1, clamp(r[0] / 0.06)) : 1; q[1] *= k * j; q[2] *= k; q[3] *= k; q[5] = mFace; return q; });
+  if (sex === 'm') {
+    // Ease the point of the chin into the jaw without moving the eyes or hairline.
+    const jawline = [
+      [-.040,.029,.024,.031,.053],
+      [-.029,.050,.037,.052,.045],
+      [-.005,.066,.055,.066,.030]
+    ];
+    jawline.forEach((row, i) => { rings[i] = [...row, mFace]; });
+  }
   loft(g, rings, seg, { a0: -PI / 2, uvf: faceUVf, capTop: true, capBot: true });
   ellip(g, 0, 0.066, 0.083 * k + 0.006, 0.012, 0.027, 0.02, W1, mFace, faceUVf); // nose
   ellip(g, 0, 0.052, 0.086 * k + 0.01, 0.014, 0.011, 0.012, W1, mFace, faceUVf);
@@ -9972,20 +10359,48 @@ function buildUArm(g, kind, seg, fem) {
     rings.push([-0.13, c[1], c[2], c[3], 0, mSkin], [-0.13, c[1] * 1.18, c[2] * 1.18, c[3] * 1.18, 0, mTop(), V(-0.13)]);
     for (const r of R) if (r[0] > -0.13) rings.push([r[0], r[1] * 1.1, r[2] * 1.1, r[3] * 1.1, 0, mTop(), V(r[0])]);
   }
+  if (!fem && kind === 'S') {
+    // Carry the shoulder slope into a loose sleeve and bring the cuff down.
+    for (const ring of rings) {
+      if (ring[0] === -.13) ring[0] = -.161;
+      const scale = ring[0] > 0 ? .96 : ring[0] >= -.161 ? 1.09 : 1.08;
+      for (let j = 1; j <= 3; j++) ring[j] *= scale;
+      if (ring[0] > 0) ring[0] *= .86;
+    }
+  }
   loft(g, rings, seg, { capTop: true, capBot: true, us: 0.33 });
 }
-function buildFArm(g, kind, seg, fem) {
+function buildFArm(g, kind, seg, fem, alien = false) {
   const k = fem ? 0.88 : 1, R = [[-0.245, 0.027, 0.026, 0.026], [-0.2, 0.031, 0.032, 0.031], [-0.12, 0.037, 0.038, 0.036], [-0.05, 0.043, 0.044, 0.042], [0, 0.04, 0.041, 0.04], [0.02, 0.025, 0.025, 0.025]].map(r => [r[0], r[1] * k, r[2] * k, r[3] * k, 0]);
   let rings;
   if (kind === 'L') rings = [[-0.245, 0.029 * k, 0.029 * k, 0.029 * k, 0, mSkin], [-0.232, 0.034 * k, 0.034 * k, 0.034 * k, 0, mSkin], [-0.232, 0.038 * k, 0.038 * k, 0.038 * k, 0, mTop(), 0], ...R.slice(1).map(r => [r[0], r[1] * 1.1, r[2] * 1.1, r[3] * 1.1, 0, mTop(), (r[0] + 0.245) / 0.45])];
   else rings = setM(R, mSkin);
   loft(g, rings, seg, { capTop: true, capBot: true, us: 0.25 });
+  if (!fem && kind === 'B' && !alien) {
+    // A continuous palm and slightly curled fingers around the original grip.
+    loft(g, [
+      [-.380,.011,.017,.018,.016,mSkin],
+      [-.370,.018,.032,.030,.013,mSkin],
+      [-.323,.023,.039,.040,.006,mSkin],
+      [-.283,.025,.037,.036,.003,mSkin],
+      [-.250,.025,.029,.029,0,mSkin],
+      [-.238,.026,.026,.026,0,mSkin]
+    ], 6, {capBot:true,capTop:true});
+    ellip(g, 0, -.304, .038, .015, .035, .015, W1, mSkin);
+    return;
+  }
   ellip(g, 0, -0.29, 0.004, 0.034 * k, 0.05 * k, 0.018 * k, W1, mSkin);
   ellip(g, 0, -0.334, 0.01, 0.031 * k, 0.026 * k, 0.016 * k, W1, mSkin);
   ellip(g, -0.008, -0.272, 0.026 * k, 0.013 * k, 0.03 * k, 0.012 * k, W1, mSkin);
 }
 function buildThigh(g, cov, seg, fem) {
   const k = fem ? 0.98 : 1, R = [[-0.46, 0.052, 0.056, 0.05], [-0.44, 0.058, 0.06, 0.056], [-0.3, 0.07, 0.072, 0.068], [-0.15, 0.08, 0.083, 0.08], [-0.03, 0.086, 0.086, 0.088], [0.03, 0.082, 0.082, 0.084], [0.06, 0.05, 0.05, 0.05]];
+  if (!fem && cov === 1) {
+    // Fill out the knee and taper into the hip under the shirt hem.
+    R.splice(0, R.length, [-.46,.058,.063,.058],[-.433,.063,.068,.061],
+      [-.30,.074,.081,.074],[-.15,.084,.091,.084],[-.065,.078,.077,.076],
+      [.012,.070,.073,.074],[.055,.047,.049,.049]);
+  }
   const V = y => (y + 0.46) / 0.52;
   let rings;
   if (cov === 1) rings = R.map(r => [r[0], r[1] * k, r[2] * k, r[3] * k, 0, mBot(), V(r[0])]);
@@ -10009,7 +10424,15 @@ function buildShin(g, cov, seg, fem) {
     loft(g,rings,seg,{capTop:true,capBot:true,colf:(_x,y)=>y<=hem?[.96,.96,.94]:W1});
     return;
   }
-  if (cov) rings = [[-0.42, 0.052 * k, 0.054 * k, 0.056 * k, 0, mBot(), 0], ...R.slice(1).map(r => [r[0], Math.max(r[1] * 1.12, 0.05) * k, Math.max(r[2] * 1.1, 0.052) * k, Math.max(r[3] * 1.06, 0.054) * k, 0, mBot(), (r[0] + 0.42) / 0.45])];
+  if (!fem && cov === 1) {
+    const trousers = [
+      [-.425,.057,.066,.059,.006],[-.405,.060,.069,.061,.005],
+      [-.363,.055,.057,.056,0],[-.255,.056,.056,.067,-.004],
+      [-.155,.061,.060,.073,-.006],[-.062,.061,.062,.065,0],
+      [ .002,.062,.067,.062,0],[.036,.054,.055,.055,0]
+    ];
+    rings = trousers.map(r => [...r, mBot(), (r[0] + .425) / .461]);
+  } else if (cov) rings = [[-0.42, 0.052 * k, 0.054 * k, 0.056 * k, 0, mBot(), 0], ...R.slice(1).map(r => [r[0], Math.max(r[1] * 1.12, 0.05) * k, Math.max(r[2] * 1.1, 0.052) * k, Math.max(r[3] * 1.06, 0.054) * k, 0, mBot(), (r[0] + 0.42) / 0.45])];
   else rings = R.map(r => [r[0], r[1] * k, r[2] * k, r[3] * k, 0, mSkin]);
   loft(g, rings, seg, { capTop: true, capBot: true });
 }
@@ -10300,6 +10723,7 @@ function initParts() {
   buildRootyParts(mk);
   buildIceParts(mk);
   buildCampParts(mk);
+  mk('alienForearm', g => buildFArm(g, 'B', 10, false, true));
   buildAlienParts((n, fn, sh = true) => mk(n, fn, sh));
   buildRideParts((n, fn, sh = true) => mk(n, fn, sh));
   buildItemParts((n, fn, sh = true) => mk(n, fn, sh));
@@ -10654,7 +11078,12 @@ function computePose(p) {
     setArm(J,1,.42,-.45-lift,.05,-1.63,prayer);
     if(p.walk>.45)setArm(J,0,.2,-.38,.1,-.85,.85);
   }
-  if(p.state==='kampung'&&p.kampung.activity==='smoke'&&Math.sin(p.t*.95+p.phase)>.50)setArm(J,0,.36,-.71,.13,-1.95);
+  if(p.onBreak){
+    const inhale=smoothstep(-.1,.66,Math.sin(p.t*.95+p.phase));
+    setArm(J,0,.39,-.94,.09,-2.08,inhale);
+    J.hd[1]+=.08*inhale;
+    if(P==='stand')J.sp[1]-=.095;
+  }else if(p.state==='kampung'&&p.kampung.activity==='smoke'&&Math.sin(p.t*.95+p.phase)>.50)setArm(J,0,.36,-.71,.13,-1.95);
   weatherPose(p,J);
   if (P === 'stand' && J.ground) { const k = J.legK; J.hip = Math.max(legDrop(J, 0, k), legDrop(J, 1, k)); }
   return J;
@@ -10681,9 +11110,14 @@ function emitHumanM(p, R0, lod) {
   if(p.campRole==='guitar')pushPart('campGuitar',M[2],pal);
   if (L.back) pushPart('acc_' + L.back, bw !== 1 ? scl(M[2], bw, 1, bw) : M[2], pal);
   const sh = TORSO.sh[L.torso];
-  tr(M[3], M[2], 0, TORSO.headY[L.torso], 0.004, J.hd[0], J.hd[1], J.hd[2]);
+  const tee = L.torso === 'm' && L.waist === 'u' && L.sleeve === 'S' && p.rrClothes !== 0;
+  // The handlebar solver uses the original shoulder pivot.
+  const shoulderY = tee && p.pose !== 'ride' ? .429 : sh[1];
+  tr(M[3], M[2], 0, tee ? .579 : TORSO.headY[L.torso], tee ? .012 : .004, J.hd[0], J.hd[1], J.hd[2]);
+  // Scale the entire head frame so hats and hair follow the skull.
+  if (tee) M[3].set(scl(M[3], 1.015, .937, 1.015));
   pushPart(`head_${sk}${LD}`, M[3], pal);
-  if((p.rrSmoke&&p.state==='rrHang'&&Math.sin(p.t*1.3+p.phase)>.22)||(p.state==='kampung'&&p.kampung.activity==='smoke'&&Math.sin(p.t*.95+p.phase)>.18))pushPart('rrCigarette',M[3],pal);
+  if((p.rrSmoke&&p.state==='rrHang'&&Math.sin(p.t*1.3+p.phase)>.22)||((p.onBreak || (p.state==='kampung' && p.kampung.activity==='smoke'))&&Math.sin(p.t*.95+p.phase)>.18))pushPart('rrCigarette',M[3],pal);
   if (L.hair) pushPart(`hair_${L.hair}${LD}`, fem ? scl(M[3], 0.94, 1, 0.94) : M[3], pal);
   const seated = !J.ground && (p.pose === 'sit' || p.pose === 'drive' || p.pose === 'ride' || p.pose === 'pass');
   let thighK = L.thigh, shinK = L.shin;
@@ -10698,7 +11132,7 @@ function emitHumanM(p, R0, lod) {
   }
   for (let i = 0; i < 2; i++) {
     const side = i ? -1 : 1, A = J.arm[i], m5 = M[5 + i * 3], m6 = M[6 + i * 3], m7 = M[7 + i * 3];
-    tr(m5, M[2], side * sh[0] * bw, sh[1], 0, -side * A[0], A[1], side * A[2]);
+    tr(m5, M[2], side * sh[0] * bw, shoulderY, 0, -side * A[0], A[1], side * A[2]);
     pushPart(`uarm_${L.sleeve}${sk}${LD}`, gw !== 1 ? scl(m5, gw, 1, gw) : m5, pal);
     tr(m6, m5, 0, -HB.uarm, 0, 0, J.elb[i], 0);
     pushPart(`farm_${L.fsleeve}${sk}${LD}`, gw !== 1 ? scl(m6, gw, 1, gw) : m6, pal);
@@ -10778,7 +11212,7 @@ function emitAlienM(p, R0) {
     tr(M[5], M[2], side * sx, sy, 0, -side * A[0], A[1] + (set ? 0.25 : 0), side * (A[2] + (set ? 0.25 : 0)));
     pushPart('uarm_Bm', scl(M[5], B.as[0], B.as[1], B.as[2]), pal);
     tr(M[6], M[5], 0, -HB.uarm * B.as[1], 0, 0, J.elb[i], 0);
-    pushPart('farm_Bm', scl(M[6], B.as[0], B.as[1], B.as[2]), pal);
+    pushPart('alienForearm', scl(M[6], B.as[0], B.as[1], B.as[2]), pal);
   }
   for (let i = 0; i < 2; i++) {
     const side = i ? -1 : 1, T = J.th[i];
@@ -10959,7 +11393,7 @@ function mkSitter(x, z, h, y) {
   Object.assign(p, { x, z, h, y0: y, state: 'sit', pose: 'sit', sitter: true, s: p.sp === 'human' ? Math.min(p.s, 1.0) : p.s });
   return p;
 }
-function sittersForChunks() { SITTERS.length = 0; for (const c of chunks.values()) if (c.sitters) for (const s of c.sitters) SITTERS.push(s); }
+function sittersForChunks() { SITTERS.length = 0; for (const c of chunks.values()) if (c.sitters) for (const s of c.sitters) if(TRADING.open || !shopSeat(s.seat)) SITTERS.push(s); }
 
 /* ---------- sidewalk loops: each block is ringed by a loop at offset o from the road centre lines ---------- */
 function loopPos(bi, bj, o, u) {
@@ -11038,7 +11472,7 @@ function addAmbientPed(px, pz, prev) {
 function crowdInit(px, pz) {
   for (const c of [...PELOTONS]) retirePeloton(c); pelotonWait = 8;
   PEDS.length = 0; BIKES.length = 0;
-  const count = Q.lowSpec ? LOW_SPEC_PEDESTRIANS : PED_N;
+  const count = streetCrowdSize();
   for (let k = 0; k < count; k++) addAmbientPed(px, pz, PEDS[k - 1]);
   bikeVacancies=0; bikeRefillWait=0;
   for (let k=0;k<BIKE_N;k++) {
@@ -15516,7 +15950,7 @@ function nearestSeat(x, z, r) {
   const i0 = Math.floor((x - r) / BP), i1 = Math.floor((x + r) / BP), j0 = Math.floor((z - r) / BP), j1 = Math.floor((z + r) / BP);
   for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
     const c = chunks.get(ckey(i, j)); if (!c || !c.seats) continue;
-    for (const s of c.seats) { if(s.soong)continue; if (s.occ && s.occ !== walker) continue; const d = (s.x - x) ** 2 + (s.z - z) ** 2; if (d < bd) { bd = d; best = s; } }
+    for (const s of c.seats) { if(s.soong || (!TRADING.open && shopSeat(s)))continue; if (s.occ && s.occ !== walker) continue; const d = (s.x - x) ** 2 + (s.z - z) ** 2; if (d < bd) { bd = d; best = s; } }
   }
   const camp=MORIB_CAMP.seat;
   if(camp && campIsNight() && !DA.active && !TEMPLE.saved && (!camp.occ || camp.occ===walker)
@@ -16327,6 +16761,7 @@ function updateDayLighting() {
   const minute = Math.floor(h*60 + 1e-8) % 1440;
   if (minute !== DAY_CLOCK.minute) {
     DAY_CLOCK.minute = minute;
+    updateTrading(minute);
     const time = String(Math.floor(minute/60)).padStart(2,'0') + ':' + String(minute%60).padStart(2,'0');
     $('#gameTime').textContent = time;
     $('#gameTime').dateTime = time;
@@ -17011,9 +17446,10 @@ function setMainUniforms(p, eye, useShadow) {
   gl.uniform1f(u.u_shadowOn, useShadow ? PS.shadow : 0); gl.uniform1f(u.u_texel, 1 / Q.shadowSize);
   const worldLights=!DA.active&&!TEMPLE.saved&&!WS.open;
   const campLit=worldLights&&campIsNight()&&Math.hypot(eye[0]-MORIB_CAMP.x,eye[2]-MORIB_CAMP.z)<75;
-  if(u.u_localFill)gl.uniform3f(u.u_localFill,worldLights?.15+.93*PS.night:0,
+  if(u.u_localFill)gl.uniform3f(u.u_localFill,worldLights&&TRADING.open?.15+.93*PS.night:0,
     campLit?1.6+.2*Math.sin(simT*9)+.09*Math.sin(simT*19):0,
     campLit?groundAt(MORIB_CAMP.x,MORIB_CAMP.z).h:0);
+  gl.uniform1f(u.u_closed,TRADING.open?0:1);
   gl.uniform1f(u.u_night, PS.night); gl.uniform1f(u.u_wet, PS.wet); gl.uniform1f(u.u_lamp, PS.lamp);
   gl.uniform1f(u.u_fogDen, PS.fogDen*(1+mist*2.25)); gl.uniform1f(u.u_fogFar,lerp(Q.lowSpec&&!DA.active?235:RAD*BP+30,155,forest));
   const fx = Math.sin(car.h), fz = Math.cos(car.h), lit = headOn && mode === 'drive';
@@ -17169,6 +17605,12 @@ function motoGlows(m,brightness,rear){
       M[2]*x+M[6]*y+M[10]*z+M[14],.18,.9*brightness,.05*brightness,.03*brightness);
   }
 }
+function emitStreetGlows(gg,lampK){
+  for(let k=0;k<gg.length;k+=7){
+      if(!TRADING.open && quietLamp(gg[k],gg[k+2]))continue;
+      pushGlow(gg[k], gg[k + 1], gg[k + 2], gg[k + 3] * (0.8 + 0.4 * lampK), gg[k + 4] * lampK * 0.85, gg[k + 5] * lampK * 0.85, gg[k + 6] * lampK * 0.85);
+  }
+}
 function buildGlows(eye) {
   glowN = 0;
   const camp=MORIB_CAMP;
@@ -17178,8 +17620,9 @@ function buildGlows(eye) {
   for (const c of chunks.values()) {
     const cx = c.ci * BP + 50 - eye[0], cz = c.cj * BP + 50 - eye[2];
     if (cx * cx + cz * cz > R2 * 1.4) continue;
-    if (lampK > 0) for (let k = 0; k < c.glows.length; k += 7) {
-      const gg = c.glows; pushGlow(gg[k], gg[k + 1], gg[k + 2], gg[k + 3] * (0.8 + 0.4 * lampK), gg[k + 4] * lampK * 0.85, gg[k + 5] * lampK * 0.85, gg[k + 6] * lampK * 0.85);
+    if(lampK>0){
+      emitStreetGlows(c.glows,lampK);
+      if(TRADING.open && c.shopGlows)emitStreetGlows(c.shopGlows,lampK);
     }
     if (cx * cx + cz * cz < 260 * 260) for (const s of c.sig) {
       const st = sigState(c.ci, c.cj, s[3], simT), dy = st === 0 ? -0.29 : st === 1 ? 0 : 0.29;
@@ -19819,7 +20262,7 @@ function resizeAmbientPopulation(px, pz) {
   for (let k = cars.length; k < carCount; k++) addAmbientCar(px, pz, k);
 
   const people = PEDS.filter(p => p.ambient && !p.isFriend && !p.temp);
-  const pedCount = Q.lowSpec ? LOW_SPEC_PEDESTRIANS : PED_N;
+  const pedCount = streetCrowdSize();
   const protectedPeople = new Set(TALKQ.map(q => q.p));
   const sidewalks = people.filter(p => !p.free && !p.item && !p.fr && !protectedPeople.has(p)).sort(furthestFirst);
   for (const p of sidewalks.slice(0, Math.max(0, people.length - pedCount))) {
@@ -21860,6 +22303,7 @@ function rrSignUV(row){
 function rrInitParts(){
   const make=(name,draw)=>{const g=new Geo(128);draw(g);addPart(name,g);};
   const pale=hex('#f4f4eb');
+  make('acDrop',g=>ellip(g,0,0,0,.015,.047,.015,hex('#a2c9cf'),mat(NOTEX,.2,.3,7)));
   make('rrCigarette',g=>{
     cyl(g,[.037,.056,.098],[.061,.044,.148],.008,.008,7,pale,M_PLAIN,true);
     cyl(g,[.061,.044,.148],[.066,.042,.157],.009,.007,6,hex('#c64827'),mat(NOTEX,.8,0,7),true);
