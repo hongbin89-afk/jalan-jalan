@@ -2632,88 +2632,123 @@ function project001Nose(g, seam) {
     obox(g,[x,.206,Math.abs(x)>.7?2.427:2.482],[1,0,0],up,[0,0,1],.012,.002,.009,[.26,.27,.29],splitterMat);
 }
 
-// Profile stations aligned to the reference's wheel centres. Each section gives
-// the rear and front corners of the cabin at that height.
-function merpatiCabinEdges(t) {
-  // The pillars roll inward and flatten into the roof at the top of the glass.
-  const roll = t ** 7, bow = t - roll, waist = .013 * Math.sin(PI * t);
-  return {
-    rear:  [lerp(.746, .597, t) + .047 * bow + waist, lerp(.878, 1.39, t) + .052 * bow, lerp(-1.46, -.927, t) - .086 * bow],
-    front: [lerp(.743, .602, t) + .047 * bow + waist, lerp(.845, 1.375, t) + .054 * bow, lerp(.947, .19, t) + .09 * bow]
-  };
+// Merpati 1.5. Transverse sections in metres, rear axle -1.20, front +1.30.
+// The profile photo spans 579 px between hubs. Each section specifies
+// centre z/y and rail z/y/half-width. The rails are also the side boundaries.
+// Run from the scuttle and boot up to their respective roof headers.
+const MERPATI_FRONT = [
+  [.877,.924, .886,.839,.756],
+  [.835,.954, .854,.882,.749],
+  [.805,.976, .834,.901,.745],
+  [.660,1.076,.696,1.005,.725],
+  [.535,1.159,.557,1.104,.699],
+  [.397,1.246,.420,1.192,.670],
+  [.308,1.294,.326,1.240,.649],
+  [.245,1.319,.260,1.270,.636],
+  [.211,1.329,.206,1.288,.626],
+  [.183,1.335,.173,1.301,.612],
+  [.151,1.340,.140,1.310,.591]
+];
+const MERPATI_BACK = [
+  [-1.463,.963,-1.456,.866,.757],
+  [-1.418,.993,-1.418,.912,.750],
+  [-1.396,1.009,-1.392,.931,.746],
+  [-1.274,1.098,-1.280,1.022,.727],
+  [-1.165,1.183,-1.154,1.120,.701],
+  [-1.073,1.251,-1.053,1.198,.675],
+  [-1.018,1.289,-.994,1.239,.655],
+  [-.982,1.309,-.958,1.264,.640],
+  [-.952,1.322,-.927,1.283,.629],
+  [-.918,1.333,-.891,1.299,.614],
+  [-.871,1.341,-.845,1.309,.593]
+];
+// The side apertures have independent edges, in z at each section.
+// C-pillar return, quarter-light divider, B-pillar axis, A-pillar return.
+const MERPATI_PORTS = [
+  [-1.176,-.865,-.227,.831], [-1.175,-.865,-.230,.822],
+  [-1.171,-.864,-.234,.805], [-1.117,-.858,-.249,.659],
+  [-1.031,-.853,-.266,.515], [-.945,-.845,-.282,.377],
+  [-.894,-.840,-.290,.289], [-.860,-.835,-.296,.223],
+  [-.821,-.790,-.300,.149], [-.811,-.770,-.303,.102],
+  [-.797,-.731,-.305,.078]
+];
+function merpatiSectionPoint([z,y,edge,rail,w], u) {
+  const k = u*u;
+  return [w*u, lerp(y,rail,k), lerp(z,edge,k)];
 }
-function merpatiScreen(end, t, u) {
-  const p = merpatiCabinEdges(t)[end], bow = 1 - u * u;
-  const rise = .037 + (end === 'front' ? .037 : .03) * (1 - t) ** 3;
-  return [p[0] * u, p[1] + bow * rise, p[2] + (end === 'front' ? 1 : -1) * bow * (.062 - .022 * t)];
-}
-function merpatiCabin(gOp, gGl, inner, hi) {
-  const paint = { g: gOp, c: C_WHITE, m: MAT_PAINT, inner: C_INT };
-  const glass = { g: gGl, c: C_GLASS, m: MAT_GLASS };
-  const rubber = { g: gOp, c: [0.037, 0.041, 0.044], m: MAT_RUBBER, inner: C_INT };
-  const rows = hi ? [0,.079,.21,.36,.51,.65,.76,.83,.89,.932,.969,1] : [0,.079,.55,.885,1];
-  function surface(grid, facing, material) {
-    const normals = gridNormals(grid, false);
-    for (let i = 1; i < grid.length; i++) for (let j = 1; j < grid[i].length; j++) {
-      const points = [[i - 1, j - 1], [i - 1, j], [i, j], [i, j - 1]];
-      const P = points.map(([a, b]) => grid[a][b]);
-      const N = points.map(([a, b]) => {
-        const n = normals[a][b];
-        return n[0] * facing[0] + n[1] * facing[1] + n[2] * facing[2] < 0 ? n.map(v => -v) : n;
-      });
-      const {g, c, m, inner: lining} = material(i - 1, j - 1);
-      quadN(g, P, N, c, m);
-      if (inner && lining) quadN(inner, P.map((p, k) => vadd(p, N[k], -0.009)), N.map(n => n.map(v => -v)), lining, MAT_INT);
-    }
-  }
-  const across = hi ? [-1,-.967,-.91,-.76,-.56,-.28,0,.28,.56,.76,.91,.967,1] : [-1,-.94,0,.94,1];
-  for (const end of ['front', 'rear']) {
-    const grid = rows.map(t => across.map(u => {
-      // Roll the top corners of the windscreen seal into the A- and C-pillars.
-      const inset = (1 - Math.abs(u)) * Math.abs(u) ** 18 * t ** 8;
-      return merpatiScreen(end, t, u - 2.8 * Math.sign(u) * inset * (1 - t ** 18));
+function merpatiCabin(gOp,gGl,inner,hi) {
+  const paint = {g:gOp,c:C_WHITE,m:MAT_PAINT,inner:C_INT};
+  const glass = {g:gGl,c:C_GLASS,m:MAT_GLASS};
+  const rubber = {g:gOp,c:[.037,.041,.044],m:MAT_RUBBER,inner:C_INT};
+  // Both detail levels sample the same screen and roof junctions.
+  const rows = hi ? [0,1,2,3,4,5,6,7,8,9,10] : [0,2,4,7,10];
+  const across = hi ? [-1,-.966,-.942,-.69,-.37,0,.37,.69,.942,.966,1] : [-1,-.94,0,.94,1];
+  const last = across.length-2;
+  for (const sections of [MERPATI_BACK,MERPATI_FRONT]) {
+    const screen = rows.map(i=>across.map(u=>{
+      // Roll the reveal into the header, leaving painted margins on both sides.
+      const inset=hi && i<10 && Math.abs(u)>.9 && Math.abs(u)<1 ?
+        (sections===MERPATI_BACK ? .025 : 0) + (i===7 ? .027 : i===6 ? .006 : 0) : 0;
+      return merpatiSectionPoint(sections[i],u-Math.sign(u)*inset);
     }));
-    surface(grid, [0, 0, end === 'front' ? 1 : -1], (i, j) =>
-      i === rows.length - 2 ? paint : i === 0 || (hi && i === rows.length - 3) || j === 0 || j === across.length - 2 ? rubber : glass);
+    if (sections===MERPATI_BACK) screen.reverse();
+    emitGrid(screen,false,(r,j)=>{
+      const i=rows[sections===MERPATI_BACK ? rows.length-2-r : r];
+      if(i>=(hi?8:7) || (hi && (!i || j===0 || j===last)))return paint;
+      return i<2 || i===7 || j===(hi?1:0) || j===(hi?last-1:last) ? rubber : glass;
+    },inner);
   }
-  function sideCuts(t) {
-    const {rear, front} = merpatiCabinEdges(t);
-    const corner = t ** 6;
-    const c = rear[2] + lerp(.3,.14,t) + .051 * corner, a = front[2] - .06 - .042 * corner;
-    const seal = .013 + .017 * corner;
-    return [
-      rear[2], c, c + seal, lerp(-.848,-.68,t), lerp(-.824,-.656,t),
-      lerp(-.225,-.236,t), lerp(-.158,-.171,t), a - seal, a, front[2]
-    ];
-  }
-  const ridge = k => Math.sin(k * PI);
-  for (const s of [-1, 1]) {
-    const grid = rows.map(t => {
-      const {rear, front} = merpatiCabinEdges(t);
-      return sideCuts(t).map(z => {
-        const k = (z - rear[2]) / (front[2] - rear[2]);
-        const arch = ridge(k);
-        const x = lerp(rear[0], front[0], k) + (.018 - .008 * t) * arch;
-        const y = lerp(rear[1], front[1], k) + (.022 - .035 * (1-t) ** 5) * arch;
-        return [s * x, y, z];
-      });
-    });
-    surface(grid, [s, 0, 0], (i, j) => {
-      const top = rows.length - (hi ? 3 : 2);
-      if (j === 0 || j === 8 || i >= top) return paint;
-      return i === 0 || (hi && i === top - 1) || j % 2 === 1 ? rubber : glass;
+  // Aperture vertices lie on the door skin. Both rails are shared exactly
+  // with the end screens, including the rolled corners above the glass.
+  function sideRow(i) {
+    const [,,zr,yr,wr]=MERPATI_BACK[i], [,,zf,yf,wf]=MERPATI_FRONT[i];
+    const [c,q,b,a]=MERPATI_PORTS[i];
+    const bar=.047, lip=i===8 ? .011 : .014;
+    return [zr,c,c+lip,q-.009,q+.009,b-bar,b+bar,a-lip,a,zf].map(z=>{
+      const t=(z-zr)/(zf-zr), bow=4*t*(1-t);
+      return [lerp(wr,wf,t)+.014*bow,lerp(yr,yf,t)+(i<3 ? .002 : .012)*bow,z];
     });
   }
-  // Sample the same roof perimeter as the screens and the side windows.
-  const {rear, front} = merpatiCabinEdges(1);
-  const roof = sideCuts(1).map(z => across.map(u => {
-    const t = (z - rear[2]) / (front[2] - rear[2]);
-    const a = merpatiScreen('rear', 1, u), b = merpatiScreen('front', 1, u);
-    return [lerp(a[0], b[0], t) + .01 * u * ridge(t), lerp(a[1], b[1], t) + .022 * ridge(t), lerp(a[2], b[2], t)];
-  }));
-  surface(roof, [0, 1, 0], () => paint);
+  const side=rows.map(sideRow);
+  for (const sign of [-1,1]) {
+    const panel=side.map(row=>row.map(([x,y,z])=>[sign*x,y,z]));
+    if(sign===1)panel.reverse();
+    emitGrid(panel,false,(r,j)=>{
+      const i=rows[sign===1 ? rows.length-2-r : r];
+      if(j===0 || j===8 || i>= (hi ? 9 : 7) || (hi && i===0))return paint;
+      return i<2 || i===8 || j%2 ? rubber : glass;
+    },inner);
+  }
+  const back=MERPATI_BACK.at(-1), front=MERPATI_FRONT.at(-1);
+  const roof=side.at(-1).map(([w,y,z])=>{
+    const t=(z-back[2])/(front[2]-back[2]);
+    const section=[lerp(back[0],front[0],t),lerp(back[1],front[1],t)+.0145*4*t*(1-t),z,y,w];
+    return across.map(u=>merpatiSectionPoint(section,u));
+  });
+  emitGrid(roof.reverse(),false,()=>paint,inner);
 }
 
+// Share the bonnet shut lines with the paint boundary. Align two existing
+// columns of the upper shell with them, keeping the wing and bonnet joined.
+const MERPATI_BONNET = [[.785,.667],[.908,.667],[1.24,.661],[1.6,.646],[1.81,.615],[2.012,.553],[2.095,.503],[2.145,.33],[2.165,.201]];
+function merpatiBonnetRing(S, p, ring, edge) {
+  const z = ring[0][2], mid = ring.length / 4;
+  const j = Math.max(1, MERPATI_BONNET.findIndex(v => v[0] >= z));
+  const [a,x] = MERPATI_BONNET[j-1], [b,y] = MERPATI_BONNET[j];
+  const width = lerp(x,y,(z-a)/(b-a));
+  let lo = 0, hi = PI/2;
+  for (let i=0; i<16; i++) {
+    const t = (lo+hi)/2;
+    if (ringXY(S,p,t)[0] > width) lo=t; else hi=t;
+  }
+  const angle = (lo+hi)/2;
+  for (let k=1; k<mid; k++) {
+    const t = k<=edge ? angle*k/edge : lerp(angle,PI/2,(k-edge)/(mid-edge));
+    const [u,v] = ringXY(S,p,t);
+    ring[k] = [u,v,z];
+    ring[2*mid-k] = [-u,v,z];
+  }
+}
 function buildBody(S, opt) {
   const { gOp, gGl, inner, nSt, ghN } = opt;
   const M=S.project001?(inner?48:16):opt.M;
@@ -2723,7 +2758,14 @@ function buildBody(S, opt) {
   // the station spacing is below the normal near-duplicate threshold.
   if (!S.project001 && stations.at(-1) !== S.front) stations.push(S.front);
   const hoodStart=S.ghZ1+.04, hoodEnd=S.front-.16;
-  if(opt.carbonHood){
+  const bonnet = S.d.merpatiStock && opt.bonnet;
+  const edge = Math.round(M * .16);
+  if (bonnet) {
+    for (const [z] of [MERPATI_BONNET[0], ...MERPATI_BONNET.slice(-3)]) {
+      if (!stations.includes(z)) stations.push(z);
+    }
+    stations.sort((a,b)=>a-b);
+  } else if(opt.carbonHood){
     for(const z of [hoodStart,hoodEnd])if(z>S.rear&&z<S.front)stations.push(z);
     stations.sort((a,b)=>a-b);
   }
@@ -2733,6 +2775,13 @@ function buildBody(S, opt) {
   const carbon = {g:gOp,c:[.045,.045,.05],m:mat(NOTEX,.29,.18)};
   const under = { g: gOp, c: C_UNDER, m: MAT_UNDER }, paint = { g: gOp, c: C_WHITE, m: MAT_PAINT, ao: p => lerp(0.6, 1, smoothstep(0.15, 0.55, p[1])) };
   const P = zs.map(z => { const p = sec(S, z); const ring = []; for (let k = 0; k < M; k++) { const [x, y] = ringXY(S, p, k / M * TAU); ring.push([x, y, z]); } return ring; });
+  if (bonnet) {
+    for (const ring of P) {
+      const z = ring[0][2];
+      if (z >= MERPATI_BONNET[0][0] && z <= MERPATI_BONNET.at(-1)[0])
+        merpatiBonnetRing(S, sec(S,z), ring, edge);
+    }
+  }
   // which cut-out each band of the shell carries: a wheel arch, or (full-detail cars only) the lamps at either end
   const R = S.archR, d = S.d, cutF = opt.lampCut && !S.project001 && d.head.ra ? d.head : null, cutB = opt.lampCut && d.tail.ra ? d.tail : null;
   const zone = i => {
@@ -2748,7 +2797,9 @@ function buildBody(S, opt) {
     // cabin and hide the dashboard, seat cushions or lower steering wheel.
     if (inner && s > .65 && z > S.ghZ0 + .12 && z < S.int.dashZ + .14) return null;
     if (S.project001 && z>=hoodStart && k>=M*3/16 && k<M*5/16) return carbon;
-    if(opt.carbonHood&&z>=hoodStart&&z<=hoodEnd&&s>=Math.SQRT1_2)return carbon;
+    if (bonnet && z >= MERPATI_BONNET[0][0] && z <= S.front && k >= edge && k < M/2-edge)
+      return {g:gOp, c:bonnet.c, m:bonnet.m};
+    if(!bonnet&&opt.carbonHood&&z>=hoodStart&&z<=hoodEnd&&s>=Math.SQRT1_2)return carbon;
     return s < -0.82 && (!d.merpatiStock || (z > S.rear + .3 && z < S.front - .32)) ? under : paint;
   }, null, zone);
   if (S.project001) project001Nose(gOp,P.at(-1));
@@ -3571,13 +3622,13 @@ function merpatiPanelLines(g, S) {
   line('F', [[-.806,.562],[-.39,.561],[.39,.561],[.806,.562]], .004);
   line('B', [[-.809,.613],[-.38,.61],[.38,.61],[.809,.613]], .0055);
   for (const s of [-1, 1]) {
-    line('T', [[.908,s*.667],[1.24,s*.661],[1.6,s*.646],[1.81,s*.615],[2.012,s*.553],[2.095,s*.503]], .004);
+    line('T', MERPATI_BONNET.slice(1,-2).map(([z,x])=>[z,s*x]), .004);
     line('T', [[-1.49,s*.697],[-1.72,s*.698],[-1.9,s*.683],[-2.065,s*.592],[-2.092,s*.556]], .004);
   }
   for (const [a,b] of [[-.77,-.11],[-.06,.58]]) {
     const pts = [0,.25,.5,.75,1].map(v => {
-      const p = merpatiScreen('front', .106 + .04 * v, lerp(a,b,v));
-      return vadd(p, [0, .010, .014]);
+      const p = merpatiSectionPoint(MERPATI_FRONT[2],lerp(a,b,v));
+      return vadd(p, [0, .005, .004]);
     });
     for (let k = 1; k < pts.length; k++) {
       const p = pts[k - 1], q = pts[k], delta = vadd(q,p,-1), u = vnorm(delta), normal = [0,.83,.55];
@@ -3752,8 +3803,8 @@ const MERPATI = makeSpec({
   pF: [1.54, 3.05], pR: [-1.62, 3.45], nTop: 4.6, nBot: 3.85, crown: .032, tumble: .039, flare: .013,
   top: [[-2.16,.831],[-2.133,.889],[-2.057,.927],[-1.89,.941],[-1.49,.956],[-1.23,.96],[-.76,.957],[.19,.945],[.85,.92],[1.22,.874],[1.59,.818],[1.93,.758],[2.09,.713],[2.147,.685],[2.17,.654]],
   bot: [[-2.16,.34],[-2.13,.271],[-2.04,.228],[-1.83,.209],[-1.55,.19],[1.58,.19],[1.86,.202],[2.06,.228],[2.135,.258],[2.17,.306]],
-  gh: [[-1.52,.934],[-.927,1.409],[-.68,1.439],[-.37,1.446],[.19,1.405],[1.009,.923]],
-  roofF: .19, roofR: -.927, bp: -.188, ghInset: .107, ghTumble: .139, ghRc: .08, ghCrown: .037,
+  gh: [...MERPATI_BACK,[-.35,1.355],...MERPATI_FRONT.slice().reverse()].map(([z,y])=>[z,y]),
+  roofF: .151, roofR: -.871, bp: -.23, ghInset: .107, ghTumble: .139, ghRc: .08, ghCrown: .033,
   d: {
     merpatiStock: true,
     head: { x: .557, y: .628, ra: .221, rb: .043, n: 3.2, housing: [.36, .38, .41] },
@@ -3980,9 +4031,9 @@ const AI_SPECS = [HARIMAU, PELANDUK, MERPATI, DATUK, HATCH, MPV, KILAT];
 for (const S of AI_SPECS) { S.cgZ = S.phys ? S.axleF - S.phys.a : 0; }
 
 /* full-detail body: shared geometry plus the Low-only and High-only groups, as one mesh with index ranges */
-function buildHiBody(S, carbonHood = false, raisedTrim = false) {
+function buildHiBody(S, carbonHood = false, raisedTrim = false, bonnet = null) {
   const gOp = new Geo(40000), gGl = new Geo(8000), lo = new Geo(4096), hi = new Geo(24000);
-  buildBody(S, { gOp, gGl, inner: gOp, nSt: 72, M: 56, nArch: 12, ghN: [6, 6, 12], nG: 40, carbonHood, lampCut: true, seals: hi });
+  buildBody(S, { gOp, gGl, inner: gOp, nSt: 72, M: 56, nArch: 12, ghN: [6, 6, 12], nG: 40, carbonHood, bonnet, lampCut: true, seals: hi });
   carDetails(gOp, S, true, false, raisedTrim, { lo, hi, gl: gGl });
   carInterior(gOp, S, hi);
   return { body: geoRanges(lo, gOp, hi), glass: gGl };
@@ -3991,9 +4042,9 @@ function buildHiCar(S) {
   const B = buildHiBody(S);
   return { body: B.body, glass: B.glass, wheel: buildWheel(S, true), hub: buildHub(S), steer: buildSteer() };
 }
-function buildLowCar(S, lod, hazards = false, meetTrim = null) {
+function buildLowCar(S, lod, hazards = false, meetTrim = null, bonnet = null) {
   const g = new Geo(6000), hi = lod === 0, far = lod === 2;
-  buildBody(S, { gOp: g, gGl: g, inner: null, carbonHood:meetTrim?.carbon, nSt: hi ? 22 : far ? 9 : 14, nArch: hi ? 6 : far ? 2 : 4, M: hi ? 20 : far ? 8 : 12, ghN: hi ? [3, 2, 5] : far ? [2, 1, 2] : [2, 2, 3], nG: hi ? 10 : far ? 3 : 6 });
+  buildBody(S, { gOp: g, gGl: g, inner: null, carbonHood:meetTrim?.carbon, bonnet, nSt: hi ? 22 : far ? 9 : 14, nArch: hi ? 6 : far ? 2 : 4, M: hi ? 20 : far ? 8 : 12, ghN: hi ? [3, 2, 5] : far ? [2, 1, 2] : [2, 2, 3], nG: hi ? 10 : far ? 3 : 6 });
   if (!far) carDetails(g, S, false, hazards, !!meetTrim);
   else if (S.d.merpatiStock) merpatiDetails(g, S, false, true, hazards);
   box(g, 0, S.d.merpatiStock ? 0.215 : 0.14, (S.front + S.rear) / 2, S.halfW * 1.3, 0.25, (S.front - S.rear) * (S.d.merpatiStock ? 0.79 : 0.85), C_UNDER, MAT_UNDER);
@@ -4149,26 +4200,34 @@ function makeTextTex(V) {
 const cleanText = t => String(t || '').replace(/[^\p{L}\p{N} .,!?&+\-'#@*²]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 18).toUpperCase();
 
 /* ---------- surface helpers ---------- */
-function merpatiRoofSection(z) {
-  const {front, rear} = merpatiCabinEdges(1);
-  if (z > front[2] || z < rear[2]) {
-    const end = z > front[2] ? 'front' : 'rear';
-    let lo = 0, hi = 1;
-    for (let i = 0; i < 12; i++) {
-      const t = (lo + hi) / 2;
-      if ((merpatiCabinEdges(t)[end][2] > z) === (end === 'front')) lo = t;
-      else hi = t;
-    }
-    return merpatiCabinEdges((lo + hi) / 2)[end];
+// Match roof accessories and on-foot support to the transverse sections.
+function merpatiRoofSection(z,x=0) {
+  const back=MERPATI_BACK.at(-1),front=MERPATI_FRONT.at(-1);
+  if(z>=back[0] && z<=front[0]){
+    const t=(z-back[0])/(front[0]-back[0]),bow=4*t*(1-t);
+    const w=lerp(back[4],front[4],t)+.014*bow;
+    const y=lerp(back[1],front[1],t)+.0145*bow;
+    return [w,y-(.032+.0025*bow)*clamp(Math.abs(x)/w)**2];
   }
-  const t = (z - rear[2]) / (front[2] - rear[2]), arc = Math.sin(t * PI);
-  return [lerp(rear[0], front[0], t) + .01 * arc, lerp(rear[1], front[1], t) + .022 * arc, z];
+  const sections=z>front[0]?MERPATI_FRONT:MERPATI_BACK;
+  const dir=sections===MERPATI_FRONT?1:-1;
+  let prev=sections[0],u=clamp(Math.abs(x)/prev[4]);
+  let z0=lerp(prev[0],prev[2],u*u), y0=lerp(prev[1],prev[3],u*u);
+  for(let i=1;i<sections.length;i++){
+    const p=sections[i];u=clamp(Math.abs(x)/p[4]);
+    const z1=lerp(p[0],p[2],u*u),y1=lerp(p[1],p[3],u*u);
+    if((z-z1)*dir>=0){
+      const t=clamp((z-z0)/(z1-z0));
+      return [lerp(prev[4],p[4],t),lerp(y0,y1,t)];
+    }
+    prev=p;z0=z1;y0=y1;
+  }
+  return [prev[4],y0];
 }
+
 function ghTopY(S, z, x) { // the greenhouse's upper surface (roof / windscreen / rear glass)
   if (S.d.merpatiStock) {
-    const [width, y] = merpatiRoofSection(z);
-    const rake = z > S.roofF ? .052 : z < S.roofR ? .06 : 0;
-    return y + (.037 + rake) * (1 - clamp(Math.abs(x) / width) ** 2);
+    return merpatiRoofSection(z,x)[1];
   }
   const yT = S.ghF(z), wB = planW(S, z) - S.ghInset, yB = bodyTopY(S, z, wB) - 0.012, h = Math.max(yT - yB, 0);
   const wT = Math.max(wB - S.ghTumble * Math.min(1, h / 0.38), 0.05), rc = Math.min(S.ghRc, h * 0.5, wT * 0.6), xr = clamp(Math.abs(x) / Math.max(wT - rc, 1e-3));
@@ -4233,8 +4292,8 @@ function kitGeometry(g, V, hi) {
   if (M.tow && hi) obox(g, [-0.42 * S.halfW, 0.27, S.front + 0.005], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.022, 0.012, 0.035, [0.9, 0.08, 0.05], DM);
   // ---- two-tone panels: bonnet, roof, sills
   const bz0 = S.ghZ1 + 0.04, bz1 = S.front - 0.16, bw = planW(S, (bz0 + bz1) / 2) * 0.78, panM = mat(NOTEX, 0.3, 0.12, 0);
-  if (M.carbon&&!V.meetTrim) surfStrip(g, -bw, bw, bz0, bz1, bonnetSurf(S), carbon, CM, hi ? 14 : 4, hi ? 6 : 2, S.project001 ? 0.009 : 0.004);
-  else if (M.bonnetC) surfStrip(g, z => -planW(S, z) * 0.8, z => planW(S, z) * 0.8, bz0, bz1, bonnetSurf(S), M.bonnetC, V.driftAcademy ? mat(NOTEX,.82,.02,0) : panM, hi ? 16 : 4, hi ? 8 : 2, V.driftAcademy ? 0.024 : 0.004);
+  if (!d.merpatiStock && M.carbon && !V.meetTrim) surfStrip(g, -bw, bw, bz0, bz1, bonnetSurf(S), carbon, CM, hi ? 14 : 4, hi ? 6 : 2, S.project001 ? 0.009 : 0.004);
+  else if (!d.merpatiStock && M.bonnetC) surfStrip(g, z => -planW(S, z) * 0.8, z => planW(S, z) * 0.8, bz0, bz1, bonnetSurf(S), M.bonnetC, V.driftAcademy ? mat(NOTEX,.82,.02,0) : panM, hi ? 16 : 4, hi ? 8 : 2, V.driftAcademy ? 0.024 : 0.004);
   if (M.roofC && !S.canopy && S.roofR < S.roofF - 0.05) surfStrip(g, z => -ghHalfW(S, z) * 0.98, z => ghHalfW(S, z) * 0.98, S.roofR - 0.03, S.roofF + 0.02, roofSurf(S), M.roofC, panM, hi ? 10 : 3, hi ? 8 : 2, 0.004);
   if (M.lowerC) for (const sd of ['L', 'R']) {
     const z0 = S.axleR + S.archR + 0.03, z1 = S.axleF - S.archR - 0.03, yb = t => S.botF(lerp(z0, z1, t)) + 0.035;
@@ -4337,8 +4396,11 @@ function buildModMeshes(V) {
   makeTextTex(V);
   const B = BASE_GEO[V.base.id];
   let body,glass;
-  if(V.meetTrim){
-    const B2=buildHiBody(V.base,V.mod.carbon,true);
+  const bonnet = V.base.d.merpatiStock && (V.mod.carbon
+    ? {c:[.045,.045,.05], m:mat(NOTEX,.22,.25)}
+    : V.mod.bonnetC && {c:V.mod.bonnetC, m:mat(NOTEX,.3,.12)});
+  if(V.meetTrim || bonnet){
+    const B2=buildHiBody(V.base,V.mod.carbon,!!V.meetTrim,bonnet);
     body=B2.body;glass=B2.glass;
   }else{
     body=geoClone(B.body,24000);glass=geoClone(B.glass,256);
@@ -4347,7 +4409,7 @@ function buildModMeshes(V) {
   geoShiftY(body, 0, body.n, -V.lower); geoShiftY(glass, 0, glass.n, -V.lower);
   carMeshes[V.id] = { body: makeMesh(body), glass: makeMesh(glass), wheel: cachedWheel(V, true), hub: makeMesh(buildHub(V)), steer: carMeshes[V.base.id].steer, mod: true };
   for (const lod of [1, 2]) {
-    const L = V.meetTrim?buildLowCar(V.base,lod,false,V.mod):LOW_GEO[V.base.id][lod];
+    const L = V.meetTrim || bonnet ? buildLowCar(V.base,lod,false,V.meetTrim ? V.mod : null,bonnet) : LOW_GEO[V.base.id][lod];
     const g=geoClone(L,6000,L.bodyN,L.bodyNi);
     if (lod === 1 || isProject001(V)) kitGeometry(g, V, false);
     recolourLamps(g, V.mod); geoShiftY(g, 0, g.n, -V.lower);
