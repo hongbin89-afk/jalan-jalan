@@ -10283,17 +10283,18 @@ function aiDrive(a, dt, t) {
     else if (a.honk > 0) a.honk = 0;
     if (gap < 1e9) desired = Math.min(desired, Math.max(0, (gap - 7.5) * 0.75));
     if (gapP < 1e9) desired = Math.min(desired, Math.max(0, (gapP - 4.2) * 0.9));
-    // stuck behind something that isn't moving: change lanes when the other one is clear
-    if (portal===null && !a.convoy && !a.mallApproach && a.mode === 0 && (a.eager ? gap < 24 && !you : still && gap < 15 && a.v < 1)) {
+    // Queue behind a blockage. Responding police can pass traffic while
+    // rolling, with room to steer before reaching the vehicle ahead.
+    const canPass = a.eager && !you && !still && a.v > 3 && gap > 13 && gap < 24;
+    if (canPass && portal===null && !a.convoy && !a.mallApproach && a.mode === 0) {
       a.blockT += dt;
-      if (a.blockT > (a.eager ? 0.35 : 2.5) && dist > 18) {
+      if (a.blockT > 0.35 && dist > 18 && Math.abs(a.sh) < 0.3) {
         const nl = 1 - a.lane, off = laneOff(nl), [ox, oz] = lanePos(a.axis, a.line, a.dir, nl, a.s);
         let clear = true;
         for (const b of AI) if (b !== a && (b.x - ox) ** 2 + (b.z - oz) ** 2 < 15 * 15) { clear = false; break; }
         if (clear && ((car.x - ox) ** 2 + (car.z - oz) ** 2 < 49)) clear = false;
         for (const L of LOOSE) if (clear && (L.x - ox) ** 2 + (L.z - oz) ** 2 < 49) clear = false;
         if (clear) { a.sh += off - laneOff(a.lane); a.lane = nl; a.blockT = 0; a.decided = NaN; }
-        else a.blockT = 1.5;
       }
     } else a.blockT = Math.max(0, a.blockT - dt);
     if (a.stun > 0) { a.stun -= dt; desired = 0; }
@@ -10302,13 +10303,19 @@ function aiDrive(a, dt, t) {
     a.brake = acc < -0.4 * dt || (a.v < 0.5 && desired < 0.5);
     a.v = Math.max(0, a.v + acc);
     if (a.mode === 0) {
+      const previousS = a.s;
       a.s += a.dir * a.v * dt;
       if(portal!==null&&!portalOpen&&(a.s-(EXPRESS.x+portal-a.dir*2.3))*a.dir>0){
         a.s=EXPRESS.x+portal-a.dir*2.3;a.v=0;a.brake=true;
       }
-      const sh0 = a.sh; a.sh = damp(a.sh, wantSh, Math.abs(a.sh) > 1.2 ? 1.1 : 1.6, dt);
+      // Limit steering by distance travelled, including when giving cyclists room.
+      const travel = Math.abs(a.s - previousS);
+      const targetShift = damp(a.sh, wantSh, Math.abs(a.sh) > 1.2 ? 1.1 : 1.6, dt);
+      const maxStep = travel * 0.26;
+      const sideStep = clamp(targetShift - a.sh, -maxStep, maxStep);
+      a.sh += sideStep;
       const [x, z] = lanePosOff(a.axis, a.line, a.dir, laneOff(a.lane) - a.sh, a.s); a.x = x; a.z = z;
-      a.h = headOf(a.axis, a.dir) + clamp(-(a.sh - sh0) / Math.max(dt, 1e-3) / Math.max(a.v, 2), -0.15, 0.15); // nose into the lane change
+      if (travel > 0) a.h = headOf(a.axis, a.dir) + Math.atan2(-sideStep, travel);
     } else {
       const T = a.turn; T.t = Math.min(1, T.t + a.v * dt / T.len);
       const p = bez(T.p0, T.p1, T.p2, T.t), d = bezD(T.p0, T.p1, T.p2, Math.min(T.t, 0.999));
