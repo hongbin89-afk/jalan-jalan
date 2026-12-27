@@ -856,8 +856,12 @@ function texFromCanvas(cv, srgb, aniso = 8) {
    pos f32x3 | nrm i8x4 | col u8x4 (sRGB rgb + AO) | uv f32x2 | mat u8x4 (tile,rough,metal,emis) */
 const NOTEX = 255, PAINT = 255;
 const mat = (tile, rough, metal = 0, emis = 0) => [tile, Math.round(clamp(rough) * 255), Math.round(clamp(metal) * 255), emis];
+/* Signs, posters and window panels sit a centimetre or two off the wall behind them. That is less than the depth buffer
+   can tell apart from across the street, so they flickered. Such faces carry a layer number in the spare normal byte
+   and the vertex shader favours them by a few depth steps: nothing up close, always enough far away. */
+const STICKER = new Uint8Array(256); for (const t of [100, 101, 102, 103, 104, 105, 109]) STICKER[t] = 1;
 class Geo {
-  constructor(cap = 8192) { this._alloc(cap, cap * 2); this.n = 0; this.ni = 0; }
+  constructor(cap = 8192) { this._alloc(cap, cap * 2); this.n = 0; this.ni = 0; this.layer = 0; }
   _alloc(cv, ci) {
     const buf = new ArrayBuffer(cv * 32);
     if (this.buf) new Uint8Array(buf).set(new Uint8Array(this.buf, 0, this.n * 32));
@@ -869,7 +873,7 @@ class Geo {
     const o = this.n * 8, ob = this.n * 32;
     const f = this.f, b = this.b, q = this.u;
     f[o] = x; f[o + 1] = y; f[o + 2] = z;
-    b[ob + 12] = nx * 127; b[ob + 13] = ny * 127; b[ob + 14] = nz * 127;
+    b[ob + 12] = nx * 127; b[ob + 13] = ny * 127; b[ob + 14] = nz * 127; b[ob + 15] = this.layer || STICKER[m[0]];
     q[ob + 16] = c[0] * 255; q[ob + 17] = c[1] * 255; q[ob + 18] = c[2] * 255; q[ob + 19] = ao * 255;
     f[o + 5] = u; f[o + 6] = w;
     q[ob + 28] = m[0]; q[ob + 29] = m[1]; q[ob + 30] = m[2]; q[ob + 31] = m[3];
@@ -1623,6 +1627,7 @@ void main(){
   vec4 sp = u_shadowMat * vec4(wp.xyz + n * 0.07, 1.0);
   v_spos = sp.xyz * 0.5 + 0.5;
   gl_Position = u_vp * wp;
+  gl_Position.z -= a_nrm.w * (127.0 * 1.5e-6) * gl_Position.w; // stuck-on faces win over the wall behind them
 }`;
 
 const FS_MAIN = `#version 300 es
@@ -4631,7 +4636,7 @@ function carDetails(g, S, hi, hazards = false, raisedTrim = false, X = null) {
       obox(g, [s * (wB + 0.05), y + 0.06, z + 0.01], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.05, 0.015, 0.03, C_TRIM, MAT_TRIM);
     } else box(g, s * (wB + 0.11), y + 0.06, z, 0.12, 0.09, 0.14, d.merpatiStock ? C_TRIM : C_WHITE, d.merpatiStock ? MAT_TRIM : MAT_PAINT);
   }
-  if (d.evo && !S.omitWing) harimauWing(g,hi);
+  if (d.evo && !S.omitWing) wingPart(g, hi);
   if (d.spoiler) {
     const sp = d.spoiler, y = S.topF(sp.z) + (S.crown || 0) * 0.6;
     for (const s of [-1, 1]) obox(g, [s * sp.w * 0.82, y + sp.lift / 2, sp.z], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.025, sp.lift / 2 + 0.01, 0.05, C_WHITE, MAT_PAINT);
@@ -5134,13 +5139,37 @@ const GARAGE = [HARIMAU, PELANDUK, KILAT, DATUK];
 const AI_SPECS = [HARIMAU, PELANDUK, MERPATI, DATUK, HATCH, MPV, KILAT];
 for (const S of AI_SPECS) { S.cgZ = S.phys ? S.axleF - S.phys.a : 0; }
 
+// The standard wing is marked so a modified car can leave it out.
+function wingPart(g, hi) { const n = g.n, ni = g.ni; harimauWing(g, hi); g.wing = [n, g.n, ni, g.ni]; }
+/* Trim, lamps and cabin are the slow part of a car, and a modified saloon wears exactly the same ones as the
+   standard car. The finished standard mesh remembers where they start, so a variant copies them instead of
+   working them out again: that took long enough to freeze the game when a convoy or a meet appeared. */
+function geoAppend(dst, src, [n0, n1, i0, i1], omit) {
+  if (omit) { geoAppend(dst, src, [n0, omit[0], i0, omit[2]]); geoAppend(dst, src, [omit[1], n1, omit[3], i1]); return; }
+  const count = n1 - n0, shift = dst.n - n0;
+  while (dst.n + count > dst.cap) dst._alloc(dst.cap * 2, 0);
+  while (dst.ni + i1 - i0 > dst.idx.length) { const idx = new Uint32Array(dst.idx.length * 2); idx.set(dst.idx); dst.idx = idx; }
+  dst.u.set(src.u.subarray(n0 * 32, n1 * 32), dst.n * 32);
+  for (let i = i0; i < i1; i++) dst.idx[dst.ni++] = src.idx[i] + shift;
+  dst.n += count;
+}
 /* full-detail body: shared geometry plus the Low-only and High-only groups, as one mesh with index ranges */
 function buildHiBody(S, carbonHood = false, raisedTrim = false, bonnet = null) {
   const gOp = new Geo(40000), gGl = new Geo(8000), lo = new Geo(4096), hi = new Geo(24000);
   buildBody(S, { gOp, gGl, inner: gOp, nSt: 72, M: 56, nArch: 12, ghN: [6, 6, 12], nG: 40, carbonHood, bonnet, lampCut: true, seals: hi });
+  const std = S.d.cabin && BASE_GEO[S.id], at = std?.body.trim;
+  if (at) {
+    geoAppend(lo, std.body, at.lo); geoAppend(gOp, std.body, at.shared, S.omitWing && at.wing); geoAppend(hi, std.body, at.hi);
+    geoAppend(gGl, std.glass, at.glass);
+    return { body: geoRanges(lo, gOp, hi), glass: gGl };
+  }
+  const n = gOp.n, ni = gOp.ni, hn = hi.n, hni = hi.ni, gn = gGl.n, gni = gGl.ni;
   carDetails(gOp, S, true, false, raisedTrim, { lo, hi, gl: gGl });
   carInterior(gOp, S, hi);
-  return { body: geoRanges(lo, gOp, hi), glass: gGl };
+  const body = geoRanges(lo, gOp, hi), a = lo.n, b = lo.ni, c = a + gOp.n, e = b + gOp.ni, w = gOp.wing;
+  body.trim = { lo: [0, a, 0, b], shared: [a + n, c, b + ni, e], hi: [c + hn, c + hi.n, e + hni, e + hi.ni],
+    glass: [gn, gGl.n, gni, gGl.ni], wing: w && [a + w[0], a + w[1], b + w[2], b + w[3]] };
+  return { body, glass: gGl };
 }
 function buildHiCar(S) {
   const B = buildHiBody(S);
@@ -5149,14 +5178,19 @@ function buildHiCar(S) {
 function buildLowCar(S, lod, hazards = false, meetTrim = null, bonnet = null) {
   const g = new Geo(6000), hi = lod === 0, far = lod === 2;
   buildBody(S, { gOp: g, gGl: g, inner: null, carbonHood:meetTrim?.carbon, bonnet, nSt: hi ? 22 : far ? 9 : 14, nArch: hi ? 6 : far ? 2 : 4, M: hi ? 20 : far ? 8 : 12, ghN: hi ? [3, 2, 5] : far ? [2, 1, 2] : [2, 2, 3], nG: hi ? 10 : far ? 3 : 6 });
+  const std = !hazards && S.d.cabin && LOW_GEO[S.id]?.[lod], n = g.n, ni = g.ni;
+  if (std) {
+    geoAppend(g, std, [std.trimN, std.bodyN, std.trimNi, std.bodyNi], S.omitWing && std.wing);
+    g.bodyN = g.n; g.bodyNi = g.ni; return g; // the caller fits its own wheels
+  }
   if (!far) carDetails(g, S, false, hazards, !!meetTrim);
   else if (S.d.merpatiStock) merpatiDetails(g, S, false, true, hazards);
   else if (S.side) (S.d.tupai ? tupaiDetails : pelandukDetails)(g, S, false, true, hazards);
   else if (S.d.datukStock) datukLightsFar(g,S);
-  else if (S.d.evo && !S.omitWing) harimauWing(g,false);
+  else if (S.d.evo && !S.omitWing) wingPart(g, false);
   box(g, 0, S.d.cabin ? 0.215 : 0.14, (S.front + S.rear) / 2, S.halfW * 1.3, 0.25, (S.front - S.rear) * (S.d.cabin ? 0.79 : 0.85), C_UNDER, MAT_UNDER);
   for (const az of [S.axleF, S.axleR]) for (const s of [-1, 1]) wheelWell(g, S, az, s);
-  g.bodyN = g.n; g.bodyNi = g.ni;
+  g.trimN = n; g.trimNi = ni; g.bodyN = g.n; g.bodyNi = g.ni;
   const w = buildWheel(S, false);
   for (const az of [S.axleF, S.axleR]) for (const s of [-1, 1]) bakeWheel(g, w, s * S.trackH, S.wheelY, az, s < 0);
   return g;
@@ -6410,7 +6444,7 @@ function markings(g, X, Z, forest=false) {
       M(6.6,6.75,11.6,45.8,Y);M(6.6,6.75,54.2,88.4,Y);
     }else M(6.6, 6.75, 11.6, 88.4, Y);
     for (let a = 14; a < 86; a += 9) M(3.44, 3.56, a, Math.min(a + 3, 86), W);
-    M(0.2, 6.75, h.stopAt - 0.2, h.stopAt + 0.2, W);
+    M(0.2, 6.6, h.stopAt - 0.2, h.stopAt + 0.2, W); // stops short of the yellow kerb line
     for (const [z0, z1] of [[7.4, 11.2], [88.8, 92.6]]) for (let o = 0.45; o < 6.8; o += 1.0) M(o, o + 0.5, z0, z1, W);
   }
 }
@@ -9059,6 +9093,7 @@ function updateChunks(px, pz, budget) {
   const need = [];
   for (let dj = -RAD; dj <= RAD; dj++) for (let di = -RAD; di <= RAD; di++) if (!chunks.has(ckey(ci + di, cj + dj))) need.push([di * di + dj * dj, ci + di, cj + dj]);
   need.sort((a, b) => a[0] - b[0]);
+  if (need.length && need[0][0] > 4) budget = 1; // only distant blocks missing: no hurry, so spread them out
   for (let k = 0; k < need.length && k < budget; k++) { const [, i, j] = need[k]; chunks.set(ckey(i, j), buildChunk(i, j)); changed = true; }
   if(changed)weatherChunkRevision++;
   return changed;
@@ -9140,8 +9175,9 @@ function amcorpLot(g,X,Z,R,col,glows,sitters) {
     b(x,y,z,w,h,d,c);
     col.push([y?3:0,x-w/2,z-d/2,x+w/2,z+d/2,CURB+y+h,CURB+y]);
   };
-  const panel=(a,d,y,h,z,c,m=M_PLAIN,uv)=>g.quad([a,CURB+y,z],[d,CURB+y,z],
-    [d,CURB+y+h,z],[a,CURB+y+h,z],c,m,uv);
+  const stuck=(layer,draw)=>{g.layer=layer;draw();g.layer=0;}; // glass and trim lying flat on a wall
+  const panel=(a,d,y,h,z,c,m=M_PLAIN,uv)=>stuck(1,()=>g.quad([a,CURB+y,z],[d,CURB+y,z],
+    [d,CURB+y+h,z],[a,CURB+y+h,z],c,m,uv));
   const atlas=(l,t,r,b)=>[l/1024,1-b/1024,r/1024,1-b/1024,r/1024,1-t/1024,l/1024,1-t/1024];
   const sign=(x,y,z,w,h,l,t,r,b)=>panel(x-w/2,x+w/2,y,h,z,C_WHITE,mat(105,.8,0,l===770||l===866?9:7),atlas(l,t,r,b));
   const glazing=mat(NOTEX,.24,.27);
@@ -9174,7 +9210,7 @@ function amcorpLot(g,X,Z,R,col,glows,sitters) {
     b(x,h,59,w+.35,.45,33.35,red);
     // Apply the window grid in strips with the original wall showing between them.
     const uv=atlas(706,953,862,1022);
-    for(let y=6;y<h-2;y+=3.45){
+    for(let y=6;y+3.35<h-.1;y+=3.45){ // whole storeys only, or the top row pokes through the roof
       for(let u=x-w/2+1.4;u<x+w/2-2;u+=3.45)
         panel(u,u+3.32,y,3.35,75.514,C_WHITE,mat(105,.78),uv);
       for(let z=44;z<73;z+=3.45)for(const edge of [-1,1]){
@@ -9226,11 +9262,11 @@ function amcorpLot(g,X,Z,R,col,glows,sitters) {
   for(const x of [35.9,39.9,44.1,47.1,50.1,53.1,56.1,59.6,63.5,66]){
     const a=x-.64,d=x+.64;
     for(const y of [5.8,12.2]){
-      g.quad([a,CURB+y,face(a)+.035],[d,CURB+y,face(d)+.035],
-        [d,CURB+y+4.9,face(d)+.035],[a,CURB+y+4.9,face(a)+.035],glass,glazing);
+      stuck(1,()=>g.quad([a,CURB+y,face(a)+.035],[d,CURB+y,face(d)+.035],
+        [d,CURB+y+4.9,face(d)+.035],[a,CURB+y+4.9,face(a)+.035],glass,glazing));
       for(let h=1.2;h<4.85;h+=1.2)
-        g.quad([a,CURB+y+h,face(a)+.052],[d,CURB+y+h,face(d)+.052],
-          [d,CURB+y+h+.05,face(d)+.052],[a,CURB+y+h+.05,face(a)+.052],windowTrim,M_PLAIN);
+        stuck(2,()=>g.quad([a,CURB+y+h,face(a)+.052],[d,CURB+y+h,face(d)+.052],
+          [d,CURB+y+h+.05,face(d)+.052],[a,CURB+y+h+.05,face(a)+.052],windowTrim,M_PLAIN));
       b(x,y+4.87,face(x)+.13,1.55,.22,.39,hex('#ce944a'));
     }
   }
@@ -9746,9 +9782,9 @@ function awBuilding(g,X,Z,col,glows) {
   };
   // A walk-in entrance divides the dark window bays. The counter is visible inside.
   solid(50,0,16,64,4.4,.35,orange);
-  for(const x of [18.15,81.85])solid(x,0,25, .3,4.4,18,orange);
+  for(const x of [18.15,81.85])solid(x,0,25, .34,4.4,18,orange);
   for(const [x,w] of [[32.5,29],[67.5,29]]) {
-    solid(x,0,34,w,4.3,.28,glass,mat(NOTEX,.28,.25));
+    solid(x,0,34,w-.04,4.3,.28,glass,mat(NOTEX,.28,.25));
     b(x,0,34.16,w,.67,.13,orange);
     for(let u=x-w/2;u<=x+w/2+.01;u+=w/6)b(u,.67,34.18,.11,3.42,.12,brown);
     b(x,2.8,34.19,w,.08,.12,brown);
@@ -9766,8 +9802,8 @@ function awBuilding(g,X,Z,col,glows) {
   col.push([3,X+29,Z+15,X+71,Z+35,CURB+12.4,CURB+4.45]);
   // Shallow awning across the building, with repeated oval signs and a main fascia.
   b(50,3.45,35.2,65,.28,2.8,cream);
-  b(50,3.55,36.64,65,1.05,.2,orange);
-  for(const y of [3.53,4.57])b(50,y,36.76,65,.11,.07,cream);
+  b(50,3.55,36.64,65.05,1.05,.2,orange);
+  for(const y of [3.53,4.57])b(50,y,36.76,65.1,.11,.07,cream);
   awSign(g,X+50,CURB+3.62,Z+36.79,14,.89,546,686);
   for(const x of [24,36,64,76])awSign(g,X+x,CURB+3.64,Z+36.79,2.25,.84,546,686,true);
   awSign(g,X+50,CURB+7.25,Z+35.04,5.5,2.15,546,686,true);
@@ -11547,7 +11583,7 @@ function uTurn(a) {
 
 /* Occasional local enthusiast cruises. A bounded six-car mesh pool is reused. */
 const CONVOY_SPECS = [], CONVOYS = [];
-let convoyWait = 7;
+let convoyWait = 7, convoyBuildT = 0;
 const CONVOY_GAP = 17;
 function convoyBuildOne() {
   if(CONVOY_SPECS.length>=6)return;
@@ -11627,7 +11663,7 @@ function convoyPace(a) {
 function convoyUpdate(dt,px,pz,camF) {
   if(!running)return;
   convoyTrackPlayer();
-  if(CONVOY_SPECS.length<6){convoyBuildOne();return;}
+  if(CONVOY_SPECS.length<6){if((convoyBuildT-=dt)<=0){convoyBuildT=.15;convoyBuildOne();}return;}
   convoyLeadUpdate(dt);
   for(const c of [...CONVOYS]){
     c.age+=dt;
@@ -15985,7 +16021,7 @@ function meetDressing(g, X, Z, col, glows, sitters) {
     const x = X + 50 + cx, z = Z + 47.5 + cz;
     cyl(g, [x, CURB, z], [x, CURB + 0.03, z], 0.18, 0.18, 10, hex('#ff6a1a'), mat(NOTEX, 0.55), true);
     cyl(g, [x, CURB + 0.03, z], [x, CURB + 0.5, z], 0.13, 0.025, 10, hex('#ff6a1a'), mat(NOTEX, 0.5), true);
-    cyl(g, [x, CURB + 0.22, z], [x, CURB + 0.3, z], 0.085, 0.072, 10, hex('#f4f4f0'), mat(NOTEX, 0.4), false);
+    cyl(g, [x, CURB + 0.22, z], [x, CURB + 0.3, z], 0.0915, 0.0735, 10, hex('#f4f4f0'), mat(NOTEX, 0.4), false);
     col.push([1, x, z, 0.16]);
   }
   glows.push(X + 84.5, CURB + 2.2, Z + 40.5, 1.4, 1.0, 0.75, 0.45, X + 84.5, CURB + 2.2, Z + 55, 1.4, 1.0, 0.75, 0.45);
@@ -16485,8 +16521,8 @@ function meetUpdate(dt) {
   if (meetCheckT <= 0) { meetCheckT = 2; meetUpdateSpawn(); }
   for (const M of MEETS) {
     M.t += dt;
-    // build one car's meshes per frame so nothing hitches
-    if (M.buildQ.length) { const L = M.buildQ.shift(); buildModMeshes(L.S); L.ready = true; MCARS.push(L); }
+    // build one car's meshes at a time, with a few frames in between, so nothing hitches
+    if (M.buildQ.length && (M.buildT = (M.buildT || 0) - dt) <= 0) { M.buildT = .08; const L = M.buildQ.shift(); buildModMeshes(L.S); L.ready = true; MCARS.push(L); }
     M.hype = Math.max(0, M.hype - dt * 0.06);
     if (M.focus) { M.focusT -= dt; if (M.focusT <= 0) { M.focus = null; for (const p of M.peds) p.gather = null; } }
     const here = meetAt(focus.x, focus.z, 6) === M;
@@ -19929,7 +19965,7 @@ function updateCamera(dt) {
     const tr = (v) => [bodyM[0] * v[0] + bodyM[4] * v[1] + bodyM[8] * v[2] + bodyM[12], bodyM[1] * v[0] + bodyM[5] * v[1] + bodyM[9] * v[2] + bodyM[13], bodyM[2] * v[0] + bodyM[6] * v[1] + bodyM[10] * v[2] + bodyM[14]];
     eye = tr(loc); tgt = tr(fwd); up = [bodyM[4], bodyM[5], bodyM[6]];
     if (!cam.drag) { cam.orbitYaw = damp(cam.orbitYaw, 0, 3, dt); cam.orbitPitch = damp(cam.orbitPitch, 0, 3, dt); }
-    fov = camMode === 2 ? 62 + clamp(spd / 60) * 10 : 68; near = 0.05;
+    fov = camMode === 2 ? 62 + clamp(spd / 60) * 10 : 68; near = 0.1;
   } else {
     cam.tvT -= dt;
     const tv = cam.tv;
@@ -19955,6 +19991,8 @@ function updateCamera(dt) {
       }
     }
   }
+  // Behind the player nothing is close to the lens, so spend the depth range on the street instead.
+  if(!WS.open&&(mode==='walk'||mode==='ride'))near=clamp(Math.hypot(eye[0]-tgt[0],eye[1]-tgt[1],eye[2]-tgt[2])*.06,.08,.22);
   // shake
   cam.shake = Math.max(cam.shake * Math.exp(-6 * dt), 0);
   const sh = REDUCED ? 0 : cam.shake + (camMode <= 1 ? clamp((spd - 30) / 40) * 0.015 : 0) + (car.onGrass ? spd * 0.0015 : 0);
@@ -22436,7 +22474,7 @@ function templeFrame(now){
 }
 
 /* ================= main ================= */
-let simT = 0, lastT = 0, acc = 0, hudT = 0, perfT = 0, perfN = 0, perfSum = 0, ready = false, noRender = false;
+let simT = 0, lastT = 0, acc = 0, hudT = 0, perfT = 0, resizePending = false, scaleHold = 0, ready = false, noRender = false;
 const NEUTRAL_IN = { steer: 0, throttle: 0, brake: 0, hand: 1 };
 /* Graphics presets share the same simulation and save. */
 const GRAPHICS_MODES = {
@@ -22444,8 +22482,9 @@ const GRAPHICS_MODES = {
   macbook: { button: '#macMode', note: '30 FPS limit, lower resolution and lighter shadows.' },
   low: { button: '#lowSpecMode', note: '30 FPS limit, lower resolution, shorter view distance, fewer cars and pedestrians.' }
 };
+const perfTimes = [];
 let frameGate = 0, frameRate = -1, ambientResizePending = false;
-function resetFrameClock() { frameGate=0;frameRate=-1;lastT=0;acc=0;perfT=perfN=perfSum=0; }
+function resetFrameClock() { frameGate=0;frameRate=-1;lastT=0;acc=0;perfT=perfTimes.length=0; }
 function resizeAmbientPopulation(px, pz) {
   if (hillInside(px, pz)) { px = HILL.entry.x + 50; pz = HILL.entry.z; }
   const furthestFirst = (a, b) => (b.x-px)**2 + (b.z-pz)**2 - (a.x-px)**2 - (a.z-pz)**2;
@@ -22598,6 +22637,7 @@ function frame(now) {
   if (running && !paused) townDriftEffectsStep(dt);
   if (updateChunks(focus.x, focus.z, Q.mobile || Q.macBook || Q.lowSpec ? 1 : 2)) { sittersForChunks(); itemsForChunks(); motosForChunks(); }
   { const az = 0.9 + simT * 0.011, el = 0.31 + 0.08 * Math.sin(simT * 0.019), d = sunVec(el, az); ufo.dir[0] = d[0]; ufo.dir[1] = d[1]; ufo.dir[2] = d[2]; ufo.on = Math.sin(simT * 0.045) > 0.82 ? 2 : 1; }
+  if (resizePending) { resizePending = false; resize(); }
   const C = updateCamera(rdt);
   if (!noRender) render(C.eye, C.tgt, C.up, C.fov, C.near);
   bubblesUpdate(rdt, focus.x, focus.z);
@@ -22605,14 +22645,14 @@ function frame(now) {
   hudT -= rdt; meetHudT -= rdt; if (meetHudT <= 0 && running) { meetHudT = 0.25; hudMeet(); hudPeloton(); hudConvoy(); }
   if (running && !paused && hudT <= 0) { hudT = 1 / 30; if (mode !== 'walk') { drawTach(); } else hudHealth(); driftGearHud(); drawMap(); updateSign(); updatePrompt(); updateActionHint(); flyHud(); updateTalkHint(); hudPolice(); hudFriends(); driftHud(); hillRunHud(); }
   if (toastT > 0) { toastT -= rdt; if (toastT <= 0) $('#toast').hidden = true; }
-  // adaptive resolution
-  if (running && !paused) { perfSum += rdt; perfN++; perfT += rdt; }
+  // Adaptive resolution. Resizing a canvas wipes it, so the change waits until just before the next frame is drawn:
+  // done here it showed one blank frame. The median ignores a single hitch, which should not blur the picture.
+  if (running && !paused && elapsed > 0) { perfT += rdt; perfTimes.push(rdt); }
   if (perfT > 2.5) {
-    const avg = perfSum / perfN;
-    const capped = Q.macBook || Q.lowSpec;
-    if (avg > (capped ? 0.041 : 0.026) && Q.scale > 0.55) { Q.scale = Math.max(0.55, Q.scale - 0.12); resize(); }
-    else if (avg < (capped ? 0.036 : 0.0145) && Q.scale < 1) { Q.scale = Math.min(1, Q.scale + 0.08); resize(); }
-    perfT = perfN = perfSum = 0;
+    const typical = perfTimes.sort((a, b) => a - b)[perfTimes.length >> 1], capped = Q.macBook || Q.lowSpec;
+    if (typical > (capped ? 0.041 : 0.026) && Q.scale > 0.55) { Q.scale = Math.max(0.55, Q.scale - 0.12); scaleHold = now + 45000; resizePending = true; }
+    else if (typical < (capped ? 0.036 : 0.0178) && Q.scale < 1 && now > scaleHold) { Q.scale = Math.min(1, Q.scale + 0.08); resizePending = true; }
+    perfT = perfTimes.length = 0;
   }
 }
 const MORIB = {
