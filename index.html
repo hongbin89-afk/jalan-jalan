@@ -2369,7 +2369,7 @@ function makeSpec(o) {
   return S;
 }
 function planW(S, z) {
-  if (S.side) return S.side(z, .55);
+  if (S.side) return S.plan ? S.plan(z) : S.side(z, .55);
   let w = S.halfW;
   if (z > S.pF[0]) { const s = clamp((z - S.pF[0]) / (S.front - S.pF[0])); w *= Math.pow(Math.max(0, 1 - Math.pow(s, S.pF[1])), 1 / S.pF[1]); }
   if (z < S.pR[0]) { const s = clamp((S.pR[0] - z) / (S.pR[0] - S.rear)); w *= Math.pow(Math.max(0, 1 - Math.pow(s, S.pR[1])), 1 / S.pR[1]); }
@@ -2728,18 +2728,19 @@ const HARIMAU_PORTS = [
   [-.816,-.781,-.294,.025],[-.766,-.717,-.299,-.048],
   [-.709,-.664,-.302,-.09]
 ];
+// Height tables are sampled once: a car's width is read many thousands of times per mesh.
+const heightTable = (keys, soften = 0) => {
+  const f = pchip(keys); let t = Float64Array.from({length: 258}, (_, i) => f(.1 + i / 160));
+  // Averaging takes the kinks out between keys, so reflections run cleanly down the panels.
+  for (let k = 0; k < 3 && soften; k++) t = t.map((_, i) => { let a = 0; for (let j = -soften; j <= soften; j++) a += t[clamp(i + j, 0, 257)]; return a / (2 * soften + 1); });
+  return y => { const a = clamp((y - .1) * 160, 0, 256), i = a | 0; return t[i] + (t[i + 1] - t[i]) * (a - i); };
+};
 // Tupai. A tall five-door hatch measured from two side profiles, a front, a rear and
 // a rear quarter photo solved together: 2.44 m between hubs, 3.69 m long, 1.515 m at the roof.
 // One function gives the half width at any height, from the sill to the gutter. The lower
 // shell, door skins, pillars, glass and lamps all sample it, so there is no waist seam.
 const TUPAI = (() => {
-  // Key tables are sampled once: the width is read many thousands of times per mesh.
-  const tab = (keys, soften = 0) => {
-    const f = pchip(keys); let t = Float64Array.from({length: 258}, (_, i) => f(.1 + i / 160));
-    // Averaging takes the kinks out between keys, so reflections run cleanly down the panels.
-    for (let k = 0; k < 3 && soften; k++) t = t.map((_, i) => { let a = 0; for (let j = -soften; j <= soften; j++) a += t[clamp(i + j, 0, 257)]; return a / (2 * soften + 1); });
-    return y => { const a = clamp((y - .1) * 160, 0, 256), i = a | 0; return t[i] + (t[i + 1] - t[i]) * (a - i); };
-  };
+  const tab = heightTable;
   const upper = [[1.2,.720],[1.32,.670],[1.40,.630],[1.45,.598],[1.49,.565],[1.53,.52]];
   const door = tab([[.15,.74],[.2,.775],[.26,.797],[.33,.812],[.5,.827],[.66,.830],[.80,.818],[.88,.802],[.97,.774],[1.03,.756],...upper], 6);
   // Over the wheels the wings swell below .72 m and tuck in sharply above it.
@@ -2793,6 +2794,54 @@ const TUPAI = (() => {
   }
   return { side, rear, endR, rail, roof, roofC, levels, frontRows, backRows };
 })();
+// Pelanduk. A mid-eighties three-box saloon measured from a side profile and four quarter
+// photos solved together: 2.38 m between hubs, 4.32 m over the bumpers, 1.33 m at the roof.
+// As on the Tupai, one width function carries the wings, doors, pillars and boot.
+const PELANDUK_BODY = (() => {
+  const tab = heightTable;
+  const flank = tab([[.15,.745],[.2,.768],[.28,.787],[.42,.799],[.55,.805],[.60,.806],[.64,.798],[.72,.785],[.80,.767],[.865,.748],[.93,.722],[.96,.703],[1.05,.654],[1.15,.601],[1.25,.545],[1.30,.514],[1.36,.47]], 2);
+  // Ends of each level slice: raked lamps over a deep bumper, and an upright tail.
+  const endF = tab([[.13,1.70],[.21,1.775],[.25,1.82],[.30,1.870],[.355,1.950],[.388,1.989],[.43,2.019],[.466,2.035],[.50,2.050],[.525,2.030],[.545,1.968],[.572,1.953],[.692,1.898],[.74,1.876],[1.5,1.876]], 1);
+  const endR = tab([[.2,-1.90],[.34,-1.965],[.40,-2.045],[.455,-2.072],[.52,-2.100],[.60,-2.112],[.66,-2.112],[.70,-2.108],[.82,-2.095],[.95,-2.070],[1.5,-2.06]], 1);
+  const pillarF = tab([[.775,.930],[.812,.880],[.828,.857],[.892,.766],[.985,.635],[1.065,.525],[1.14,.425],[1.20,.345],[1.245,.285],[1.26,.263],[1.284,.224],[1.33,.15]]);
+  const pillarR = tab([[.85,-1.65],[.918,-1.555],[.932,-1.535],[.99,-1.450],[1.06,-1.352],[1.13,-1.253],[1.195,-1.162],[1.245,-1.092],[1.262,-1.068],[1.276,-1.048],[1.30,-1.014],[1.34,-.96]]);
+  const roofC = pchip([[-1.05,1.303],[-.93,1.323],[-.8,1.332],[-.6,1.334],[-.3,1.328],[0,1.311],[.12,1.300],[.275,1.283]]);
+  const round = (s, n) => s <= 0 ? 1 : s >= 1 ? 0 : Math.pow(1 - Math.pow(s, n), 1 / n);
+  function side(z, y) {
+    let w = flank(y);
+    const up = z > 0 ? smoothstep(.85, .95, y) : clamp((y - .80) / .15); // the glasshouse draws in towards both screens
+    if (z > 0) {
+      if (up) w *= 1 - up * lerp(.105, .075, clamp((y - .9) * 2.5)) * clamp((z - pillarF(y) + .55) / .55, 0, 1.2) ** 2.2;
+      return w * round((z - 1.55) / (endF(y) - 1.55), 4);
+    }
+    if (up) w *= 1 - up * lerp(.090, .050, clamp((y - .98) * 3)) * clamp((pillarR(y) + .5 - z) / .5) ** 2.2;
+    return w * round((-1.70 - z) / (-1.70 - endR(y)), lerp(8, 16, smoothstep(.83, .93, y)));
+  }
+  // rear rail y, front rail y, bow, C pillar edge, quarter light bar, B pillar, sail, A pillar
+  const levels = [
+    [.850,.775,.012,-1.05,-.734,-.268,-.170,.555,.705], [.918,.812,.012,-1.072,-.733,-.274,-.176,.557,.712],
+    [.932,.828,.012,-1.086,-.732,-.276,-.178,.560,.713], [.990,.900,.012,-1.108,-.729,-.284,-.189,.575,.690],
+    [1.060,.985,.013,-1.046,-.726,-.293,-.204,.548,.562], [1.130,1.065,.015,-.974,-.722,-.302,-.217,.450,.464],
+    [1.195,1.140,.019,-.908,-.718,-.311,-.230,.334,.348], [1.245,1.200,.024,-.850,-.715,-.318,-.241,.240,.254],
+    [1.262,1.245,.028,-.808,-.713,-.322,-.249,.150,.164], [1.276,1.260,.028,-.792,-.712,-.324,-.251,.136,.150],
+    [1.300,1.284,.030,-.775,-.710,-.327,-.254,.125,.138]
+  ];
+  const lead = [1.04,.985,.960,.860,.728,.598,.470,.368,.300,.312,.275], trail = [-1.72,-1.622,-1.602,-1.516,-1.420,-1.312,-1.207,-1.126,-1.099,-1.078,-1.047];
+  lead[8] = .334; lead[9] = .311;
+  const frontRows = levels.map(([, y], i) => [lead[i], i === 10 ? 1.283 : y + .003, pillarF(y), y, side(pillarF(y), y)]);
+  const backRows = levels.map(([y], i) => [trail[i], i === 10 ? 1.303 : y + .003, pillarR(y), y, side(pillarR(y), y)]);
+  const rail = (i, z) => {
+    const [a, b, bow] = levels[i], t = clamp((z - pillarR(a)) / (pillarF(b) - pillarR(a)));
+    return lerp(a, b, t) + bow * 4 * t * (1 - t);
+  };
+  function roof(z, x = 0) {
+    const y = rail(10, z), w = side(clamp(z, -1.01, .22), y), c = roofC(z);
+    return [w, c - (c - y) * clamp(Math.abs(x) / w) ** 2];
+  }
+  // Outline over the bumpers, for anything that walks into, stands on or leans against the car.
+  const plan = z => .812 * round(z > 0 ? (z - 1.6) / .485 : (-1.66 - z) / .57, z > 0 ? 4.4 : 8);
+  return { side, plan, rail, roof, roofC, levels, frontRows, backRows, saloon: true };
+})();
 // Ring points for a body whose sides follow a width function. More of them go on the
 // flanks than a plain superellipse would give, because that is where the shape is.
 function sliceRing(S, p, th) {
@@ -2800,15 +2849,16 @@ function sliceRing(S, p, th) {
   const n = s > 0 ? p.n : S.nBot, top = s > 0 ? .955 : .93, cap = t => Math.pow(Math.max(0, 1 - Math.pow(t, n)), 1 / n);
   let yn, xr;
   if (q < 2 / 3) { yn = q < .5 ? q * 1.6 : lerp(.8, top, (q - .5) * 6); xr = cap(yn); }
-  else { xr = cap(top) * (1 - q) * 3; yn = cap(xr); }
+  else { const t = (1 - q) * 3; xr = cap(top) * (n > 16 ? 1 - (1 - t) ** 2.4 : t); yn = cap(xr); } // a folded shoulder needs its points at the edge
   const y = p.yc + (s > 0 ? 1 : -1) * p.hh * yn + (s > 0 ? S.crown * yn * yn * (1 - xr * xr) * Math.min(1, p.hh / .2) : 0);
   return [Math.sign(c) * S.side(p.z, y) * (Math.abs(c) < 1e-9 ? 0 : xr), y];
 }
 
-function tupaiCabin(gOp, gGl, inner, hi) {
+// Glasshouse for a body with a width function. Saloons end in a flat rear screen.
+function sliceCabin(gOp, gGl, inner, hi, C) {
   const paint = {g:gOp,c:C_WHITE,m:MAT_PAINT,inner:C_INT}, glass = {g:gGl,c:C_GLASS,m:MAT_GLASS};
   const rubber = {g:gOp,c:[.03,.032,.035],m:MAT_RUBBER,inner:C_INT}, gloss = {g:gOp,c:[.022,.023,.026],m:mat(NOTEX,.3),inner:C_INT};
-  const { side, levels, frontRows, backRows, rail, rear, roofC } = TUPAI;
+  const { side, levels, frontRows, backRows, rail, rear, roofC } = C;
   const rows = hi ? [0,1,2,3,4,5,6,7,8,9,10] : [0,2,4,6,8,10], nr = rows.length;
   const mirrored = (grid, sign, cls) => {
     const G = grid.map(r => r.map(([x,y,z]) => [sign * x, y, z]));
@@ -2826,19 +2876,28 @@ function tupaiCabin(gOp, gGl, inner, hi) {
   for (const s of [-1,1]) mirrored(flank, s, (r, j) => {
     const i = rows[r];
     if (j < 3 || j === 14 || i === 0 && hi || i > 8 || !hi && i === 8) return paint;
-    if (j === 8 || j === 12) return gloss;
+    if (j === 8 || j === 12) return j === 8 && C.saloon ? paint : gloss;
     return i < 2 || i === 8 || rubberCol.includes(j) ? rubber : glass;
   });
   // Windscreen, with a black cowl below it. The A pillars stay in body colour.
-  const across = hi ? [-1,-.93,-.905,-.68,-.36,0,.36,.68,.905,.93,1] : [-1,-.92,0,.92,1], last = across.length - 2;
+  const across = hi ? C.saloon ? [-1,-.965,-.945,-.68,-.36,0,.36,.68,.945,.965,1] : [-1,-.93,-.905,-.68,-.36,0,.36,.68,.905,.93,1] : [-1,-.92,0,.92,1], last = across.length - 2, top = C.saloon ? 9 : 8;
   const screen = rows.map(i => across.map(u => sedanSectionPoint(frontRows[i], u)));
   emitGrid(screen, false, (r, j) => {
     const i = rows[r];
-    if (j === 0 || j === last || i > 8 || !hi && i === 8) return paint;
-    return i < (hi ? 3 : 2) || i === 8 || hi && (j === 1 || j === last - 1) ? rubber : glass;
+    if (j === 0 || j === last || i > top || !hi && i === 8) return paint;
+    return i < (hi && !C.saloon ? 3 : 2) || i === top || hi && (j === 1 || j === last - 1) ? rubber : glass;
   }, inner);
+  if (C.saloon) {
+    const rows2 = rows.map(i => across.map(u => sedanSectionPoint(backRows[i], u))).reverse();
+    emitGrid(rows2, false, (r, j) => {
+      const i = rows[nr - 2 - r];
+      if (j === 0 || j === last || i > top || !hi && i === 8) return paint;
+      return i < 2 || i === top || hi && (j === 1 || j === last - 1) ? rubber : glass;
+    }, inner);
+  }
   // Tailgate glass follows the same slices as the flanks, wrapping into the D pillars.
   const span = hi ? [-1,-.985,-.96,-.945,-.78,-.5,-.2,.2,.5,.78,.945,.96,.985,1] : [-1,-.92,-.6,.6,.92,1], end = span.length - 2;
+  if (!C.saloon) {
   const back = rows.map(i => span.map(v => {
     const u = Math.abs(v) < .9 || Math.abs(v) === 1 ? v : v * [1,1,1,1,1,1,.985,.965,.955,.95,.95][i]; // the lamps end below the roof
     const [, yc, zr, y, w] = backRows[i], h = lerp(yc, y, u * u), p = rear(w * Math.abs(u), h);
@@ -2849,6 +2908,7 @@ function tupaiCabin(gOp, gGl, inner, hi) {
     if (edge || i > 8 || !hi && i === 8 || hi && i === 0) return paint;
     return i < 2 || i > 6 || hi && (j === 2 || j === end - 2) ? rubber : glass;
   }, inner);
+  }
   // Roof skin, sharing every gutter vertex with the doors.
   const zA = backRows[10], zB = frontRows[10];
   const skin = flank.at(-1).map(([w, y, z]) => {
@@ -2950,10 +3010,10 @@ function buildBody(S, opt) {
   if (!S.project001 && stations.at(-1) !== S.front) stations.push(S.front);
   const hoodStart=S.ghZ1+.04, hoodEnd=S.front-.16;
   const bonnet = S.d.cabin && opt.bonnet;
-  const outline = S.d.datukStock ? DATUK_BONNET : S.d.evo ? HARIMAU_BONNET : S.d.tupai ? TUPAI_BONNET : MERPATI_BONNET;
+  const outline = S.d.datukStock ? DATUK_BONNET : S.d.evo ? HARIMAU_BONNET : S.d.tupai ? TUPAI_BONNET : S.d.pelanduk ? pelandukBonnet(S) : MERPATI_BONNET;
   const edge = Math.round(M * .16);
   if (bonnet) {
-    for (const [z] of [outline[0], ...outline.slice(S.d.datukStock || S.d.tupai ? -6 : -3)]) {
+    for (const [z] of [outline[0], ...outline.slice(S.d.datukStock || S.side ? -6 : -3)]) {
       if (!stations.includes(z)) stations.push(z);
     }
     stations.sort((a,b)=>a-b);
@@ -2996,7 +3056,7 @@ function buildBody(S, opt) {
   }, null, zone);
   if (S.project001) project001Nose(gOp,P.at(-1));
   if (d.cabin) {
-    if (d.tupai) tupaiCabin(gOp, gGl, inner, !!opt.seals);
+    if (S.side) sliceCabin(gOp, gGl, inner, !!opt.seals, d.cabin);
     else sedanCabin(gOp, gGl, inner, !!opt.seals,d,bonnet);
     return;
   }
@@ -3151,7 +3211,7 @@ function buildWheel(S, hi) {
   const plainTyre = (g, seg) => lathe(g, [[hw * 0.86, rim + 0.005], [hw * 0.98, rim + 0.025], [hw * 1.03, R * 0.8], [hw * 0.98, R * 0.93], [hw * 0.82, R * 0.985], [hw * 0.45, R], [0, R], [-hw * 0.45, R], [-hw * 0.82, R * 0.985], [-hw * 0.98, R * 0.93], [-hw * 1.03, R * 0.8], [-hw * 0.98, rim + 0.025], [-hw * 0.86, rim + 0.005]], seg, tyreC, MAT_RUBBER);
   if (!hi) { // baked into the low-detail car meshes
     const g = new Geo(6000), seg = 12;
-    if (style === 'merpatiCover' || style === 'tupai' || S.d.evo || S.d.datukStock) {
+    if (style === 'merpatiCover' || style === 'tupai' || style === 'pelanduk' || S.d.evo || S.d.datukStock) {
       // Six profile points keep the baked traffic wheels inexpensive.
       lathe(g, [[hw*.87,rim],[hw,R*.82],[hw*.78,R],[-hw*.78,R],[-hw,R*.82],[-hw*.87,rim]], seg, tyreC, MAT_RUBBER);
     } else plainTyre(g, seg);
@@ -3233,6 +3293,8 @@ function buildWheel(S, hi) {
     lathe(g, [[sx - 0.03, rim * 0.96], [sx - 0.006, rim * 0.93], [sx + 0.004, rim * 0.8], [sx - 0.004, rim * 0.5], [sx + 0.006, rim * 0.3]].reverse(), 36, RC || [0.78, 0.79, 0.8], mat(NOTEX, 0.22, 1, 0));
     for (let k = 0; k < 6; k++) { const a = k / 6 * TAU, r = rim * 0.64; cyl(g, [sx - 0.004, Math.cos(a) * r, Math.sin(a) * r], [sx + 0.0035, Math.cos(a) * r, Math.sin(a) * r], rim * 0.115, rim * 0.115, 12, [0.05, 0.05, 0.05], MAT_TRIM, true); }
     cyl(g, [sx - 0.004, 0, 0], [sx + 0.018, 0, 0], rim * 0.32, rim * 0.2, 18, [0.82, 0.83, 0.84], MAT_CHROME, true);
+  } else if (style === 'pelanduk') {
+    pelandukWheel(g, hg, R, hw, rim, RC || [.62,.63,.64], RC ? rimM : mat(NOTEX,.42,.55), lip, nuts);
   } else if (style === 'tupai') {
     tupaiWheel(g, hg, R, hw, rim, RC || [.60,.61,.62], RC ? rimM : mat(NOTEX,.40,.62), lip, nuts);
   } else if (style === 'merpatiCover') {
@@ -4292,11 +4354,198 @@ function tupaiWheel(g, hg, R, hw, rim, c, m, lip, nuts) {
   nuts(4, .047, sx - .012);
 }
 const TUPAI_BONNET = [[.93,.668],[1.10,.670],[1.28,.662],[1.400,.640],[1.520,.578],[1.640,.490],[1.750,.424],[1.815,.404],[1.846,.392],[1.862,.330],[1.872,.200]];
+// Points along one level of the shell. A number is a distance from the centreline on the
+// end face, { z } a position along the flank.
+const pelandukRow = (S, y, front, cols) => cols.map(c => typeof c === 'number' ? [c, y, (front ? frontZ : rearZ)(S, c, y)] : [halfWidthAt(S, c.z, y), y, c.z]);
+// The big rectangular lamps, each with a clear marker folded round the corner.
+function pelandukHeadlamp(g, S, s, hi, X) {
+  const ys = hi ? [.573,.578,.600,.633,.666,.687,.692] : [.573,.633,.692], n = hi ? 16 : 3;
+  const xs = Array.from({length: n + 1}, (_, i) => lerp(.384, .640, i / n));
+  const main = ys.map(y => pelandukRow(S, y, true, xs));
+  const wrap = ys.map(y => { const zb = lerp(1.858, 1.792, (y - .573) / .119), za = frontZ(S, .652, y); return [pelandukRow(S, y, true, [.646, .652])[0], ...[0,.33,.66,1].map(t => pelandukRow(S, y, true, [{z: lerp(za, zb, t)}])[0])]; });
+  const frame = {g, c:[.05,.052,.056], m:MAT_TRIM}, silver = {g, c:[.62,.64,.66], m:mat(NOTEX,.34,.35)};
+  if (!hi) { for (const G of [main, wrap]) tupaiSkin(g, G, s, () => .020, () => ({g, c:[.78,.81,.85], m:MH})); return; }
+  const rim = (G, i, j) => i === 0 || j === 0 || i === G.length - 2 || j === G[0].length - 2;
+  tupaiSkin(g, main, s, () => .004, (i, j) => rim(main, i, j) ? frame : silver);
+  tupaiSkin(g, wrap, s, () => .004, (i, j) => i === 0 || i === 5 ? frame : silver);
+  lens(g, S, 'F', s * .508, .633, .092, .047, 4, .008, [.86,.88,.90], MH, 3, 26);
+  lens(g, S, 'F', s * .508, .633, .040, .030, 2, .011, [.95,.96,.97], MH, 2, 18);
+  if (!X) return;
+  // Moulded flutes across the glass.
+  const edge = G => tupaiEdge(G.length, G[0].length, .015, .004);
+  tupaiSkin(X.gl, main, s, edge(main), (i, j) => ({g:X.gl, c:j % 2 ? [.74,.80,.84] : [.92,.95,.97], m:mat(T_LENS,.06), ao:() => j % 2 ? .10 : .24}));
+  tupaiSkin(X.gl, wrap, s, edge(wrap), () => ({g:X.gl, c:[.84,.87,.89], m:mat(T_LENS,.06), ao:() => .22}));
+}
+// White, red and amber in one flush strip that turns the corner.
+function pelandukTaillamp(g, S, s, hi, far) {
+  const ys = hi ? [.703,.709,.738,.766,.794,.823,.829] : [.703,.766,.829];
+  const grid = ys.map(y => {
+    const zb = lerp(-1.944, -1.978, (y - .703) / .126), zc = rearZ(S, .69, y);
+    return pelandukRow(S, y, false, hi ? [.322,.328,.366,.404,.410,.486,.562,.634,.640,.668,.69] : [.322,.407,.637,.69]).concat((hi ? [.3,.65,.95,1] : [.5,1]).map(t => pelandukRow(S, y, false, [{z: lerp(zc, zb, t)}])[0]));
+  });
+  const white = [[.74,.75,.76], MRV], red = [[.55,.014,.022], MTL], amber = [[.88,.36,.035], hi ? mat(NOTEX,.16,.12) : MTL], seam = [[.05,.03,.03], MAT_TRIM];
+  tupaiSkin(g, grid, s, hi ? tupaiEdge(ys.length, grid[0].length, .009) : () => far ? .040 : .018, (i, j) => {
+    const [c, m] = !hi ? (j < 1 ? white : j < 2 ? red : amber) : i === 0 || i === ys.length - 2 || j === 0 || j === 3 || j === 7 || j === 13 ? seam : j < 3 ? white : j < 7 ? red : amber;
+    return {g, c, m};
+  });
+}
+// Bumpers are their own pressings: a profile swept across the car and back along each wing.
+const PELANDUK_BUMPER = {
+  // height, reach, half width, material (1 = rubber)
+  F: [[.541,1.945,.790,0],[.540,2.040,.803,0],[.533,2.070,.808,0],[.527,2.079,.811,1],[.521,2.088,.816,1],[.503,2.085,.813,1],[.497,2.089,.816,1],[.480,2.088,.816,1],[.473,2.078,.811,0],[.466,2.070,.809,0],[.430,2.054,.807,0],[.396,2.034,.804,0],[.386,2.016,.797,0],[.355,1.985,.798,0],[.305,1.905,.790,0],[.262,1.835,.780,0],[.238,1.795,.772,0],[.230,1.740,.755,0]],
+  B: [[.669,-2.105,.796,0],[.665,-2.165,.800,0],[.654,-2.206,.805,0],[.632,-2.220,.809,0],[.624,-2.226,.811,1],[.618,-2.234,.816,1],[.600,-2.231,.813,1],[.594,-2.235,.816,1],[.578,-2.233,.816,1],[.571,-2.224,.811,0],[.563,-2.216,.809,0],[.490,-2.142,.807,0],[.480,-2.124,.798,0],[.455,-2.108,.796,0],[.400,-2.087,.798,0],[.356,-2.052,.790,0],[.340,-1.990,.770,0]]
+};
+function pelandukBumper(g, S, front, hi) {
+  const d = front ? 1 : -1, z0 = front ? 1.60 : -1.66, n = front ? 4.4 : 11, axle = front ? S.axleF : S.axleR, R = S.archR + .010;
+  const rows = PELANDUK_BUMPER[front ? 'F' : 'B'], use = hi ? rows : rows.filter((_, i) => (front ? [0,2,3,8,11,14,17] : [0,2,4,9,11,14,16]).includes(i));
+  const turn = hi ? [0,.02,.06,.16,.30,.44,.56,.66,.75,.83,.90,.96,1] : [0,.06,.44,.75,1], run = hi ? 7 : 2;
+  const ytop = front ? .533 : .632, P = use.map(([y, E, T]) => {
+    const half = [];
+    const drop = z => front ? 0 : -.030 * clamp((z + 2.10) / .70); // the rear strip falls towards the wheel
+    const low = z => front ? 0 : y < .49 ? -(.50 - y) * .55 * clamp((z + 2.0) / .5) : 0;
+    const put = (x, z) => {
+      const back = smoothstep(front ? .04 : .06, front ? .16 : .24, Math.abs(z - E)) * smoothstep(.70, .79, x); // the shelf runs out into the wing
+      const h = y > ytop ? lerp(y, ytop + (y - ytop) * .15, back) : y;
+      half.push([y > ytop ? lerp(x, .803, back) : x, h + drop(z) + low(z), z]);
+    };
+    for (const t of turn) { const a = t * PI / 2; put(T * Math.pow(Math.sin(a), 2 / n), z0 + (E - z0) * Math.pow(Math.max(0, Math.cos(a)), 2 / n)); }
+    const h = clamp(y - S.wheelY, -R + .02, R - .02), zend = axle + d * Math.sqrt(R * R - h * h);
+    for (let i = 1; i <= run; i++) put(T, lerp(z0, zend, i / run));
+    return half.slice(1).reverse().map(([x, a, b]) => [-x, a, b]).concat(half);
+  });
+  const N = gridNormals(P, false), m = P[0].length >> 1, r = use.length >> 1, flip = N[r][m][2] * d < 0;
+  const G = flip ? P.map(q => q.slice().reverse()) : P;
+  emitGrid(G, false, i => use[i][3] && use[i + 1][3] || !hi && use[i][3] ? {g, c:[.045,.046,.05], m:mat(NOTEX,.62)} : {g, c:C_WHITE, m:MAT_PAINT, ao:p => lerp(.62, 1, smoothstep(.16, .45, p[1]))});
+}
+// A raised rubber strip that follows a sloping line down the doors.
+function pelandukStrip(g, S, s, z0, z1, yc, half, hi) {
+  const n = hi ? 24 : 5, rows = [[-half,0],[-half*.8,.011],[0,.013],[half*.8,.011],[half,0]].map(([h, off]) => Array.from({length: n + 1}, (_, i) => {
+    const z = lerp(z0, z1, i / n), y = yc(z) + h; return [halfWidthAt(S, z, y) + off * (i === 0 || i === n ? .2 : 1), y, z];
+  }));
+  tupaiSkin(g, rows, s, () => .0005, () => ({g, c:[.045,.046,.05], m:mat(NOTEX,.6)}));
+}
+function pelandukMirror(g, s, hi) {
+  const c = [.040,.041,.044], m = mat(NOTEX,.55), n = hi ? 20 : 8;
+  // A squared-off shell, tapering in towards the arm.
+  const cols = hi ? [[.700,.45,.40],[.706,.60,.55],[.735,.86,.85],[.785,.97,.98],[.850,1,1],[.884,.97,.97],[.896,.84,.86],[.899,.60,.62]] : [[.700,.5,.45],[.750,.95,.95],[.892,.95,.95]];
+  const at = ([x, h, w], i) => { const t = i / n * TAU, u = spow(Math.cos(t), .42), v = spow(Math.sin(t), .42); return [s * x, .905 + .051 * h * v, .622 - (x - .79) * .12 + (u > 0 ? .046 : .038) * w * u]; };
+  const G = cols.map(k => Array.from({length: n + 1}, (_, i) => at(k, i)));
+  emitGrid(s > 0 ? G.reverse() : G, true, () => ({g, c, m}));
+  for (const k of [cols[0], cols.at(-1)]) { const o = [s * k[0], .905, .622 - (k[0] - .79) * .12], d = (k === cols[0] ? -s : s); for (let i = 0; i < n; i++) triN(g, [o, at(k, d > 0 ? i + 1 : i), at(k, d > 0 ? i : i + 1)], Array(3).fill([d,0,0]), c, m); }
+  if (hi) obox(g, [s * .815, .905, .580], [.99,0,s*-.12], [0,1,0], [s*.12,0,.99], .070, .038, .003, [.70,.74,.78], mat(NOTEX,.04,1));
+}
+function pelandukDetails(g, S, hi, far, hazards, X = null) {
+  const d = S.d, dark = [[.028,.030,.033], MAT_TRIM], paint = [C_WHITE, MAT_PAINT], chrome = [C_CHROME, MAT_CHROME], n = hi ? 2 : 1;
+  const signal = hazards ? mat(NOTEX,.2,.2,4) : MAMB, satin = [[.60,.61,.62], mat(NOTEX,.38,.35)], shade = [[.62,.62,.63], MAT_PAINT];
+  const sym = cols => [...cols.slice(cols[0][0] ? 0 : 1).reverse().map(([x, ...y]) => [-x, ...y]), ...cols];
+  const panel = (sd, cols, mats, lift) => merpatiPanel(g, S, sd, cols, mats, lift + (hi ? 0 : .012), n); // coarse shells bulge past the true surface
+  for (const s of [-1, 1]) { pelandukHeadlamp(g, S, s, hi, X); pelandukTaillamp(g, S, s, hi, far); }
+  pelandukBumper(g, S, true, hi); pelandukBumper(g, S, false, hi);
+  // Satin panel between the lamps with a pair of slotted intakes.
+  panel('F', sym([[0,.571,.694],[.376,.571,.692]]), [satin], .005);
+  for (const s of [-1, 1]) panel('F', [[s*.050,.577,.581],[s*.064,.577,.611],[s*.364,.577,.612]], [dark], .007);
+  if (far) return;
+
+  // Ribbed black band under the lamps, carried round to the side repeaters.
+  for (const [a, b, lift, c] of hi ? [[.538,.570,.009,.022],[.545,.549,.013,.05],[.553,.557,.013,.05],[.561,.565,.013,.05]] : [[.538,.570,.009,.022]]) {
+    const cols = [0,.15,.3,.4,.48,.55,.6,.64,.67,.69], rows = [a, b].map(y => pelandukRow(S, y, true, cols).concat([.12,.25,.4,.6,.8,1].map(t => pelandukRow(S, y, true, [{z: lerp(frontZ(S, .69, y), 1.545, t)}])[0])));
+    for (const s of [-1, 1]) tupaiSkin(g, rows, s, () => lift + (hi ? 0 : .012), () => ({g, c:[c,c,c*1.08], m:mat(NOTEX,.6)}));
+  }
+  for (const s of [-1, 1]) {
+    const sd = s > 0 ? 'L' : 'R', at = cols => cols.map(([x, ...y]) => [s * x, ...y]);
+    panel(sd, [[1.566,.549,.569],[1.632,.549,.569]], [[[.92,.40,.05], signal]], .016);
+    // Indicators let into the bumper below the strip.
+    panel('F', at([[.436,.424,.470],[.640,.426,.471]]), [dark], .046);
+    panel('F', at([[.444,.430,.465],[.632,.432,.466]]), [[[.95,.42,.05], signal]], .050);
+    pelandukStrip(g, S, s, S.axleR + S.archR + .022, S.axleF - S.archR - .022, z => .5385 - .0200 * (z + .23), .017, hi);
+    pelandukMirror(g, s, hi);
+    for (const z of d.handles) {
+      const y = z < -.5 ? .814 : .779;
+      lens(g, S, sd, z, y, .072, .035, 5, .003, [.035,.036,.039], mat(NOTEX,.5), hi ? 2 : 1, hi ? 24 : 8);
+      if (!hi) continue;
+      const q = surfPN(S, sd, z, y + .008);
+      obox(g, vadd(q.p, q.n, .010), [0,0,1], vnorm(vcross([0,0,1], q.n)), q.n, .062, .017, .006, [.055,.057,.06], mat(NOTEX,.42));
+      if (z > -.5) lens(g, S, sd, z + .008, y - .078, .011, .011, 2, .003, ...chrome, 1, 12);
+    }
+    const seam = (pts, w, off) => tupaiSeam(g, S, s, pts, w, off, undefined, hi ? .05 : .2);
+    seam([[.789,.818],[.808,.673],[.805,.530],[.786,.427],[.755,.290],[.2,.284],[-.770,.284],[-.788,.300],[-.800,.449],[-.858,.560],[-.930,.625],[-1.020,.660],[-1.108,.664],[-1.158,.772],[-1.196,.902],[-1.213,.953]]);
+    seam([[-.229,.872],[-.213,.650],[-.216,.500],[-.233,.284]]);
+    // Mud flaps, as fitted to nearly every one of them.
+    box(g, s * .705, .205, S.axleF - S.archR - .012, .15, .17, .012, C_TRIM, MAT_RUBBER);
+    box(g, s * .705, .235, S.axleR - S.archR - .004, .15, .17, .012, C_TRIM, MAT_RUBBER);
+    if (!hi) continue;
+    // Door frames and the black gutter that runs over them and down the screen pillar.
+    seam([[-1.213,.953],[-1.071,1.083],[-.946,1.199],[-.817,1.308]], .008, .007);
+    seam([[-.817,1.310],[-.6,1.316],[-.3,1.313],[-.02,1.300],[.13,1.283],[.21,1.262],[.33,1.186],[.47,1.082],[.62,.975],[.735,.886],[.789,.818]], .010, .010);
+    seam([[-.229,.872],[-.262,1.090],[-.293,1.306]], .006, .007);
+    seam([[.80,.812],[.94,.808],[1.21,.789],[1.48,.757],[1.70,.722],[1.786,.703]], .006);
+    if (s > 0) { const ring = []; for (let k = 0; k <= 24; k++) ring.push([-1.347 + .074 * Math.cos(k / 24 * TAU), .800 + .074 * Math.sin(k / 24 * TAU)]); tupaiSeam(g, S, s, ring, .0045, undefined, shade[0], .05); }
+    // Pressed crease down each side of the bonnet, drawing in towards the nose.
+    surfLine(g, S, 'T', [[.93,s*.412],[1.19,s*.411],[1.40,s*.396],[1.61,s*.372],[1.79,s*.338]], .007, .0025, [.50,.50,.51], MAT_PAINT);
+    // Boot lid: along the deck, over the edge and down to the lamps.
+    surfLine(g, S, 'T', [[-1.575,s*.585],[-1.80,s*.605],[-2.030,s*.625]], .0055, .004, ...dark);
+    surfLine(g, S, 'B', [[s*.632,.925],[s*.645,.836]], .0055, .005, ...dark);
+    surfLine(g, S, 'B', [[s*.300,.838],[s*.300,.700]], .004, .003, ...shade);
+  }
+  surfLine(g, S, 'F', [[-.70,.699],[-.38,.699],[0,.701],[.38,.699],[.70,.699]], .006, .004, ...dark);
+  panel('B', sym([[0,.702,.830],[.296,.702,.830]]), [[[.05,.052,.055], MAT_TRIM]], .003);
+  for (const [sd, y] of [['F', d.plateF], ['B', d.plateR]]) {
+    const off = sd === 'F' ? d.plateOff : .012;
+    panel(sd, sym([[0,y-.058,y+.058],[.270,y-.057,y+.057]]), [dark], off - .006);
+    merpatiPlate(g, S, sd, y, mat(T.misc,.4), off + (hi ? 0 : .014), hi ? 6 : 1, plateUV(sd === 'F'));
+  }
+  if (!hi) return;
+  for (const s of [-1, 1]) for (const y of [.588,.600]) slat(g, S, 'F', s*.066, s*.362, y, .0022, .011, [.20,.205,.21], MAT_TRIM, 8);
+  lens(g, S, 'F', 0, .640, .030, .042, 1.5, .010, ...chrome, 2, 24);
+  lens(g, S, 'F', 0, .640, .021, .031, 1.5, .013, ...satin, 2, 24);
+  // Lower intake cut into the chin.
+  panel('F', sym([[0,.338,.372],[.300,.340,.374],[.400,.352,.380],[.462,.356,.362]]), [dark], .046);
+  lens(g, S, 'B', 0, .890, .013, .015, 2, .006, ...chrome, 1, 14);
+  pelandukBadge(g, S);
+  cyl(g, [-.28,.290,-1.90], [-.28,.318,-2.10], .021, .021, 12, [.10,.10,.11], mat(NOTEX,.6,.4), false);
+  // Wipers and the long pillar aerial.
+  const rod = (a, b, r, m = MAT_TRIM) => cyl(g, a, b, r, r * .8, 6, [.03,.03,.032], m, true);
+  for (const [a, b, lift] of [[-.86,-.08,.010],[-.14,.62,.016]]) for (let i = 0; i < 6; i++) {
+    const at = t => vadd(sedanSectionPoint(PELANDUK_BODY.frontRows[3], lerp(a, b, t)), [0, lift + .012, lift * .8 + .004]);
+    rod(at(i / 6), at((i + 1) / 6), .0062, MAT_RUBBER);
+  }
+  cyl(g, [-.470,1.290,.110], [-.470,1.318,.085], .010, .007, 8, C_TRIM, MAT_TRIM, true);
+  cyl(g, [-.470,1.316,.085], [-.470,1.630,-.420], .0028, .0018, 5, [.45,.46,.48], MAT_CHROME, false);
+}
+function pelandukBadge(g, S) {
+  const strokes = { P: [[[0,0],[0,3],[2,3],[2,1.5],[0,1.5]]], E: [[[2,3],[0,3],[0,0],[2,0]],[[0,1.5],[1.6,1.5]]], L: [[[0,3],[0,0],[2,0]]], A: [[[0,0],[1,3],[2,0]],[[.4,1],[1.6,1]]], N: [[[0,0],[0,3],[2,0],[2,3]]], D: [[[0,0],[0,3],[1.3,3],[2,2.2],[2,.8],[1.3,0],[0,0]]], U: [[[0,3],[0,.5],[.5,0],[1.5,0],[2,.5],[2,3]]], K: [[[0,0],[0,3]],[[2,3],[0,1.4],[2,0]]] };
+  let x = -.405;
+  for (const letter of 'PELANDUK') {
+    for (const stroke of strokes[letter]) surfLine(g, S, 'B', stroke.map(([u, v]) => [x - .0082 * u, .868 + .0082 * v]), .0042, .006, [.72,.73,.75], mat(NOTEX,.25,.8));
+    x -= .0245;
+  }
+}
+// Pressed steel: a stepped rim, a domed centre with four slots, and an open hub.
+function pelandukWheel(g, hg, R, hw, rim, c, m, lip, nuts) {
+  lip(c, m);
+  const sx = hw * .60;
+  lathe(g, [[sx-.034,rim-.010],[sx-.030,rim*.90],[sx-.010,rim*.84],[sx-.004,rim*.76],[sx-.010,rim*.62],[sx+.004,rim*.50],[sx+.006,rim*.40],[sx-.006,rim*.32],[sx-.008,rim*.20]].reverse(), 36, c, m);
+  for (let k = 0; k < 4; k++) {
+    const a = k / 4 * TAU + PI / 4, q = [];
+    for (let i = 0; i <= 14; i++) { const t = i / 14 * TAU, r = rim * (.72 + .075 * Math.sin(t)), b = a + .27 * spow(Math.cos(t), .75); q.push([sx + .0005, Math.cos(b) * r, Math.sin(b) * r]); }
+    const mid = [sx + .0005, Math.cos(a) * rim * .72, Math.sin(a) * rim * .72];
+    for (let i = 0; i < 14; i++) triN(g, [mid, q[i], q[i + 1]], Array(3).fill([1,0,0]), [.012,.012,.013], MAT_UNDER);
+  }
+  cyl(g, [sx-.02,0,0], [sx-.006,0,0], rim*.19, rim*.17, 18, [.05,.05,.052], MAT_TRIM, true);
+  nuts(4, rim * .36, sx - .004);
+}
+// The bonnet's shut line sits on the flank, just below the shoulder.
+let pelandukHood = null;
+function pelandukBonnet(S) {
+  const gap = pchip([[.88,.811],[1.21,.789],[1.48,.757],[1.70,.722],[1.79,.703]]);
+  return pelandukHood ??= [.89,1.05,1.21,1.36,1.48,1.60,1.70,1.785].map(z => [z, halfWidthAt(S, z, gap(z))]).concat([[1.84,.60],[1.875,.30]]);
+}
 function carDetails(g, S, hi, hazards = false, raisedTrim = false, X = null) {
-  if (S.d.tupai) {
-    tupaiDetails(g, S, hi, false, hazards, X);
+  if (S.side) {
+    (S.d.tupai ? tupaiDetails : pelandukDetails)(g, S, hi, false, hazards, X);
     if (!hi) return;
-    box(g, 0, .215, (S.front + S.rear) / 2, S.halfW * 1.34, .20, (S.front - S.rear) * .79, C_UNDER, MAT_UNDER, true);
+    if (S.d.pelanduk) box(g, 0, .260, .02, S.halfW * 1.34, .16, 3.36, C_UNDER, MAT_UNDER, true);
+    else box(g, 0, .215, (S.front + S.rear) / 2, S.halfW * 1.34, .20, (S.front - S.rear) * .79, C_UNDER, MAT_UNDER, true);
     for (const az of [S.axleF, S.axleR]) for (const s of [-1, 1]) wheelArch(g, S, az, s, 26);
     return;
   }
@@ -4537,7 +4786,7 @@ function carFineDetails(g, S) {
 }
 function carInterior(g, S, gh = null) {
   const I = S.int, LY = I.lift || 0, g0 = g.n, h0 = gh ? gh.n : 0, IC = [0.07, 0.07, 0.075], IM = mat(NOTEX, 0.8, 0, 0), SC = S.seatC || [0.09, 0.09, 0.1], w = S.halfW - 0.08;
-  obox(g, [0, 0.86, I.dashZ], [1, 0, 0], [0, 1, 0], [0, 0, 1], w - (S.d.datukStock ? .105 : S.d.evo ? .097 : .04), S.d.datukStock ? .066 : S.d.evo ? .056 : .09, S.d.datukStock ? .139 : S.d.evo ? .172 : .2, IC, IM);
+  obox(g, [0, 0.86, I.dashZ], [1, 0, 0], [0, 1, 0], [0, 0, 1], w - (S.d.datukStock ? .105 : S.d.pelanduk ? .115 : S.d.evo ? .097 : .04), S.d.datukStock || S.d.pelanduk ? .066 : S.d.evo ? .056 : .09, S.d.datukStock || S.d.pelanduk ? .139 : S.d.evo ? .172 : .2, IC, IM);
   obox(g, [I.sw[0], 0.96, I.dashZ - 0.12], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.17, 0.05, 0.08, IC, IM);
   obox(g, [I.sw[0], 0.975, I.dashZ - 0.195], [1, 0, 0], [0, 0.94, -0.34], [0, 0.34, 0.94], 0.14, 0.035, 0.004, [0.9, 0.55, 0.2], mat(NOTEX, 0.4, 0, 4));
   if (S.wood) obox(g, [0, 0.93, I.dashZ - 0.19], [1, 0, 0], [0, 1, 0], [0, 0, 1], w - 0.1, 0.012, 0.01, [0.35, 0.18, 0.08], mat(NOTEX, 0.25, 0, 0));
@@ -4551,11 +4800,13 @@ function carInterior(g, S, gh = null) {
   }
   if (I.rearSeatZ !== undefined) { // keep the rear bench under the (often sloping) rear glass
     const zb = I.rearSeatZ - 0.17, top = Math.min(1.1, S.ghF(zb - 0.1) - 0.13), bot = 0.5, hh = Math.max(0.08, (top - bot) / 2);
-    const wb = Math.min(S.d.datukStock ? .59 : w - .06, planW(S, zb) - S.ghInset - .1);
+    const wb = Math.min(S.d.datukStock ? .59 : S.d.pelanduk ? .53 : w - .06, planW(S, zb) - S.ghInset - .1);
     obox(g, [0, 0.47, I.rearSeatZ + 0.1], [1, 0, 0], [0, 1, 0], [0, 0, 1], wb, 0.08, 0.25, SC, IM);
     obox(g, [0, bot + hh, zb], [1, 0, 0], [0, 0.96, -0.25], [0, 0.25, 0.96], wb, hh, 0.07, SC, IM);
   }
-  obox(g, [0, 0.3, (I.seatZ + I.dashZ) / 2 - 0.2], [1, 0, 0], [0, 1, 0], [0, 0, 1], w, 0.01, 1.2, [0.05, 0.05, 0.05], IM);
+  if (S.d.pelanduk) obox(g, [0, .56, .855], [1, 0, 0], [0, 1, 0], [0, 0, 1], w, .25, .006, [.03, .03, .032], IM); // bulkhead, ahead of the pedals
+  obox(g, [0, 0.3, (I.seatZ + I.dashZ) / 2 - 0.2], [1, 0, 0], [0, 1, 0], [0, 0, 1], S.d.pelanduk ? .55 : w, 0.01, 1.2, [0.05, 0.05, 0.05], IM);
+  if (S.d.pelanduk) obox(g, [0, .299, .03], [1, 0, 0], [0, 1, 0], [0, 0, 1], w, .01, .82, [.05, .05, .05], IM); // full width only between the arches
   if (gh) { // Car detail: High: the furniture that makes it a cabin. Everything stays below the dash line and out of the windscreen.
     const sx = I.sw[0], dz = I.dashZ, sz = I.seatZ, X1 = [1, 0, 0], Y1 = [0, 1, 0], Z1 = [0, 0, 1], dark = [0.04, 0.04, 0.045], soft = shade(SC, 0.82), PL = mat(NOTEX, 0.62, 0, 0);
     // two dials in bright rings over the lit cluster, the steering column and its stalks
@@ -4616,18 +4867,15 @@ const HARIMAU = makeSpec({
 });
 const PELANDUK = makeSpec({
   id: 'pelanduk', name: 'Pelanduk 1.3', blurb: '1.3 · FWD · manual', paint: 1,
-  front: 1.98, rear: -2.0, halfW: 0.815, axleF: 1.22, axleR: -1.16, wheelR: 0.285, wheelY: 0.29, archR: 0.335, trackH: 0.69, tireW: 0.165,
-  pF: [1.62, 6], pR: [-1.72, 6], nTop: 14, nBot: 9, crown: 0.015, tumble: 0.03, flare: 0,
-  top: [[-2.0, 0.83], [-1.98, 0.92], [-1.9, 0.935], [-1.3, 0.93], [-0.9, 0.925], [0.2, 0.9], [0.8, 0.885], [1.2, 0.86], [1.7, 0.82], [1.92, 0.8], [1.98, 0.74]],
-  bot: [[-2.0, 0.34], [-1.92, 0.24], [-1.7, 0.2], [1.6, 0.19], [1.88, 0.22], [1.98, 0.28]],
-  gh: [[-0.98, 'T'], [-0.9, 1.06], [-0.75, 1.3], [-0.62, 1.37], [0.0, 1.385], [0.42, 1.375], [0.6, 1.18], [0.82, 'T']], roofF: 0.42, roofR: -0.62, bp: -0.1, ghInset: 0.055, ghTumble: 0.1, ghRc: 0.04, ghCrown: 0.01,
-  d: {
-    head: { x: 0.52, y: 0.7, ra: 0.2, rb: 0.068, n: 10 }, grille: { y: 0.7, ra: 0.27, rb: 0.055, n: 10, c: [0.05, 0.05, 0.055] }, grilleBars: 3,
-    ind: { x: 0.52, y: 0.585, ra: 0.2, rb: 0.02 }, bumper: { yF: 0.47, yR: 0.49, ra: 0.84, rb: 0.065, c: [0.13, 0.13, 0.14], m: mat(NOTEX, 0.7, 0, 0) },
-    plateF: 0.47, plateOff: 0.035, tail: { x: 0.56, y: 0.76, ra: 0.2, rb: 0.075, n: 10 }, tailAmber: true, rev: { x: 0.33, y: 0.76, ra: 0.05, rb: 0.04 }, plateR: 0.63,
-    exhaust: [-0.45], doors: [0.8, -0.1, -0.9], handles: [0.15, -0.7], mirrorZ: 0.68, wheel: 'steel', caliper: null, antenna: [0.6, 1.0]
-  },
-  int: { dashZ: 0.55, seatZ: -0.15, rearSeatZ: -0.85, eye: [-0.35, 1.16, -0.25], sw: [-0.35, 0.96, 0.28] }, seatC: [0.16, 0.12, 0.09],
+  front: 2.078, rear: -2.218, halfW: 0.815, axleF: 1.22, axleR: -1.16, wheelR: 0.285, wheelY: 0.29, archR: 0.35, trackH: 0.69, tireW: 0.165,
+  side: PELANDUK_BODY.side, plan: PELANDUK_BODY.plan, capN: z => z > 0 ? 18 : 32, nTop: 9, nBot: 10, crown: .005, tumble: 0, flare: 0, panelF: 1.86, panelR: -2.03,
+  top: [[-2.218,.604],[-2.15,.606],[-2.116,.618],[-2.108,.690],[-2.094,.790],[-2.080,.878],[-2.071,.922],[-2.062,.939],[-2.04,.948],[-1.9,.951],[-1.5,.956],[-1.2,.952],[-.9,.930],[-.225,.896],[.4,.873],[.70,.858],[.88,.852],[1.1,.838],[1.28,.815],[1.45,.781],[1.62,.743],[1.75,.710],[1.85,.682],[1.872,.668],[1.895,.655],[1.925,.600],[1.950,.553],[1.966,.532],[2.00,.516],[2.04,.510],[2.078,.506]],
+  bot: [[-2.218,.592],[-2.15,.575],[-2.10,.520],[-2.072,.465],[-2.045,.410],[-1.99,.370],[-1.965,.352],[-1.84,.335],[-1.68,.305],[-1.55,.262],[-1.4,.24],[-.8,.195],[.85,.175],[1.5,.200],[1.70,.215],[1.80,.250],[1.87,.310],[1.95,.365],[2.019,.440],[2.045,.480],[2.078,.494]],
+  gh: [...PELANDUK_BODY.backRows.slice(3),[-.45,1.332],...PELANDUK_BODY.frontRows.slice(3).reverse()].map(([z,y])=>[z,y]),
+  roofF: .13, roofR: -.90, bp: -.25, ghInset: .09, ghTumble: .24, ghRc: .06, ghCrown: .012,
+  d: { pelanduk: true, cabin: PELANDUK_BODY, head: { x: .51, y: .633, z: 1.95 }, tail: { x: .53, y: .766, z: -2.10 }, ind: { x: .54, y: .448, ra: .1, rb: .02 },
+    plateF: .412, plateR: .766, plateOff: .052, exhaust: [-.28], doors: [.79,-.22,-1.15], handles: [-.078,-.973], mirrorZ: .612, wheel: 'pelanduk', caliper: null },
+  int: { dashZ: 0.55, seatZ: -0.15, rearSeatZ: -0.85, eye: [-0.35, 1.13, -0.25], sw: [-0.35, 0.95, 0.28] }, seatC: [0.16, 0.12, 0.09],
   phys: { m: 880, Iz: 1100, a: 0.95, b: 1.43, hcg: 0.52, mu: 0.95, muSlide: 0.72, Cf: 52000, Cr: 58000, gears: [3.45, 1.95, 1.29, 0.97, 0.78], rev: 3.2, fd: 4.1, eff: 0.88, idle: 850, red: 6500, limit: 6700, brake: 9000, front: 1.0, turbo: false, roll: 0.013, pitch: 0.009,
     tq: NA_TQ(110, 4000) },
   snd: { cyl: 4, lp: 330, gain: 0.8, rasp: 0.1 }
@@ -4903,7 +5151,7 @@ function buildLowCar(S, lod, hazards = false, meetTrim = null, bonnet = null) {
   buildBody(S, { gOp: g, gGl: g, inner: null, carbonHood:meetTrim?.carbon, bonnet, nSt: hi ? 22 : far ? 9 : 14, nArch: hi ? 6 : far ? 2 : 4, M: hi ? 20 : far ? 8 : 12, ghN: hi ? [3, 2, 5] : far ? [2, 1, 2] : [2, 2, 3], nG: hi ? 10 : far ? 3 : 6 });
   if (!far) carDetails(g, S, false, hazards, !!meetTrim);
   else if (S.d.merpatiStock) merpatiDetails(g, S, false, true, hazards);
-  else if (S.d.tupai) tupaiDetails(g, S, false, true, hazards);
+  else if (S.side) (S.d.tupai ? tupaiDetails : pelandukDetails)(g, S, false, true, hazards);
   else if (S.d.datukStock) datukLightsFar(g,S);
   else if (S.d.evo && !S.omitWing) harimauWing(g,false);
   box(g, 0, S.d.cabin ? 0.215 : 0.14, (S.front + S.rear) / 2, S.halfW * 1.3, 0.25, (S.front - S.rear) * (S.d.cabin ? 0.79 : 0.85), C_UNDER, MAT_UNDER);
@@ -5133,7 +5381,7 @@ function hatchWing(g, hi, c, m) {
 }
 function duckTail(g, S, hi, c, m) {
   if (S.d.tupai) { tupaiSpoiler(g, hi, .085); return; }
-  const z = S.rear + 0.09, y = bodyTopY(S, z, 0), w = planW(S, z) * 0.82;
+  const z = S.panelR ?? S.rear + 0.09, y = bodyTopY(S, z, 0), w = planW(S, z) * 0.82;
   obox(g, [0, y + 0.018, z], [1, 0, 0], [0, Math.cos(-0.45), Math.sin(-0.45)], [0, -Math.sin(-0.45), Math.cos(-0.45)], w, 0.012, 0.07, c, m);
 }
 const STRIPE_BANDS = { twin: [[0.025, 0.135], [-0.135, -0.025]], single: [[-0.16, 0.16]], rally: [[-0.1, 0.1], [0.125, 0.145], [-0.145, -0.125]], offset: [[-0.36, -0.18], [-0.15, -0.125]] };
@@ -5169,9 +5417,9 @@ function kitGeometry(g, V, hi) {
     cyl(g, [ex, 0.27, zr + 0.12], [ex, 0.27, zr - 0.08], 0.06, 0.066, hi ? 18 : 8, [0.45, 0.4, 0.62], mat(NOTEX, 0.18, 1, 0), false);
     if (hi) cyl(g, [ex, 0.27, zr - 0.03], [ex, 0.27, zr - 0.075], 0.052, 0.052, 14, C_DARK, MAT_TRIM, true);
   }
-  if (M.tow && hi) obox(g, [-0.42 * S.halfW, 0.27, S.front + 0.005], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.022, 0.012, 0.035, [0.9, 0.08, 0.05], DM);
+  if (M.tow && hi) obox(g, [-0.42 * S.halfW, 0.27, S.front + (d.pelanduk ? -.225 : 0.005)], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.022, 0.012, 0.035, [0.9, 0.08, 0.05], DM);
   // ---- two-tone panels: bonnet, roof, sills
-  const bz0 = S.ghZ1 + 0.04, bz1 = S.front - 0.16, bw = planW(S, (bz0 + bz1) / 2) * 0.78, panM = mat(NOTEX, 0.3, 0.12, 0);
+  const bz0 = S.ghZ1 + 0.04, bz1 = S.panelF ?? S.front - 0.16, bw = planW(S, (bz0 + bz1) / 2) * 0.78, panM = mat(NOTEX, 0.3, 0.12, 0);
   if (!d.cabin && M.carbon && !V.meetTrim) surfStrip(g, -bw, bw, bz0, bz1, bonnetSurf(S), carbon, CM, hi ? 14 : 4, hi ? 6 : 2, S.project001 ? 0.009 : 0.004);
   else if (!d.cabin && M.bonnetC) surfStrip(g, z => -planW(S, z) * 0.8, z => planW(S, z) * 0.8, bz0, bz1, bonnetSurf(S), M.bonnetC, V.driftAcademy ? mat(NOTEX,.82,.02,0) : panM, hi ? 16 : 4, hi ? 8 : 2, V.driftAcademy ? 0.024 : 0.004);
   if (M.roofC && !S.canopy && S.roofR < S.roofF - 0.05) surfStrip(g, z => -ghHalfW(S, z) * 0.98, z => ghHalfW(S, z) * 0.98, S.roofR - 0.03, S.roofF + 0.02, roofSurf(S), M.roofC, panM, hi ? 10 : 3, hi ? 8 : 2, 0.004);
@@ -5185,9 +5433,9 @@ function kitGeometry(g, V, hi) {
   if (bands) {
     const sm = glowy ? mat(NOTEX, 0.3, 0, 7) : mat(NOTEX, 0.32, 0, 0), sc = M.stripeC || (glowy ? M.glow : [0.95, 0.95, 0.93]);
     for (const [x0, x1] of bands) {
-      surfStrip(g, x0, x1, bz0 - 0.02, S.front - 0.05, bonnetSurf(S), sc, sm, hi ? 16 : 5, 1, 0.005);
+      surfStrip(g, x0, x1, bz0 - 0.02, S.panelF ?? S.front - 0.05, bonnetSurf(S), sc, sm, hi ? 16 : 5, 1, 0.005);
       if (!S.canopy && S.roofR < S.roofF) surfStrip(g, x0, x1, S.roofR + 0.02, S.roofF - 0.02, roofSurf(S), sc, sm, hi ? 8 : 3, 1, 0.005);
-      if (S.ghZ0 - 0.03 > S.rear + 0.06 && !d.tupai) surfStrip(g, x0, x1, S.rear + 0.05, S.ghZ0 - 0.03, bonnetSurf(S), sc, sm, hi ? 6 : 2, 1, 0.005);
+      if (S.ghZ0 - 0.03 > S.rear + 0.06 && !d.tupai) surfStrip(g, x0, x1, S.panelR ?? S.rear + 0.05, S.ghZ0 - 0.03, bonnetSurf(S), sc, sm, hi ? 6 : 2, 1, 0.005);
     }
   }
   // ---- side livery
@@ -5212,7 +5460,7 @@ function kitGeometry(g, V, hi) {
   const sideText = hi && M.text && V.textAspect && M.textAt !== 'hood';
   for (const sd of ['L', 'R']) {
     const mir = sd === 'L' ? -1 : 1;
-    if (M.num >= 0) { const q = decalUV.num(M.num), y = midY(doorZ) + (sideText ? 0.06 : 0.02); lens(g, S, sd, doorZ, y, 0.15, 0.15, 2, 0.005, C_WHITE, TM, nr, hi ? 28 : 12, (a, b) => [q.u + mir * a * q.ru, q.v + b * q.rv]); }
+    if (M.num >= 0) { const q = decalUV.num(M.num), y = midY(doorZ) + (d.pelanduk ? .15 : sideText ? 0.06 : 0.02); lens(g, S, sd, doorZ, y, 0.15, 0.15, 2, 0.005, C_WHITE, TM, nr, hi ? 28 : 12, (a, b) => [q.u + mir * a * q.ru, q.v + b * q.rv]); }
     const spots = [[S.axleF - 0.02, S.topF(S.axleF) - 0.12], [S.axleR + 0.1, S.topF(S.axleR) - 0.13], [doorZ - 0.35, Math.max(S.botF(doorZ) + 0.17, 0.3)], [S.axleF + 0.3, Math.max(S.botF(S.axleF + 0.3) + 0.2, 0.36)]];
     (M.stickers || []).forEach((j, k) => {
       if (k >= spots.length || (sideText && k === 2)) return;
@@ -14817,7 +15065,7 @@ function preparePeople(eye) {
     D.look = wp.look; D.pal = wp.pal; D.t = simT;
     D.headYaw = clamp(-car.steer * 0.8, -0.4, 0.4);
     computePose(D);
-    if (PCAR.d?.merpatiStock || PCAR.d?.tupai) merpatiFootwell(D.J);
+    if (PCAR.d?.merpatiStock || PCAR.side) merpatiFootwell(D.J);
     tr(DRV_M, bodyM, E.sw[0], E.seatY || 0.56, E.seatZ - 0.06, 0, 0, 0);
     for (let i = 0; i < 3; i++) { DRV_M[i] *= s; DRV_M[4 + i] *= s; DRV_M[8 + i] *= s; }
     emitHumanM(D, DRV_M, 0);
@@ -18114,7 +18362,7 @@ function emitPassengers() {
   const E = PCAR.int, s = f.s || 1;
   f.pose = 'pass'; f.t = simT; f.headYaw = 0.3 * Math.sin(simT * 0.27 + 1); f.act = null;
   computePose(f);
-  if (PCAR.d?.merpatiStock || PCAR.d?.tupai) merpatiFootwell(f.J);
+  if (PCAR.d?.merpatiStock || PCAR.side) merpatiFootwell(f.J);
   tr(PASS_M, bodyM, -E.sw[0], E.seatY || 0.56, E.seatZ - 0.06, 0, 0, 0);
   for (let i = 0; i < 3; i++) { PASS_M[i] *= s; PASS_M[4 + i] *= s; PASS_M[8 + i] *= s; }
   f.pal[19] = 0; emitHumanM(f, PASS_M, 0);
