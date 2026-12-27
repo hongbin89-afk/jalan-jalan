@@ -2707,32 +2707,6 @@ const DATUK_PORTS = [
   [-.949,-.901,-.395,-.053],[-.874,-.811,-.398,-.139],
   [-.796,-.73,-.401,-.207]
 ];
-// Harimau. Red profile hubs (133,510) and (617,521), 2.51 m apart.
-// Follow the hub line to remove camera roll before sampling the crown.
-const HARIMAU_FRONT = [
-  [.858,.886,.874,.801,.777], [.800,.934,.826,.857,.767],
-  [.750,.961,.786,.879,.762], [.559,1.080,.602,.995,.735],
-  [.402,1.177,.446,1.089,.703], [.248,1.264,.292,1.181,.667],
-  [.172,1.293,.207,1.222,.646], [.118,1.310,.144,1.251,.632],
-  [.066,1.323,.088,1.273,.622], [.008,1.335,.027,1.293,.609],
-  [-.049,1.343,-.035,1.311,.594]
-];
-const HARIMAU_BACK = [
-  [-1.536,.981,-1.50,.90,.749], [-1.468,1.026,-1.426,.965,.742],
-  [-1.423,1.053,-1.382,.988,.737], [-1.256,1.153,-1.234,1.081,.712],
-  [-1.102,1.242,-1.095,1.162,.681], [-1.021,1.285,-1.018,1.205,.658],
-  [-.983,1.302,-.974,1.232,.646], [-.948,1.313,-.936,1.25,.636],
-  [-.908,1.325,-.894,1.272,.622], [-.851,1.335,-.836,1.294,.607],
-  [-.788,1.344,-.768,1.312,.588]
-];
-const HARIMAU_PORTS = [
-  [-1.171,-.866,-.222,.805],[-1.166,-.865,-.226,.786],
-  [-1.159,-.862,-.23,.749],[-1.119,-.855,-.25,.551],
-  [-1.057,-.849,-.266,.392],[-.982,-.84,-.278,.236],
-  [-.923,-.831,-.285,.152],[-.873,-.816,-.29,.089],
-  [-.816,-.781,-.294,.025],[-.766,-.717,-.299,-.048],
-  [-.709,-.664,-.302,-.09]
-];
 // Height tables are sampled once: a car's width is read many thousands of times per mesh.
 const heightTable = (keys, soften = 0) => {
   const f = pchip(keys); let t = Float64Array.from({length: 258}, (_, i) => f(.1 + i / 160));
@@ -2847,6 +2821,251 @@ const PELANDUK_BODY = (() => {
   const plan = z => .812 * round(z > 0 ? (z - 1.6) / .485 : (-1.66 - z) / .57, z > 0 ? 4.4 : 8);
   return { side, plan, rail, roof, roofC, levels, frontRows, backRows, saloon: true };
 })();
+// Harimau. A late-nineties rally saloon measured from a side profile, four elevations and a front
+// quarter photo: 2.51 m between hubs, 4.37 m over the bumpers, 1.41 m at the roof. The flanks fold
+// at a shoulder line, the bonnet is domed, and both bumpers and all four arches stand proud.
+const HARIMAU_BODY = (() => {
+  const tab = heightTable;
+  const flank = tab([[.15,.755],[.2,.795],[.28,.828],[.42,.843],[.55,.846],[.64,.844],[.74,.838],[.82,.829],[.85,.822],[.88,.807],[.95,.771],[1.0,.744],[1.05,.720],[1.12,.689],[1.2,.651],[1.28,.606],[1.33,.572],[1.37,.532],[1.42,.47]], 1);
+  const endF = tab([[.13,2.00],[.22,2.11],[.25,2.150],[.565,2.150],[.584,2.120],[.600,2.092],[.66,2.086],[.70,2.078],[.75,2.062],[.80,2.045],[1.5,2.045]], 1);
+  const endR = tab([[.2,-1.95],[.3,-2.02],[.38,-2.085],[.45,-2.08],[.5,-2.10],[.6,-2.12],[.645,-2.11],[.67,-2.098],[.75,-2.097],[.85,-2.092],[.95,-2.078],[1.0,-2.062],[1.05,-2.045],[1.5,-2.04]], 1);
+  const pillarF = tab([[.80,1.02],[.90,.905],[.95,.840],[1.0,.765],[1.05,.690],[1.12,.590],[1.19,.490],[1.25,.400],[1.30,.325],[1.325,.283],[1.36,.21]]);
+  const pillarR = tab([[.9,-1.66],[1.02,-1.545],[1.06,-1.495],[1.10,-1.445],[1.15,-1.375],[1.2,-1.293],[1.25,-1.208],[1.30,-1.115],[1.345,-1.020],[1.375,-.94]]);
+  const centreF = pchip([[.84,1.24],[.90,1.13],[.94,1.055],[1.0,.945],[1.05,.860],[1.12,.750],[1.19,.640],[1.25,.545],[1.30,.462],[1.325,.415],[1.36,.340]]);
+  const centreR = pchip([[.95,-1.76],[1.02,-1.665],[1.06,-1.605],[1.10,-1.545],[1.15,-1.463],[1.2,-1.375],[1.25,-1.285],[1.30,-1.190],[1.345,-1.095],[1.375,-1.03]]);
+  const roofC = pchip([[-1.10,1.3565],[-1.0,1.378],[-.85,1.393],[-.65,1.403],[-.4,1.408],[-.15,1.407],[.05,1.400],[.2,1.387],[.31,1.366],[.388,1.342]]);
+  const round = (s, n) => s <= 0 ? 1 : s >= 1 ? 0 : Math.pow(1 - Math.pow(s, n), 1 / n);
+  function side(z, y) {
+    let w = flank(y);
+    const up = smoothstep(.86, 1.0, y); // the glasshouse draws in towards both screens
+    if (z > 0) {
+      if (up) w *= 1 - up * lerp(.075, .055, clamp((y - .95) * 2.5)) * clamp((z - pillarF(y) + .6) / .6, 0, 1.2) ** 2.2;
+      return w * round((z - 1.55) / (endF(y) - 1.55), lerp(3.4, 2.6, smoothstep(.56, .64, y)));
+    }
+    if (up) w *= 1 - up * lerp(.105, .060, clamp((y - 1.02) * 3)) * clamp((pillarR(y) + .65 - z) / .65, 0, 1.15) ** 2;
+    return w * round((-1.55 - z) / (-1.55 - endR(y)), 4);
+  }
+  // rear rail height, front rail height, bow
+  const rails = [[.955,.845,.012],[1.012,.899,.012],[1.027,.913,.012],[1.075,.968,.013],[1.122,1.035,.016],[1.172,1.105,.021],[1.222,1.175,.029],[1.265,1.235,.040],[1.305,1.285,.049],[1.328,1.308,.046],[1.346,1.326,.042]];
+  const rail = (i, z) => {
+    const [a, b, bow] = rails[i], t = clamp((z - pillarR(a)) / (pillarF(b) - pillarR(a)));
+    return lerp(a, b, t) + bow * 4 * t * (1 - t);
+  };
+  // Window edges as z at a height. Each level finds where its own rail meets them.
+  const edges = [
+    [[.95,-1.150],[1.01,-1.162],[1.05,-1.150],[1.10,-1.122],[1.15,-1.072],[1.2,-1.005],[1.25,-.930],[1.30,-.845],[1.335,-.755],[1.352,-.66],[1.375,-.50]], // C pillar
+    [[.95,-.874],[1.28,-.916],[1.4,-.93]],                          // quarter light bar
+    [[.95,-.288],[1.35,-.338]], [[.95,-.180],[1.35,-.262]],         // B pillar
+    [[.90,.565],[.93,.585],[1.0,.60],[1.06,.585],[1.13,.500],[1.20,.395],[1.26,.290],[1.30,.205],[1.335,.095],[1.352,.0],[1.375,-.10]], // mirror sail
+    [[.90,.835],[.93,.795],[.98,.725],[1.05,.625],[1.12,.520],[1.19,.413],[1.25,.313],[1.30,.220],[1.335,.112],[1.352,.017],[1.375,-.083]] // A pillar
+  ].map(k => pchip(k));
+  const levels = rails.map((r, i) => {
+    const e = edges.map(f => { let z = f(r[0]); for (let k = 0; k < 40; k++) z = lerp(z, f(rail(i, z)), .5); return z; });
+    e[1] = Math.max(e[1], e[0] + .045);
+    e[4] = Math.min(e[4], e[5] - .015);
+    return [...r, ...e];
+  });
+  const frontRows = rails.map(([, y], i) => [i === 10 ? .388 : i === 9 ? .418 : centreF(y), i === 10 ? 1.342 : i === 9 ? 1.325 : y + .004, pillarF(y), y, side(pillarF(y), y)]);
+  const backRows = rails.map(([y], i) => [i === 10 ? -1.100 : i === 9 ? -1.128 : centreR(y), i === 10 ? 1.356 : i === 9 ? 1.342 : y + .004, pillarR(y), y, side(pillarR(y), y)]);
+  function roof(z, x = 0) {
+    const y = rail(10, z), w = side(clamp(z, -1.01, .28), y), c = roofC(z);
+    return [w, c - (c - y) * clamp(Math.abs(x) / w) ** 2];
+  }
+  // Outline over the bumpers, for anything that walks into, stands on or leans against the car.
+  const plan = z => .872 * round(z > 0 ? (z - 1.6) / .605 : (-1.58 - z) / .59, z > 0 ? 3.4 : 3.2);
+  return { side, plan, rail, roof, roofC, levels, frontRows, backRows, saloon: true, darkB: true };
+})();
+// Gajah. A 2015 luxury people carrier solved from a side profile and a front and a rear quarter
+// photo together: 3.00 m between hubs, 4.92 m long, 1.85 m wide, 1.90 m at the roof.
+// One width function carries wings, doors, pillars, roof edge and tailgate.
+const GAJAH_BODY = (() => {
+  const tab = heightTable;
+  const flank = tab([[.15,.872],[.2,.888],[.28,.898],[.45,.908],[.62,.917],[.78,.922],[.92,.920],[1.0,.914],[1.08,.903],[1.16,.888],[1.25,.868],[1.30,.856],[1.40,.836],[1.5,.814],[1.6,.790],[1.7,.763],[1.76,.740],[1.80,.715],[1.83,.692],[1.88,.64]], 3);
+  const endF = tab([[.13,2.25],[.19,2.36],[.24,2.408],[.3,2.418],[.45,2.42],[.6,2.415],[.8,2.402],[.95,2.385],[1.02,2.368],[1.07,2.345],[1.1,2.32],[1.9,2.32]], 2);
+  const endR = tab([[.15,-2.38],[.22,-2.46],[.32,-2.495],[.55,-2.50],[.85,-2.494],[1.03,-2.476],[1.15,-2.458],[1.29,-2.425],[1.40,-2.395],[1.55,-2.347],[1.69,-2.30],[1.80,-2.26],[1.9,-2.22]], 2);
+  const pillarF = pchip([[.98,1.99],[1.05,1.875],[1.12,1.758],[1.15,1.707],[1.2,1.620],[1.3,1.445],[1.4,1.270],[1.5,1.085],[1.58,.927],[1.66,.760],[1.70,.672],[1.73,.605],[1.76,.540],[1.8,.445]]);
+  const pillarR = pchip([[1.05,-2.402],[1.2,-2.362],[1.29,-2.335],[1.40,-2.300],[1.55,-2.250],[1.69,-2.196],[1.80,-2.150],[1.86,-2.12]]);
+  const centreF = pchip([[1.0,2.20],[1.1,2.03],[1.19,1.870],[1.242,1.780],[1.34,1.606],[1.446,1.432],[1.536,1.259],[1.621,1.086],[1.706,.913],[1.774,.745],[1.80,.665]]);
+  const roofC = pchip([[-2.26,1.866],[-1.916,1.886],[-1.319,1.897],[-.721,1.893],[-.12,1.875],[.309,1.848],[.568,1.816],[.69,1.790]]);
+  const waist = pchip([[-1.9,1.02],[-1.35,.96],[-.95,.76],[-.6,.70],[.1,.80],[1.0,.93],[1.6,.99]]);
+  const round = (s, n) => s <= 0 ? 1 : s >= 1 ? 0 : Math.pow(1 - Math.pow(s, n), 1 / n);
+  function side(z, y) {
+    let w = flank(y);
+    // A soft hollow runs through both doors under a line falling from the front wing.
+    if (y < 1.05 && z > -1.2 && z < 1.15) w -= .020 * smoothstep(waist(z) + .07, waist(z) - .05, y) * smoothstep(.30, .56, y) * smoothstep(-1.2, -.75, z) * smoothstep(1.15, .55, z);
+    if (z > 0) {
+      if (y > 1.08) w *= 1 - smoothstep(1.08, 1.2, y) * lerp(.125, .075, clamp((y - 1.2) * 2)) * clamp((z - pillarF(Math.min(y, 1.8)) + .55) / .55, 0, 1.25) ** 2;
+      return w * round((z - 1.48) / (endF(y) - 1.48), lerp(3.7, 2.2, smoothstep(.45, 1.0, y)));
+    }
+    return w * round((-1.75 - z) / (-1.75 - endR(y)), 6);
+  }
+  function rear(x, y) { // the tail face at a given height and distance from the centreline
+    let lo = endR(y), hi = -1.2;
+    for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (side(m, y) < Math.abs(x)) lo = m; else hi = m; }
+    return [x, y, hi];
+  }
+  // Rails run the length of the cabin: two for the belt, the glass, a bright strip, the gutter.
+  const low = pchip([[-2.45,1.292],[-1.3,1.286],[-.5,1.279],[0,1.266],[.5,1.234],[.9,1.195],[1.3,1.170],[1.6,1.152],[1.9,1.138]]);
+  const high = pchip([[-2.45,1.708],[-1.3,1.705],[-.6,1.685],[0,1.652],[.1,1.640],[.3,1.618],[.49,1.596],[.7,1.575],[1,1.555],[1.3,1.54]]);
+  const strip = [pchip([[-2.45,1.722],[-1.3,1.720],[-.6,1.704],[0,1.688],[.3,1.684],[.6,1.676],[1,1.655],[1.3,1.64]]), pchip([[-2.45,1.757],[-1.3,1.754],[-.6,1.738],[0,1.722],[.3,1.712],[.7,1.698],[1.2,1.68]]), pchip([[-2.45,1.795],[-1.9,1.816],[-1.3,1.825],[-.6,1.815],[0,1.795],[.3,1.772],[.62,1.742],[1,1.70]])];
+  const under = z => low(z) - .115, mix = [0,.13,.30,.48,.66,.83,.93,1];
+  const rail = (i, z) => i === 0 ? under(z) : i === 1 ? low(z) - .022 : i < 10 ? lerp(low(z), high(z), mix[i - 2]) : strip[i - 10](z);
+  // Upright edges as z at a height; each rail finds where it crosses them.
+  const cross = (i, f, z = 0) => { for (let k = 0; k < 50; k++) z = lerp(z, f(rail(i, z)), .5); return z; };
+  const seamR = pchip([[1.0,-1.40],[1.28,-1.335],[1.5,-1.275],[1.8,-1.195]]), glassR = pchip([[1.0,-1.27],[1.28,-1.225],[1.5,-1.175],[1.8,-1.11]]);
+  const sweep = pchip([[1.0,-.86],[1.26,-.80],[1.282,-.70],[1.302,-.518],[1.34,-.435],[1.382,-.366],[1.45,-.280],[1.507,-.211],[1.60,-.092],[1.64,-.030],[1.66,.0],[1.8,.012]]);
+  const blade0 = pchip([[1.0,-.20],[1.25,-.135],[1.30,-.112],[1.45,-.050],[1.6,.004],[1.8,.016]]), blade1 = pchip([[1.0,-.08],[1.25,-.045],[1.30,-.030],[1.6,.024],[1.8,.034]]);
+  const bar0 = pchip([[1.0,.985],[1.17,.965],[1.5,.905],[1.8,.85]]), bar1 = pchip([[1.0,1.075],[1.17,1.045],[1.5,.975],[1.8,.92]]);
+  const edgeA = pchip([[1.0,1.78],[1.13,1.56],[1.158,1.508],[1.25,1.362],[1.35,1.200],[1.476,.985],[1.515,.885],[1.53,.800],[1.56,.650],[1.59,.490],[1.61,.360],[1.64,.200],[1.8,.16]]);
+  const n = 13, zr = [], zf = [], cols = [];
+  for (let i = 0; i < n; i++) {
+    const R = zr[i] = cross(i, pillarR, -2.2), F = zf[i] = cross(i, pillarF, 1), a = cross(i, edgeA, .8), sr = cross(i, seamR, -1.3), gr = cross(i, glassR, -1.2);
+    const b0 = cross(i, blade0), b1 = cross(i, blade1), sw = Math.min(b0 - .002, cross(i, sweep, -.3)), d0 = .106, e0 = Math.min(a - .034, cross(i, bar0, .9)), e1 = Math.min(a - .022, Math.max(e0 + .006, cross(i, bar1, .9)));
+    const p = R + .055, q = sr - .022, u = a + .02;
+    cols[i] = [R, p, lerp(p, q, .22), lerp(p, q, .46), lerp(p, q, .72), q, sr, sr + .010, gr, gr + .012, lerp(gr, sw, .45), sw - .014, sw, b0, b1, d0 - .014, d0, lerp(d0, e0, .5), e0, e1, a - .015, a, lerp(a, F, .3), lerp(a, F, .65), F];
+  }
+  const rise = [.045,.045,.045,.05,.055,.055,.055,.055,.055,.055,.055,.055,.046];
+  const frontRows = zf.map((z, i) => { const y = rail(i, z), c = y + rise[i]; return [centreF(c), c, z, y, side(z, y)]; });
+  const backRows = zr.map((z, i) => { const y = rail(i, z), c = i === 12 ? 1.866 : y + .006; return [endR(c), c, z, y, side(z, y)]; });
+  function roof(z, x = 0) {
+    const y = rail(12, z), w = side(clamp(z, -2.13, .60), y), c = roofC(z);
+    return [w, c - (c - y) * clamp(Math.abs(x) / w) ** 2];
+  }
+  const plan = z => side(z, .5);
+  return { side, rear, endR, rail, roof, roofC, cols, frontRows, backRows, plan, build: (...a) => gajahCabin(...a) };
+})();
+// Glasshouse of the people carrier: blacked-out pillars, a painted blade that sweeps down behind
+// the front door, a sliding door and a wraparound tail.
+function gajahCabin(gOp, gGl, inner, hi, C) {
+  const paint = {g:gOp,c:C_WHITE,m:MAT_PAINT,inner:C_INT}, glass = {g:gGl,c:C_GLASS,m:MAT_GLASS}, dark = {g:gOp,c:[.022,.024,.027],m:mat(NOTEX,.46),inner:C_INT};
+  const rubber = {g:gOp,c:[.03,.032,.035],m:MAT_RUBBER,inner:C_INT}, chrome = {g:gOp,c:C_CHROME,m:MAT_CHROME,inner:C_INT};
+  const { side, cols, frontRows, backRows, rail, rear, roofC } = C;
+  const rows = hi ? [0,1,2,3,4,5,6,7,8,9,10,11,12] : [0,2,4,6,9,12], nr = rows.length;
+  // What fills the span ahead of each upright, and which window it belongs to.
+  const D = dark, G = glass, R = rubber, P = paint, fill = [D,G,G,G,G,D,R,D,R,G,G,D,P,chrome,D,R,G,G,D,G,R,P,P,P], zone = [0,0,0,0,0,0,1,1,1,1,1,1,2,2,3,3,3,3,3,3,3,4,4,4];
+  const use = hi ? cols[0].map((_, j) => j) : [0,1,3,6,9,12,13,16,18,19,21,24];
+  const flank = rows.map(i => use.map(j => { const z = cols[i][j], y = rail(i, z); return [side(z, y) + .0015, y, z]; }));
+  const cls = (r, k) => {
+    const i = rows[r], j = use[k], w = zone[j];
+    if (w === 4 || i === 0 || i > 10) return paint;
+    if (i === 10) return w < 3 ? chrome : paint;
+    if (i === 9) return w === 3 && j > 15 ? paint : hi ? dark : chrome;
+    if (i === 1) return w === 0 ? dark : w === 2 ? paint : chrome;
+    if (hi && i === 8 && j > 15) return rubber;
+    return !hi && fill[j] === rubber ? dark : fill[j];
+  };
+  for (const s of [-1, 1]) {
+    const Q = flank.map(r => r.map(([x, y, z]) => [s * x, y, z])); if (s > 0) Q.reverse();
+    emitGrid(Q, false, (r, j) => cls(s > 0 ? nr - 2 - r : r, j), inner);
+  }
+  const across = hi ? [-1,-.982,-.966,-.68,-.36,0,.36,.68,.966,.982,1] : [-1,-.97,0,.97,1], last = across.length - 2;
+  emitGrid(rows.map(i => across.map(u => sedanSectionPoint(frontRows[i], u))), false, (r, j) => {
+    const i = rows[r];
+    if (j === 0 || j === last || i > 10 || !hi && i === 9) return paint;
+    return i < (hi ? 2 : 0) || i === 10 || hi && (j === 1 || j === last - 1) ? rubber : glass;
+  }, inner);
+  const span = hi ? [-1,-.97,-.93,-.72,-.4,0,.4,.72,.93,.97,1] : [-1,-.9,0,.9,1], end = span.length - 2;
+  const back = rows.map(i => span.map(u => { const [, yc, z, y, w] = backRows[i], h = lerp(yc, y, u * u), p = rear(w * Math.abs(u), h); return [w * u, h, Math.abs(u) === 1 ? z : p[2]]; })).reverse();
+  emitGrid(back, false, (r, j) => {
+    const i = rows[nr - 2 - r];
+    if (i < 1 || i > 10) return paint;
+    if (i === 1 || i > 8) return dark;
+    return j === 0 || j === end || hi && (j === 1 || j === end - 1) ? dark : glass;
+  }, inner);
+  // Roof skin, sharing every gutter vertex with the doors.
+  const zA = backRows[12], zB = frontRows[12];
+  emitGrid(flank.at(-1).map(([w, y, z]) => { const t = (z - zA[2]) / (zB[2] - zA[2]), zc = lerp(zA[0], zB[0], t); return across.map(u => sedanSectionPoint([zc, roofC(zc), z, y, w], u)); }).reverse(), false, () => paint, inner);
+}
+// Kilat. An electric wedge solved from a side elevation, front and rear elevations and three
+// photos: 2.83 m between hubs, 4.56 m long, 1.14 m at the roof. It is folded rather than
+// lofted, so its surfaces are separate skins that meet along feature lines with hard edges.
+const KILAT_BODY = (() => {
+  const curve = k => { const s = k.slice().sort((a, b) => a[0] - b[0]), x = pchip(s.map(p => [p[0], p[1]])), y = pchip(s.map(p => [p[0], p[2]])); return z => [x(z), y(z)]; };
+  // Feature lines, each half width and height by position along the car.
+  const crease = curve([[2.322,.630,.463],[2.15,.798,.508],[1.95,.900,.553],[1.86,.922,.576],[1.65,.945,.625],[1.45,.955,.656],[1.2,.957,.670],[.9,.952,.679],[.3,.948,.728],[-.325,.943,.786],[-.8,.952,.822],[-1.1,.956,.842],[-1.38,.946,.854],[-1.6,.914,.851],[-1.77,.872,.838]]);
+  const lower = curve([[2.272,.655,.264],[2.1,.825,.264],[1.85,.940,.265],[1.45,.952,.258],[1.03,.952,.253],[.4,.955,.268],[-.17,.957,.297],[-.6,.958,.345],[-1.0,.956,.411],[-1.4,.952,.484],[-1.725,.948,.553]]);
+  const crest = curve([[2.322,.630,.463],[2.15,.722,.556],[1.98,.768,.642],[1.79,.790,.729],[1.57,.800,.785],[1.385,.798,.798],[1.285,.815,.796],[.9,.838,.786],[.56,.848,.788],[.2,.848,.815],[-.32,.838,.862],[-.6,.803,.893],[-.83,.738,.926]]);
+  const window = curve([[1.385,.798,.798],[1.285,.815,.796],[1.18,.778,.822],[.884,.716,.914],[.73,.677,.955],[.448,.642,1.044],[.25,.625,1.074],[.05,.617,1.084],[-.35,.622,1.070],[-.7,.626,1.036],[-.965,.622,1.004],[-1.25,.640,.965],[-1.557,.678,.912],[-1.653,.700,.898]]);
+  const roofEdge = curve([[1.80,.520,.684],[1.72,.606,.733],[1.55,.692,.768],[1.385,.785,.802],[1.165,.735,.862],[.873,.680,.955],[.56,.625,1.045],[.3,.590,1.092],[.05,.572,1.114],[-.25,.561,1.120],[-.52,.553,1.107],[-.8,.550,1.074],[-1.04,.552,1.036],[-1.3,.557,.993],[-1.557,.562,.950]]);
+  const bonnetEdge = curve([[1.80,.520,.684],[2.0,.506,.610],[2.2,.468,.516],[2.340,.435,.437]]);
+  const spine = pchip([[1.85,.688],[1.6,.766],[1.385,.838],[1.1,.924],[.8,1.004],[.5,1.074],[.25,1.112],[0,1.129],[-.25,1.133],[-.52,1.121],[-.8,1.089],[-1.04,1.052],[-1.3,1.008],[-1.557,.962]].reverse());
+  const inside = z => z > 1.80 ? bonnetEdge(z) : roofEdge(z);
+  // Round each wheel the flank swells out to meet the arch.
+  const swell = (z, y) => { let w = 0; for (const [az, a] of [[1.45,.040],[-1.38,.048]]) { const d = Math.hypot(z - az, y - .365) / .385; w = Math.max(w, a * smoothstep(2.0, 1.0, d)); } return w; };
+  const mix = (a, b, t, bow = 0) => [lerp(a[0], b[0], t) + bow * 4 * t * (1 - t), lerp(a[1], b[1], t)];
+  const flank = (z, t) => { const p = mix(crease(z), lower(z), t, .010); p[0] += swell(z, p[1]) * Math.min(1, t * 5); return [p[0], p[1], z]; };
+  const shoulder = (z, t) => { const p = mix(crease(z), crest(z), t, .008); return [p[0], p[1], z]; };
+  // The nose in plan, and how far the dark fascia stands behind its edge at each height.
+  const nose = x => { const a = Math.abs(x), k = clamp((a - .435) / .195); return a <= .435 ? [x, .449 - .012 * (a / .435) ** 2, 2.348 - .008 * (a / .435) ** 2] : [x, lerp(.437, .463, k), lerp(2.340, 2.322, k)]; };
+  const mask = tabDown([[.460,0],[.437,-.002],[.415,-.006],[.340,-.050],[.292,-.075],[.272,-.120],[.202,-.095],[.176,-.020],[.166,.035],[.150,.030],[.102,-.100],[.090,-.30]]);
+  const tail = tabDown([[1.0,-2.02],[.860,-2.080],[.845,-2.085],[.822,-2.085],[.808,-2.056],[.740,-2.050],[.728,-2.112],[.700,-2.118],[.560,-2.052],[.545,-2.045],[.500,-2.030],[.120,-2.030],[.09,-1.8]]);
+  function tabDown(k) { return y => { if (y >= k[0][0]) return k[0][1]; for (let i = 1; i < k.length; i++) if (y >= k[i][0]) return lerp(k[i - 1][1], k[i][1], (k[i - 1][0] - y) / (k[i - 1][0] - k[i][0])); return k.at(-1)[1]; }; }
+  function side(z, y) {
+    const c = crease(clamp(z, -1.77, 2.322)); let w;
+    if (y <= c[1]) { const l = lower(clamp(z, -1.725, 2.272)); if (y < l[1]) w = l[0] + (z > 1.835 ? 0 : swell(z, l[1])) + .004; else w = flank(clamp(z, -1.765, 2.272), clamp((c[1] - y) / (c[1] - l[1])))[0]; }
+    else {
+      const k = crest(clamp(z, -.83, 2.322)), e = window(clamp(z, -1.653, 1.385)), t = inside(clamp(z, -1.557, 2.340));
+      if (z > -.83 && y <= k[1]) w = shoulder(z, clamp((y - c[1]) / Math.max(.004, k[1] - c[1])))[0];
+      else { const a = z > 1.385 ? k : z > -.83 ? k : c, b = z > 1.385 ? t : e; w = y <= b[1] || z > 1.385 ? lerp(a[0], b[0], clamp((y - a[1]) / Math.max(.004, b[1] - a[1]))) : lerp(b[0], t[0], clamp((y - b[1]) / Math.max(.004, t[1] - b[1]))); }
+    }
+    if (z > 2.2) { const f = z - mask(y); if (f > 2.348) return 0; if (f > 2.340) w = Math.min(w, .435 * Math.sqrt((2.348 - f) / .008)); else if (f > 2.322) w = Math.min(w, lerp(.630, .435, (f - 2.322) / .018)); }
+    if (z < -1.77) { const r = tail(y); if (z < r) return 0; w = Math.min(w, lerp(.808, .872, clamp((z + 2.05) / .28))) * Math.pow(Math.max(0, 1 - Math.pow(clamp((r + .03 - z) / .03), 6)), .2); }
+    return w;
+  }
+  function roof(z, x = 0) { const e = inside(clamp(z, -1.557, 1.80)), c = spine(clamp(z, -1.557, 1.85)); return [e[0], c - (c - e[1]) * clamp(Math.abs(x) / e[0]) ** 2]; }
+  // The real upper surface, for stripes and anything else laid along the car.
+  const top = (z, x) => { if (z > 1.81) { let t = 0, e, a; for (let i = 0; i < 4; i++) { e = bonnetEdge(lerp(1.80, 2.340, t)); a = 1 - clamp(Math.abs(x) / e[0]) ** 2; t = clamp((z - 1.80 - .055 * a) / (.540 - .047 * a)); } return bonnetEdge(lerp(1.80, 2.340, t))[1] + .012 * a; } return z > -1.557 ? roof(z, x)[1] : lerp(.962, .846, clamp((-1.557 - z) / .528)) - .010; };
+  const plan = z => z > 2.27 ? clamp((2.385 - z) / .115) ** .4 * .68 : z < -1.9 ? .86 : side(z, .5);
+  const rows = zs => zs.map(z => { const e = inside(z), c = spine(z); return [z, c, z, e[1], e[0]]; });
+  return { side, plan, roof, top, crease, lower, crest, window, roofEdge, bonnetEdge, spine, inside, flank, shoulder, nose, mask, tail, backRows: rows([-1.72,-1.557,-1.3,-1.04]), frontRows: rows([1.385,1.1,.8,.5]), build: (...a) => kilatShell(...a) };
+})();
+function kilatShell(gOp, gGl, inner, hi, C, lod = hi ? 0 : 1) {
+  const S = KILAT, R = S.archR, { crease, lower, crest, window, roofEdge, bonnetEdge, spine, inside, flank, shoulder, nose } = C, far = lod > 1;
+  const paint = {g:gOp,c:C_WHITE,m:MAT_PAINT,inner:C_INT}, glass = {g:gGl,c:C_GLASS,m:MAT_GLASS}, gloss = {g:gOp,c:[.020,.021,.024],m:mat(NOTEX,.20),inner:C_INT}, line = {g:gOp,c:[.03,.032,.035],m:MAT_RUBBER,inner:C_INT};
+  const body = {...paint, inner: null}, arch = Z => i => { const a = Math.max(Z[i], Z[i + 1]), b = Math.min(Z[i], Z[i + 1]); for (const az of [S.axleF, S.axleR]) if (a > az - R - .001 && b < az + R + .001) return {tile:T_ARCH, uv:p => [(p[2] - az) / R, (p[1] - S.wheelY) / R]}; return null; };
+  // One skin on each side of the car, faced towards out.
+  const skin = (P, out, cls, zone = null) => {
+    const N = gridNormals(P, false), n = N[P.length >> 1][P[0].length >> 1], flip = n[0] * out[0] + n[1] * out[1] + n[2] * out[2] < 0, nk = P[0].length;
+    for (const s of [-1, 1]) { const turn = flip !== (s < 0), Q = P.map(r => { const q = r.map(([x, y, z]) => [s * x, y, z]); return turn ? q.reverse() : q; }); emitGrid(Q, false, (i, k) => cls(i, turn ? nk - 2 - k : k), inner, zone); }
+  };
+  const steps = (a, b, n) => Array.from({length: n + 1}, (_, i) => lerp(a, b, i / n)), F1 = S.axleF + R * 1.004, F0 = S.axleF - R * 1.004, R1 = S.axleR + R * 1.004;
+  const zs = hi ? [2.255,2.17,2.05,1.93,...steps(F1, F0, 12),.93,.75,.55,.35,.15,-.05,-.25,-.45,-.65,-.82,...steps(R1, -1.70, 11)] : far ? [2.2,F1,S.axleF,F0,.6,-.2,R1,S.axleR,-1.70] : [2.24,2.0,F1,1.65,S.axleF,1.25,F0,.4,-.3,R1,-1.2,S.axleR,-1.55,-1.70];
+  const T = steps(0, 1, hi ? 7 : far ? 1 : 3);
+  // Lower flank, from the shoulder line to the dark sill, closed by raked edges at both ends.
+  const endA = T.map(t => { const p = flank(lerp(2.322, 2.272, t), t); return [lerp(.630, .655, t), lerp(.463, .264, t), p[2]]; }), slant = t => t < .62 ? [lerp(.872, .918, t / .62), lerp(.838, .645, t / .62), lerp(-1.77, -1.890, t / .62)] : [lerp(.918, .994, (t - .62) / .38), lerp(.645, .553, (t - .62) / .38), lerp(-1.890, -1.722, (t - .62) / .38)];
+  const Zf = [2.30, ...zs, -1.8];
+  skin([endA, ...zs.map(z => T.map(t => flank(z, t))), T.map(slant)], [1,0,0], (i, k) => Zf[i] < .95 && Zf[i] > -1.0 ? paint : body, arch(Zf));
+  // Upper shoulder: outer face of the wing, then the ledge under the glass.
+  const U = steps(0, 1, hi ? 4 : far ? 1 : 2), zu = zs.filter(z => z > -.80), Zu = [2.322, ...zu, -.83];
+  skin([U.map(() => [.630, .463, 2.322]), ...zu.map(z => U.map(t => shoulder(z, t))), U.map(t => shoulder(-.83, t))], [.7,.7,0], i => Zu[i] < 1.3 ? paint : body, arch(Zu));
+  // Behind the side glass the shoulder climbs into a buttress.
+  const zb = hi ? [-.83,-.875,-.92,-.965,-1.05,-1.15,-1.25,-1.35,-1.45,-1.55,-1.62] : [-.83,-.965,-1.25,-1.55];
+  const rim = z => { if (z > -.965) { const t = (z + .83) / -.135; return [lerp(.738, .622, t), lerp(.926, 1.004, t)]; } return window(z); };
+  skin([...zb.map(z => U.map(t => { const a = crease(z), b = rim(z); return [lerp(a[0], b[0], t) + .010 * 4 * t * (1 - t), lerp(a[1], b[1], t), z]; })), U.map(t => [lerp(.872, .700, t), lerp(.838, .898, t), lerp(-1.77, -1.653, t)])], [.7,.7,0], () => paint);
+  // The white rail over the doors runs on into the top of the buttress.
+  const zr = hi ? [1.385,1.33,1.285,1.18,1.03,.884,.73,.59,.448,.3,.15,0,-.17,-.35,-.52,-.7,-.85,-.965,-1.1,-1.25,-1.4,-1.5] : far ? [1.385,1.285,.884,.448,-.35,-.965,-1.4] : [1.385,1.285,1.18,.884,.6,.3,-.05,-.4,-.7,-.965,-1.25,-1.5];
+  const V = hi ? [0,.5,1] : [0,1];
+  skin([...zr.map(z => V.map(t => { const a = window(z), b = roofEdge(z); return [lerp(a[0], b[0], t) + .003 * 4 * t * (1 - t), lerp(a[1], b[1], t) + .003 * 4 * t * (1 - t), z]; })), V.map(t => [lerp(.700, .562, t), lerp(.898, .950, t), lerp(-1.653, -1.557, t)])], [.5,.85,0], () => paint);
+  // Inner face of the wing, falling to the bonnet and the dark cowl.
+  const zi = hi ? [2.255,2.18,2.1,2.0,1.9,1.8,1.72,1.64,1.55,1.47,1.41] : far ? [2.1,1.8,1.55] : [2.2,2.0,1.8,1.72,1.55];
+  skin([U.map(t => [lerp(.630, .435, t), lerp(.463, .437, t), lerp(2.322, 2.340, t)]), ...zi.map(z => U.map(t => { const a = crest(z), b = inside(z); return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), z]; })), U.map(t => [lerp(.798, .785, t), lerp(.798, .802, t), 1.385])], [0,1,0], () => body);
+  // Bonnet, with a curved rear edge and the nose in plan.
+  const W = steps(-1, 1, hi ? 12 : far ? 2 : 6), sheet = (P, cls) => { const N = gridNormals(P, false); emitGrid(N[P.length >> 1][P[0].length >> 1][1] < 0 ? P.map(r => r.slice().reverse()) : P, false, cls, inner); };
+  const bz = steps(0, 1, hi ? 7 : far ? 1 : 3);
+  sheet(bz.map(t => W.map(u => { const a = 1 - u * u, z = lerp(1.80 + .055 * a, 2.340 + .008 * a, t), e = bonnetEdge(lerp(1.80, 2.340, t)); return [u * e[0], e[1] + .012 * a, z]; })), () => body);
+  // Cowl, screen, roof panel and fastback are one continuous dark skin.
+  const zg = hi ? [1.80,1.74,1.66,1.58,1.50,1.385,1.25,1.1,.95,.8,.65,.5,.38,.32,.2,.05,-.1,-.25,-.40,-.46,-.6,-.75,-.9,-1.04,-1.2,-1.35,-1.47,-1.557] : far ? [1.80,1.55,1.385,1.285,.884,.448,-.35,-.965,-1.4,-1.557] : [1.80,1.55,1.385,1.285,1.18,.884,.6,.3,-.05,-.4,-.7,-.965,-1.25,-1.5,-1.557];
+  const Wg = hi ? [-1,-.97,-.8,-.6,-.4,-.2,0,.2,.4,.6,.8,.97,1] : W, nw = Wg.length;
+  sheet(zg.map(z => Wg.map(u => { const e = inside(z), c = spine(z), k = smoothstep(1.45, 1.80, z); return [u * e[0], lerp(c, e[1], u * u) - .004 * k, z + .055 * k * (1 - u * u)]; })), (i, k) => {
+    const a = zg[i], b = zg[i + 1];
+    if (hi && (k === 0 || k === nw - 2)) return line;
+    return a <= 1.58 && b >= (hi ? .37 : -.41) || hi && a <= .33 && b >= -.41 ? glass : gloss;
+  });
+  // Side glass: two light frames ahead of the door and two behind it.
+  const cut = hi ? [[1.285,1.285],[1.18,1.0],[1.05,.76],[.935,.58],[.815,.438],[.803,.426],[.716,.359],[.704,.347],[.45,.13],[.15,-.10],[-.165,-.312],[-.177,-.324],[-.300,-.418],[-.312,-.430],[-.50,-.62],[-.68,-.80],[-.83,-.965]] : far ? [[1.285,1.285],[1.10,.884],[.82,.448],[.0,-.35],[-.83,-.965]] : [[1.285,1.285],[1.22,1.18],[1.08,.884],[.9,.6],[.6,.3],[.2,-.05],[-.25,-.4],[-.55,-.7],[-.83,-.965]];
+  const G = hi ? [0,.045,.3,.55,.8,.955,1] : [0,.5,1];
+  skin(cut.map(([a, b]) => G.map(t => { const p = crest(a), q = window(b); return [lerp(p[0], q[0], t) - .004 + .012 * 4 * t * (1 - t), lerp(p[1], q[1], t), lerp(a, b, t)]; })), [1,.3,0], (i, k) => hi && (k === 0 || k === G.length - 2 || i === 4 || i === 6 || i === 10 || i === 12) ? line : glass);
+}
 // Ring points for a body whose sides follow a width function. More of them go on the
 // flanks than a plain superellipse would give, because that is where the shape is.
 function sliceRing(S, p, th) {
@@ -2862,7 +3081,7 @@ function sliceRing(S, p, th) {
 // Glasshouse for a body with a width function. Saloons end in a flat rear screen.
 function sliceCabin(gOp, gGl, inner, hi, C) {
   const paint = {g:gOp,c:C_WHITE,m:MAT_PAINT,inner:C_INT}, glass = {g:gGl,c:C_GLASS,m:MAT_GLASS};
-  const rubber = {g:gOp,c:[.03,.032,.035],m:MAT_RUBBER,inner:C_INT}, gloss = {g:gOp,c:[.022,.023,.026],m:mat(NOTEX,.3),inner:C_INT};
+  const rubber = {g:gOp,c:[.03,.032,.035],m:MAT_RUBBER,inner:C_INT}, gloss = {g:gOp,c:[.022,.023,.026],m:mat(NOTEX,.3),inner:C_INT}, pillar = {...gloss,m:MAT_TRIM};
   const { side, levels, frontRows, backRows, rail, rear, roofC } = C;
   const rows = hi ? [0,1,2,3,4,5,6,7,8,9,10] : [0,2,4,6,8,10], nr = rows.length;
   const mirrored = (grid, sign, cls) => {
@@ -2881,7 +3100,7 @@ function sliceCabin(gOp, gGl, inner, hi, C) {
   for (const s of [-1,1]) mirrored(flank, s, (r, j) => {
     const i = rows[r];
     if (j < 3 || j === 14 || i === 0 && hi || i > 8 || !hi && i === 8) return paint;
-    if (j === 8 || j === 12) return j === 8 && C.saloon ? paint : gloss;
+    if (j === 8 || j === 12) return j === 8 && C.saloon && !C.darkB ? paint : C.darkB ? pillar : gloss;
     return i < 2 || i === 8 || rubberCol.includes(j) ? rubber : glass;
   });
   // Windscreen, with a black cowl below it. The A pillars stay in body colour.
@@ -2986,7 +3205,8 @@ function sedanCabin(gOp,gGl,inner,hi,d,bonnet) {
 // columns of the upper shell with them, keeping the wing and bonnet joined.
 const MERPATI_BONNET = [[.785,.667],[.908,.667],[1.24,.661],[1.6,.646],[1.81,.615],[2.012,.553],[2.095,.503],[2.145,.33],[2.165,.201]];
 const DATUK_BONNET = [[.756,.74],[.955,.761],[1.38,.749],[1.935,.732],[2.19,.718],[2.332,.705],[2.372,.605],[2.394,.493],[2.404,.358],[2.416,.313],[2.426,.282],[2.429,.224]];
-const HARIMAU_BONNET = [[.743,.674],[.862,.674],[1.4,.63],[1.876,.463],[2.138,.328],[2.163,.314],[2.177,.275]];
+const GAJAH_BONNET = [[1.735,.735],[1.80,.770],[1.90,.785],[2.00,.768],[2.10,.705],[2.18,.620],[2.24,.535],[2.275,.470],[2.31,.40],[2.338,.30],[2.355,.18]];
+const HARIMAU_BONNET = [[.93,.706],[1.10,.712],[1.35,.706],[1.60,.690],[1.80,.662],[1.92,.628],[1.99,.585],[2.03,.500],[2.055,.400],[2.07,.250]];
 function sedanBonnetRing(S, p, ring, edge, outline) {
   const z = ring[0][2], mid = ring.length / 4;
   const j = Math.max(1, outline.findIndex(v => v[0] >= z));
@@ -3008,6 +3228,7 @@ function sedanBonnetRing(S, p, ring, edge, outline) {
 function buildBody(S, opt) {
   const { gOp, gGl, inner, nSt, ghN } = opt;
   const M=S.project001?(inner?48:16):opt.M;
+  if (S.d.kilat) { kilatShell(gOp, gGl, inner, !!opt.seals, S.d.cabin, opt.seals ? 0 : opt.nSt < 10 ? 2 : 1); return; }
   // lower body
   const stations = bodyStations(S, nSt, opt.nArch || 9);
   // The final narrow strip closes the nose. Keep its exact endpoint even when
@@ -3015,7 +3236,7 @@ function buildBody(S, opt) {
   if (!S.project001 && stations.at(-1) !== S.front) stations.push(S.front);
   const hoodStart=S.ghZ1+.04, hoodEnd=S.front-.16;
   const bonnet = S.d.cabin && opt.bonnet;
-  const outline = S.d.datukStock ? DATUK_BONNET : S.d.evo ? HARIMAU_BONNET : S.d.tupai ? TUPAI_BONNET : S.d.pelanduk ? pelandukBonnet(S) : MERPATI_BONNET;
+  const outline = S.d.datukStock ? DATUK_BONNET : S.d.evo ? HARIMAU_BONNET : S.d.gajah ? GAJAH_BONNET : S.d.tupai ? TUPAI_BONNET : S.d.pelanduk ? pelandukBonnet(S) : MERPATI_BONNET;
   const edge = Math.round(M * .16);
   if (bonnet) {
     for (const [z] of [outline[0], ...outline.slice(S.d.datukStock || S.side ? -6 : -3)]) {
@@ -3040,7 +3261,7 @@ function buildBody(S, opt) {
     }
   }
   // which cut-out each band of the shell carries: a wheel arch, or (full-detail cars only) the lamps at either end
-  const R = S.archR, d = S.d, cutF = opt.lampCut && !d.datukStock && !S.project001 && d.head.ra ? d.head : null, cutB = opt.lampCut && !d.datukStock && !d.evo && d.tail.ra ? d.tail : null;
+  const R = S.archR, d = S.d, cutF = opt.lampCut && !d.datukStock && !S.project001 && d.head.ra ? d.head : null, cutB = opt.lampCut && !d.datukStock && d.tail.ra ? d.tail : null;
   const zone = i => {
     const zm = (zs[i] + zs[i + 1]) / 2, az = archNear(S, zm);
     if (az !== null) return { tile: T_ARCH, uv: p => [(p[2] - az) / R, (p[1] - S.wheelY) / R] };
@@ -3061,7 +3282,7 @@ function buildBody(S, opt) {
   }, null, zone);
   if (S.project001) project001Nose(gOp,P.at(-1));
   if (d.cabin) {
-    if (S.side) sliceCabin(gOp, gGl, inner, !!opt.seals, d.cabin);
+    if (S.side) (d.cabin.build || sliceCabin)(gOp, gGl, inner, !!opt.seals, d.cabin);
     else sedanCabin(gOp, gGl, inner, !!opt.seals,d,bonnet);
     return;
   }
@@ -3211,12 +3432,12 @@ function merpatiWheelCover(g, hw, rim, color, hi) {
 function buildWheel(S, hi) {
   const R = S.wheelR, W = S.tireW, style = S.d.wheel;
   const splitRim = S.d.datukStock && style === 'multi';
-  const hw = W / 2, rim = R * (splitRim ? .707 : style === 'steel' ? 0.58 : 0.63), tyreC = [0.035, 0.035, 0.038];
+  const hw = W / 2, rim = R * (style === 'kilat' ? .80 : splitRim || style === 'evo' || style === 'gajah' ? .707 : style === 'steel' ? 0.58 : 0.63), tyreC = [0.035, 0.035, 0.038];
   const silver = [0.66, 0.67, 0.69], rimM = mat(NOTEX, 0.26, 1, 0), RC = S.rimC;
   const plainTyre = (g, seg) => lathe(g, [[hw * 0.86, rim + 0.005], [hw * 0.98, rim + 0.025], [hw * 1.03, R * 0.8], [hw * 0.98, R * 0.93], [hw * 0.82, R * 0.985], [hw * 0.45, R], [0, R], [-hw * 0.45, R], [-hw * 0.82, R * 0.985], [-hw * 0.98, R * 0.93], [-hw * 1.03, R * 0.8], [-hw * 0.98, rim + 0.025], [-hw * 0.86, rim + 0.005]], seg, tyreC, MAT_RUBBER);
   if (!hi) { // baked into the low-detail car meshes
     const g = new Geo(6000), seg = 12;
-    if (style === 'merpatiCover' || style === 'tupai' || style === 'pelanduk' || S.d.evo || S.d.datukStock) {
+    if (style === 'merpatiCover' || style === 'tupai' || style === 'pelanduk' || S.d.evo || S.d.gajah || S.d.kilat || S.d.datukStock) {
       // Six profile points keep the baked traffic wheels inexpensive.
       lathe(g, [[hw*.87,rim],[hw,R*.82],[hw*.78,R],[-hw*.78,R],[-hw,R*.82],[-hw*.87,rim]], seg, tyreC, MAT_RUBBER);
     } else plainTyre(g, seg);
@@ -3298,6 +3519,12 @@ function buildWheel(S, hi) {
     lathe(g, [[sx - 0.03, rim * 0.96], [sx - 0.006, rim * 0.93], [sx + 0.004, rim * 0.8], [sx - 0.004, rim * 0.5], [sx + 0.006, rim * 0.3]].reverse(), 36, RC || [0.78, 0.79, 0.8], mat(NOTEX, 0.22, 1, 0));
     for (let k = 0; k < 6; k++) { const a = k / 6 * TAU, r = rim * 0.64; cyl(g, [sx - 0.004, Math.cos(a) * r, Math.sin(a) * r], [sx + 0.0035, Math.cos(a) * r, Math.sin(a) * r], rim * 0.115, rim * 0.115, 12, [0.05, 0.05, 0.05], MAT_TRIM, true); }
     cyl(g, [sx - 0.004, 0, 0], [sx + 0.018, 0, 0], rim * 0.32, rim * 0.2, 18, [0.82, 0.83, 0.84], MAT_CHROME, true);
+  } else if (style === 'evo') {
+    harimauWheel(g, hg, R, hw, rim, RC || [.60,.61,.62], RC ? rimM : mat(NOTEX,.34,.75), lip, nuts);
+  } else if (style === 'kilat') {
+    kilatWheel(g, hg, R, hw, rim, RC || [.80,.81,.82], RC ? rimM : mat(NOTEX,.42,.12), lip, nuts);
+  } else if (style === 'gajah') {
+    gajahWheel(g, hg, R, hw, rim, RC || [.74,.75,.77], RC ? rimM : mat(NOTEX,.24,.85), lip, nuts);
   } else if (style === 'pelanduk') {
     pelandukWheel(g, hg, R, hw, rim, RC || [.62,.63,.64], RC ? rimM : mat(NOTEX,.42,.55), lip, nuts);
   } else if (style === 'tupai') {
@@ -3317,7 +3544,7 @@ function buildWheel(S, hi) {
 }
 function buildHub(S) {
   const g = new Geo(512), R = S.wheelR, hw = S.tireW / 2, own = S.d.caliper, c = own || [0.14, 0.14, 0.15];
-  const rim = R * (S.d.wheel === 'steel' ? 0.58 : 0.63), rd = Math.min(rim - 0.03, R * 0.56), m = mat(NOTEX, own ? 0.3 : 0.5, 0.2, 0);
+  const rim = R * (S.d.wheel === 'steel' ? 0.58 : S.d.wheel === 'kilat' ? .80 : S.d.wheel === 'evo' || S.d.wheel === 'gajah' ? .707 : 0.63), rd = Math.min(rim - 0.03, R * 0.56), m = mat(NOTEX, own ? 0.3 : 0.5, 0.2, 0);
   // a caliper wrapped over the upper rear edge of the disc, and the hub carrier behind it
   const span = own ? 0.5 : 0.34, rr = own ? 0.03 : 0.022, rc = rd + 0.006 - rr, n = 4;
   for (let j = 0; j < n; j++) {
@@ -3543,7 +3770,7 @@ function mirrorPod(g, cx, cy, cz, black = false, rounded = false) {
 }
 /* the visible edge of a wheel arch: a rolled lip in body colour, its return flange and the dark liner behind */
 function wheelArch(g, S, az, s, seg) {
-  const R = S.archR, wy = S.wheelY, a0 = -Math.asin(clamp((wy - S.botF(az) - 0.03) / R, 0, 0.92)), xin = s * (S.trackH - S.tireW / 2 - 0.05), rows = [], ao = [];
+  const R = S.archR, wy = S.wheelY, a0 = S.d.kilat ? az > 0 ? -.30 : -.02 : -Math.asin(clamp((wy - S.botF(az) - 0.03) / R, 0, 0.92)), xin = s * (S.trackH - S.tireW / 2 - 0.05), rows = [], ao = [];
   for (let i = 0; i <= seg; i++) {
     const a = a0 + (PI - 2 * a0) * i / seg, sa = Math.sin(a), ca = Math.cos(a), P = (r, x) => [x, wy + sa * r, az + ca * r];
     const xo = s * Math.max(halfWidthAt(S, az + ca * (R + 0.005), wy + sa * (R + 0.005)), Math.abs(xin) + 0.06);
@@ -3556,13 +3783,18 @@ function wheelArch(g, S, az, s, seg) {
   const linerC = [0.025, 0.025, 0.027]; // vertex AO: the inside of the lip looks at the tyre, not the sky
   for (let i = 0; i < seg; i++) for (let k = 0; k < 4; k++) {
     const A = rows[i], B = rows[i + 1];
-    quadN(g, [A.p[k], B.p[k], B.p[k + 1], A.p[k + 1]], [A.n[k], B.n[k], B.n[k + 1], A.n[k + 1]], k < 3 ? C_WHITE : linerC, k < 3 ? MAT_PAINT : MAT_UNDER, null, [ao[i][k], ao[i + 1][k], ao[i + 1][k + 1], ao[i][k + 1]]);
+    quadN(g, [A.p[k], B.p[k], B.p[k + 1], A.p[k + 1]], [A.n[k], B.n[k], B.n[k + 1], A.n[k + 1]], k < 3 ? S.d.kilat ? C_DARK : C_WHITE : linerC, k < 3 ? S.d.kilat ? MAT_TRIM : MAT_PAINT : MAT_UNDER, null, [ao[i][k], ao[i + 1][k], ao[i + 1][k + 1], ao[i][k + 1]]);
   }
-  obox(g, [xin, wy + (S.side ? .17 : 0.12), az], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.01, S.side ? .19 : 0.26, R - 0.012, [0.02, 0.02, 0.02], MAT_UNDER);
+  if (S.d.kilat) for (let i = 0; i < seg; i++) { const e = [i, i + 1].map(k => { const a = a0 + (PI - 2 * a0) * k / seg; return [xin, wy + Math.sin(a) * (R - .013), az + Math.cos(a) * (R - .013)]; }); quadO(g, e[0], e[1], [xin, wy - .12, e[1][2]], [xin, wy - .12, e[0][2]], [s, 0, 0], [.02, .02, .02], MAT_UNDER); }
+  else obox(g, [xin, wy + (S.d.gajah ? .19 : S.side ? .17 : 0.12), az], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.01, S.d.gajah ? .212 : S.side ? .19 : 0.26, R - 0.012, [0.02, 0.02, 0.02], MAT_UNDER);
 }
 /* low-detail cars: a dark five-sided box behind each arch opening */
 function wheelWell(g, S, az, s) {
   const R = S.archR + 0.004, yt = S.wheelY + R, yb = Math.max(S.botF(az) + 0.03, 0.12), xi = s * (S.trackH - S.tireW / 2 - 0.04), c = [0.022, 0.022, 0.024];
+  if (S.d.kilat) { // its wings are too low for a square box, so the well is a half disc
+    for (let i = 0; i < 6; i++) { const e = [i, i + 1].map(k => [xi, S.wheelY + Math.sin(k / 6 * PI) * R * .97, az + Math.cos(k / 6 * PI) * R * .97]); quadO(g, e[0], e[1], [xi, yb, e[1][2]], [xi, yb, e[0][2]], [s, 0, 0], c, MAT_UNDER); }
+    return;
+  }
   const xo = (z, y) => s * Math.max(halfWidthAt(S, z, y) - 0.012, Math.abs(xi) + 0.02), zf = az + R, zr = az - R, ym = S.wheelY + R * 0.55;
   quadO(g, [xi, yb, zr], [xi, yb, zf], [xi, yt, zf], [xi, yt, zr], [s, 0, 0], c, MAT_UNDER);
   quadO(g, [xi, yt, zr], [xi, yt, zf], [xo(az, yt - 0.02), yt, zf], [xo(az, yt - 0.02), yt, zr], [0, -1, 0], c, MAT_UNDER);
@@ -3969,191 +4201,6 @@ function datukDetails(g,S,hi,hazards,X) {
   }
 }
 
-// Harimau optics and bumper openings. Sample the body at each column to
-// follow its corners. Keep the illuminated sections on the normal lamp channels.
-// Swept lower valances. Use a common footprint through each corner so
-// the returns carry the painted lip right round to the arches.
-function harimauValance(g,S,front,hi) {
-  const sd=front?'F':'B',sg=front?1:-1;
-  const profile=front ? [[.146,-.06],[.148,.035],[.159,.058],[.184,.055],[.205,.033],[.223,-.006]]
-    : [[.163,-.067],[.17,.013],[.204,.037],[.26,.043],[.285,.031],[.296,-.006]];
-  for (const s of [-1,1]) {
-    const edge=[];
-    const n=hi?13:5;
-    for(let j=0;j<=n;j++)edge.push(surfPt(S,sd,s*.749*j/n,.35));
-    const end=edge.at(-1)[2];
-    for(let j=1;j<=n;j++)edge.push(surfPt(S,s>0?'L':'R',lerp(end,front?1.694:-1.561,j/n),.35));
-    const grid=profile.map(([y,d])=>edge.map(([x,,z],i)=>{
-      const a=edge[Math.max(i-1,0)],b=edge[Math.min(i+1,2*n)],dx=b[0]-a[0],dz=b[2]-a[2];
-      const f=d*s*sg/Math.hypot(dx,dz), rise=front ? .08*smoothstep(.67,.88,Math.abs(x)) : 0;
-      return [x-dz*f,y+rise*smoothstep(.16,.23,y),z+dx*f];
-    }));
-    for(let j=0;j<grid.length-1;j++){
-      const a=grid[j].at(-1),b=grid[j+1].at(-1);
-      quadO(g,a,b,[s*.73,b[1],b[2]],[s*.73,a[1],a[2]],[0,0,-sg],C_WHITE,MAT_PAINT);
-    }
-    if(s!==sg)grid.reverse();
-    emitGrid(grid,false,()=>({g,c:C_WHITE,m:MAT_PAINT}));
-  }
-}
-function harimauSill(g,s) {
-  const grid=[[-.834,.85],[-.771,.883],[-.687,.886],[-.60,.87],[.733,.87],[.808,.887],[.921,.888],[.964,.86]].map(([z,x])=>
-    [[.661,.172],[x-.025,.149],[x,.161],[x,.199],[x-.012,.212],[x-.017,.256],[.78,.266]].map(([w,y])=>[s*w,y,z]));
-  if(s<0)grid.reverse();
-  emitGrid(grid,false,()=>({g,c:C_WHITE,m:MAT_PAINT}));
-}
-function harimauTail(g,S,s,red,white,amber,hi) {
-  // Each row has independent inside and outside limits. The inner lamp
-  // follows the sloping boot cut. The outer one rolls onto the quarter.
-  const lines=[[.671,.327,.77],[.68,.333,.795],[.754,.363,.821],[.803,.387,.814],
-    [.862,.416,.79],[.881,.53,.761],[.932,.582,.709],[.96,.613,.635]];
-  const count=hi?12:5;
-  const grid=lines.map(([y,l,r])=>Array.from({length:count+1},(_,i)=>{
-    const t=i/count,x=s*lerp(l,r,1-(1-t)**1.5);
-    return vadd(surfPt(S,'B',x,y),surfN(S,'B',x,y),.013);
-  }));
-  if(s>0)for(const row of grid)row.reverse();
-  emitGrid(grid,false,(i,j)=>{
-    const col=s>0 ? count-1-j : j;
-    const [c,m]=i===0 ? [[.19,.013,.018],MAT_TRIM] : i===3 ? white : i>=4 && col>=Math.max(0,5-i)*Math.round(count*.24) ? amber : red;
-    return {g,c,m};
-  });
-  if(hi){
-    for(const y of [.815,.835,.855])surfLine(g,S,'B',[[s*.43,y],[s*.783,y]],.004,.018,[.49,.51,.54],MAT_CHROME);
-    surfLine(g,S,'B',[[s*.615,.959],[s*.453,.664],[s*.414,.602],[s*.391,.593],[0,.593]],.006,.02,[.065,.053,.05],MAT_TRIM);
-  }
-}
-
-function harimauDetails(g,S,hi,hazards,X) {
-  const d=S.d, dark=[[.025,.027,.032],MAT_TRIM], lensRed=[[.63,.018,.034],MTL],
-    amber=[[.98,.44,.045],hazards?mat(NOTEX,.2,.2,4):MAMB], white=[[.83,.86,.89],MRV],
-    steel=[[.47,.49,.51],mat(NOTEX,.35,.7)], paint=[C_WHITE,MAT_PAINT];
-  const panel=(side,cols,mats,lift=.012)=>merpatiPanel(g,S,side,cols,mats,lift,hi?2:1);
-  const mesh=hi?mat(T_MESH,.45,.2):MAT_TRIM;
-  const opening=cols=>merpatiPanel(g,S,'F',cols,[[[.034,.038,.042],mesh]],.012,hi?2:1,(x,y)=>[x*55,y*55]);
-  const mirror=(cols,s)=>cols.map(([x,...ys])=>[x*s,...ys]);
-  const h=d.head, f=d.fog;
-  for(const s of [-1,1]){
-    if(X) lampUnit({hi:g,sh:g,gl:X.gl},S,'F',s,h,'head');
-    else lens(g,S,'F',s*h.x,h.y,h.ra,h.rb,6,.015,[.86,.87,.9],MH,1,12);
-    panel('F',mirror([[.658,.56,.564,.698,.702],[.742,.562,.568,.694,.698],[.792,.565,.571,.673,.679],[.814,.567,.573,.636,.642]],s),[dark,amber,dark],.014);
-    opening(mirror([[.608,.246,.467],[.74,.245,.47],[.763,.282,.455],[.773,.332,.43]],s));
-    lens(g,S,'F',s*f.x,f.y,.127,.126,2,.01,...dark,hi?3:1,hi?26:10);
-    lens(g,S,'F',s*f.x,f.y,.114,.113,2,.016,...steel,hi?2:1,hi?26:10);
-    if(hi){
-      // A shallow silver reflector with a raised centre bulb and a rolled rim.
-      const reflector=mat(T_REFL,.21,.78,1);
-      const dish=[[.109,.024],[.104,.031],[.097,.031],[.085,.024],[.052,.018],[.025,.016],[.018,.028]].map(([r,z])=>
-        Array.from({length:24},(_,i)=>{
-          const a=TAU*i/24;
-          return [s*f.x+r*Math.cos(a),f.y+r*Math.sin(a),S.front+z];
-        }));
-      emitGrid(dish,true,i=>({g,c:i<2?steel[0]:[.84,.85,.8],m:i<2?steel[1]:reflector}));
-      ellip(g,s*f.x,f.y,S.front+.026,.02,.02,.015,[1,.95,.81],MH);
-    }else lens(g,S,'F',s*f.x,f.y,.1,.099,2,.022,[.89,.9,.87],mat(NOTEX,.26,.28,1),1,10);
-    harimauTail(g,S,s,lensRed,white,amber,hi);
-    if(hi) {
-      lens(g,S,s>0?'L':'R',.965,.665,.041,.017,3,.009,...amber,1,12);
-    }
-    // Twin tapered extractor openings in the bonnet.
-    const outer=t=>lerp(.32,.287,t);
-    surfStrip(g,s*.034,z=>s*outer((z-1.216)/.34),1.216,1.556,bonnetSurf(S),...dark,hi?6:2,hi?4:2,.009);
-    if(hi) for(let j=1;j<5;j++){
-      const z=1.216+.062*j;
-      surfStrip(g,s*.042,s*(outer(j/5)-.01),z,z+.012,bonnetSurf(S),[.113,.12,.13],MAT_TRIM,1,4,.012);
-    }
-  }
-  opening([[-.308,.69,.703],[-.268,.563,.701],[.268,.563,.701],[.308,.69,.703]]);
-  opening([[-.347,.24,.267],[-.305,.225,.462],[-.278,.225,.482],[.278,.225,.482],[.305,.225,.462],[.347,.24,.267]]);
-  if(hi){
-    for(let i=0;i<8;i++)slat(g,S,'F',-.291,.291,.249+i*.023,.004,.018,[.23,.245,.26],steel[1],6);
-    for(const s of [-1,1]){
-      panel('F',mirror([[.417,.169,.19],[.537,.169,.195],[.558,.177,.19]],s),[dark]);
-      surfLine(g,S,'T',HARIMAU_BONNET.slice(1,-2).map(([z,x])=>[z,s*x]),.005,.006,...dark);
-    }
-    slat(g,S,'B',-.738,.738,.562,.017,.018,...paint,18);
-    for(const [sd,y] of [['B',.914],['F',.632]]){
-      lens(g,S,sd,0,y,.036,.037,1.28,.016,[.62,.64,.66],MAT_CHROME,2,12);
-      lens(g,S,sd,0,y,.023,.029,1.28,.019,[.68,.014,.018],MAT_TRIM,2,12);
-    }
-    panel('B',[[-.446,.303,.31],[-.393,.302,.331],[.393,.302,.331],[.446,.303,.31]],[dark]);
-    for(const [a,b] of [[-.765,-.092],[-.048,.587]])for(let i=0;i<5;i++){
-      const point=t=>vadd(sedanSectionPoint(HARIMAU_FRONT[2],lerp(a,b,t)),[0,.007,.006]);
-      const p=point(i/5),q=point((i+1)/5),u=vnorm(vadd(q,p,-1)),n=[0,.85,.53];
-      obox(g,vadd(p,vadd(q,p,-1),.5),u,n,vnorm(vcross(u,n)),Math.hypot(...vadd(q,p,-1))/2+.001,.005,.007,...dark);
-    }
-  }
-  harimauValance(g,S,true,hi);
-  if(hi)harimauValance(g,S,false,hi);
-  for(const sd of ['F','B'])merpatiPlate(g,S,sd,sd==='F'?d.plateF:d.plateR,mat(T.misc,.4),d.plateOff,hi?6:1,plateUV(sd==='F'));
-  for(const s of [-1,1]){
-    const sd=s===1?'L':'R';
-    harimauSill(g,s);
-    if(!hi)continue;
-    const line=pts=>surfLine(g,S,sd,pts,.0045,.005,[.1,.1,.1],MAT_TRIM);
-    line([[.866,.225],[.873,.682],[.85,.783],[.808,.855]]);
-    line([[-.224,.224],[-.219,.693],[-.23,.91]]);
-    line([[-.725,.27],[-.731,.463],[-.802,.604],[-1.053,.78],[-1.146,.866],[-1.158,.963]]);
-    line([[-.755,.274],[.865,.274]]);
-    line([[1.731,.55],[1.93,.55],[frontZ(S,.8,.55),.55]]);
-    line([[-1.616,.57],[-1.91,.57],[rearZ(S,.805,.57),.57]]);
-    sideBand(g,S,sd,-.718,.873,()=>.523,()=>.539,...paint,16,.005,null,1);
-    for(const z of d.handles){
-      const y=S.topF(z)-.108;
-      lens(g,S,sd,z,y,.085,.024,5,.007,[.108,.106,.12],MAT_TRIM,1,12);
-      const q=surfPN(S,sd,z,y+.011);
-      obox(g,vadd(q.p,q.n,.015),[0,0,1],[0,1,0],q.n,.074,.012,.009,...paint);
-    }
-    for(const az of [S.axleR,S.axleF]){
-      // The overfender rolls back into the door skin beyond the arch lip.
-      let prev;
-      for(let j=0;j<=24;j++){
-        const a=lerp(-.395,PI+.395,j/24),sa=Math.sin(a),ca=Math.cos(a);
-        const strip=[[.366,.001],[.377,.024],[.399,.023],[.467,-.008]].map(([r,l])=>{
-          const z=az+ca*r,y=S.wheelY+sa*r;
-          return [s*(Math.max(halfWidthAt(S,z,y),.842)+l),Math.max(.17,y),z];
-        });
-        if(sa<.12)strip.push([s*.704,strip[3][1],strip[3][2]],[s*.704,strip[0][1],strip[0][2]]);
-        if(prev)for(let i=0;i<Math.min(prev.length,strip.length)-1;i++){
-          const n=p=>i>=3 ? [0,0,ca] : vnorm([s,(p[1]-S.wheelY)*(i===0?-2.7:1.05),(p[2]-az)*(i===0?-2.7:1.05)]);
-          const points=[prev[i],strip[i],strip[i+1],prev[i+1]];
-          quadN(g,points,points.map(n),...paint);
-        }
-        prev=strip;
-      }
-    }
-  }
-}
-
-// The swept wing towers flare forwards over the boot and outwards beneath the blade.
-function harimauWing(g,hi) {
-  const rows = [
-    [.964,.616,.102,-2.07,-1.505],[1.021,.64,.089,-2.114,-1.519],
-    [1.072,.686,.056,-2.13,-1.677],[1.107,.694,.043,-2.122,-1.756],
-    [1.143,.687,.033,-2.107,-1.784],[1.264,.652,.024,-2.056,-1.774],
-    [1.289,.642,.018,-2.038,-1.789],[1.296,.639,.012,-2.025,-1.811]
-  ];
-  for(const s of [-1,1]) {
-    const tower=(hi?rows:[rows[0],rows[3],rows[6]]).map(([y,x,w,b,f])=>{
-      const r=hi ? [[-1,b+.018],[-.72,b],[.72,b],[1,b+.018],[1,f-.018],[.72,f],[-.72,f],[-1,f-.018]] : [[-1,b],[1,b],[1,f],[-1,f]];
-      const pts=r.map(([u,z])=>[s*(x+w*u),y,z]);
-      return s>0 ? pts.reverse() : pts;
-    });
-    emitGrid(tower,true,()=>({g,c:C_WHITE,m:MAT_PAINT}));
-    const cap=tower.at(-1);
-    for(let i=1;i<cap.length-1;i+=2)quadN(g,[cap[0],cap[i],cap[i+1],cap[i+2]],Array(4).fill([0,1,0]),C_WHITE,MAT_PAINT);
-  }
-  const ca=Math.cos(.115),sa=Math.sin(.115);
-  obox(g,[0,1.256,-1.934],[1,0,0],[0,ca,sa],[0,-sa,ca],.649,.014,.108,C_WHITE,MAT_PAINT);
-  if(!hi)return;
-  // Raised deck below the wing with the centre stop light.
-  const deck=[-.625,-.51,-.225,0,.225,.51,.625].map(x=>{
-    const t=Math.abs(x)/.625,y=1.09-.06*t, z=-2.12+.052*t;
-    return [[x,.978,z],[x,y-.012,z],[x,y,z+.023],[x,1.016-.021*t,-1.828]];
-  });
-  emitGrid(deck,false,()=>({g,c:C_WHITE,m:MAT_PAINT}));
-  obox(g,[0,1.047,-2.124],[1,0,0],[0,1,0],[0,0,1],.181,.014,.006,[.56,.014,.012],MTL);
-}
 // Lamps that wrap a corner are laid out on level slices of the body. Each row runs
 // round the corner between two edges, so the outline stays smooth from every side.
 function tupaiSlice(S, y, front, a, b, steps) {
@@ -4545,11 +4592,515 @@ function pelandukBonnet(S) {
   const gap = pchip([[.88,.811],[1.21,.789],[1.48,.757],[1.70,.722],[1.79,.703]]);
   return pelandukHood ??= [.89,1.05,1.21,1.36,1.48,1.60,1.70,1.785].map(z => [z, halfWidthAt(S, z, gap(z))]).concat([[1.84,.60],[1.875,.30]]);
 }
+// The swept wing towers flare forwards over the boot and outwards beneath the blade.
+function harimauWing(g,hi) {
+  const rows = [
+    [1.000,.618,.104,-2.055,-1.52],[1.062,.632,.094,-2.085,-1.545],
+    [1.110,.668,.062,-2.105,-1.655],[1.145,.684,.046,-2.105,-1.735],
+    [1.180,.682,.035,-2.095,-1.772],[1.285,.652,.025,-2.050,-1.772],
+    [1.310,.643,.019,-2.032,-1.786],[1.319,.639,.013,-2.018,-1.806]
+  ];
+  for(const s of [-1,1]) {
+    const tower=(hi?rows:[rows[0],rows[3],rows[6]]).map(([y,x,w,b,f])=>{
+      const r=hi ? [[-1,b+.018],[-.72,b],[.72,b],[1,b+.018],[1,f-.018],[.72,f],[-.72,f],[-1,f-.018]] : [[-1,b],[1,b],[1,f],[-1,f]];
+      const pts=r.map(([u,z])=>[s*(x+w*u),y,z]);
+      return s>0 ? pts.reverse() : pts;
+    });
+    emitGrid(tower,true,()=>({g,c:C_WHITE,m:MAT_PAINT}));
+    const cap=tower.at(-1);
+    for(let i=1;i<cap.length-1;i+=2)quadN(g,[cap[0],cap[i],cap[i+1],cap[i+2]],Array(4).fill([0,1,0]),C_WHITE,MAT_PAINT);
+  }
+  const ca=Math.cos(.115),sa=Math.sin(.115);
+  obox(g,[0,1.280,-1.930],[1,0,0],[0,ca,sa],[0,-sa,ca],.649,.014,.108,C_WHITE,MAT_PAINT);
+  if(!hi)return;
+  // Raised deck below the wing with the centre stop light.
+  const deck=[-.625,-.51,-.225,0,.225,.51,.625].map(x=>{
+    const t=Math.abs(x)/.625,y=1.105-.045*t, z=-2.085+.052*t;
+    return [[x,.985,z],[x,y-.012,z],[x,y,z+.023],[x,1.058-.021*t,-1.80]];
+  });
+  emitGrid(deck,false,()=>({g,c:C_WHITE,m:MAT_PAINT}));
+  obox(g,[0,1.072,-2.090],[1,0,0],[0,1,0],[0,0,1],.181,.014,.006,[.56,.014,.012],MTL);
+}
+// Harimau bumpers are pressings of their own: height, reach, half width.
+const HARIMAU_BUMPER = {
+  F: { z0: 1.60, n: 3.4, rows: [[.604,2.050,.838],[.600,2.110,.858],[.590,2.160,.868],[.574,2.188,.873],[.552,2.200,.876],[.50,2.203,.877],[.44,2.202,.877],[.415,2.201,.877],[.385,2.199,.876],[.355,2.197,.876],[.330,2.196,.876],[.308,2.196,.877],[.292,2.205,.881],[.268,2.214,.886],[.246,2.212,.886],[.228,2.196,.882],[.216,2.150,.872],[.210,1.990,.84]] },
+  B: { z0: -1.58, n: 3.2, rows: [[.668,-2.085,.836],[.664,-2.128,.858],[.653,-2.155,.868],[.636,-2.168,.874],[.60,-2.172,.877],[.545,-2.168,.877],[.508,-2.155,.874],[.494,-2.132,.866],[.482,-2.126,.863],[.470,-2.134,.868],[.440,-2.150,.876],[.405,-2.150,.877],[.380,-2.138,.874],[.360,-2.105,.866],[.350,-2.03,.84]] }
+};
+// Rows of a bumper at one level: a point per distance from the centreline.
+function harimauBumperAt(front, x, y) {
+  const { z0, n, rows } = HARIMAU_BUMPER[front ? 'F' : 'B'];
+  let i = 1; while (i < rows.length - 1 && rows[i][0] > y) i++;
+  const [ya, Ea, Ta] = rows[i - 1], [yb, Eb, Tb] = rows[i], t = clamp((y - ya) / (yb - ya)), E = lerp(Ea, Eb, t), T = lerp(Ta, Tb, t);
+  return [x, y, z0 + (E - z0) * Math.pow(Math.max(0, 1 - Math.pow(Math.min(1, Math.abs(x) / T), n)), 1 / n)];
+}
+function harimauBumper(g, S, front, hi) {
+  const { z0, n, rows } = HARIMAU_BUMPER[front ? 'F' : 'B'], d = front ? 1 : -1, axle = front ? S.axleF : S.axleR, R = S.archR + .006;
+  const keep = front ? [0,2,4,8,13,15,17] : [0,2,4,6,8,11,14], use = hi ? rows : rows.filter((_, i) => keep.includes(i));
+  const turn = hi ? [0,.05,.12,.22,.32,.42,.52,.61,.70,.78,.86,.93,1] : [0,.22,.5,.75,1], run = hi ? 9 : 2;
+  const P = use.map(([y, E, T]) => {
+    const half = [], h0 = clamp(y - S.wheelY, -R + .02, R - .02), zend = axle + d * Math.sqrt(R * R - h0 * h0), past = (zend - z0) * d;
+    const stop = past > 0 ? Math.acos(Math.pow(past / ((E - z0) * d), n / 2)) : PI / 2; // the wing side ends at the wheel arch
+    const put = (x, z) => {
+      let h = y, w = x; const back = smoothstep(.62, .84, x); // 0 at the end, 1 beside the wheel
+      if (!front) h -= smoothstep(.52, .36, y) * .085 * clamp((z + 2.0) / .42); // the skirt drops towards the wheel
+      else if (y > .24) w += .017 * back * smoothstep(.008, -.016, y - lerp(.29, .425, smoothstep(1.98, 1.66, z)));  // a winglet kicks up into the arch
+      half.push([w, h, z]);
+    };
+    for (let i = 0; i < turn.length + (past > 0 ? run : 0); i++) { const f = i / (turn.length - 1 + run) * (turn.length - 1), k = Math.floor(f), a = (past > 0 ? lerp(turn[k], turn[Math.min(k + 1, turn.length - 1)], f - k) : turn[i]) * stop; put(T * Math.pow(Math.sin(a), 2 / n), z0 + (E - z0) * Math.pow(Math.max(0, Math.cos(a)), 2 / n)); }
+    if (past <= 0) for (let i = 1; i <= run; i++) put(T, lerp(z0, zend, i / run));
+    return half.slice(1).reverse().map(([x, a, b]) => [-x, a, b]).concat(half);
+  });
+  const N = gridNormals(P, false), m = P[0].length >> 1, r = use.length >> 1, flip = N[r][m][2] * d < 0;
+  emitGrid(flip ? P.map(q => q.slice().reverse()) : P, false, () => ({g, c:C_WHITE, m:MAT_PAINT, ao:p => lerp(.6, 1, smoothstep(.16, .42, p[1]))}));
+}
+// A patch lying on a bumper. Columns are [distance from the centreline, lower edge, upper edge].
+function harimauPatch(g, front, s, cols, c, m, lift, hi, mesh = false) {
+  const n = hi ? 4 : 1, X = [];
+  for (let i = 1; i < cols.length; i++) for (let j = i > 1 ? 1 : 0; j <= n; j++) X.push(cols[i].map((v, k) => lerp(cols[i - 1][k], v, j / n)));
+  const nv = hi ? 5 : 2, rows = Array.from({length: nv + 1}, (_, v) => X.map(([x, a, b]) => harimauBumperAt(front, x, lerp(a, b, v / nv))));
+  if (!mesh || !hi) { tupaiSkin(g, rows, s, () => lift, () => ({g, c, m})); return; }
+  const N = gridNormals(rows, false), out = N[nv >> 1][X.length >> 1][2] * (front ? 1 : -1) > 0 ? 1 : -1;
+  let P = rows.map((r, i) => r.map((p, j) => { const q = vadd(p, N[i][j], out * lift); return [s * q[0], q[1], q[2]]; }));
+  if ((out < 0) !== (s < 0)) P = P.map(r => r.slice().reverse());
+  emitGrid(P, false, () => ({g, c, m}), null, () => ({tile:T_MESH, uv:p => [p[0] * 50, p[1] * 50]}));
+}
+// Blistered arches: a rolled lip, a full shoulder and a soft fade back into the panel.
+function harimauFlare(g, S, az, s, hi) {
+  const bands = hi ? [[.371,-.022],[.372,.018],[.380,.029],[.396,.034],[.422,.035],[.446,.032],[.464,.024],[.478,.011],[.490,-.004]] : [[.371,.0],[.385,.030],[.440,.033],[.490,-.004]];
+  const n = hi ? 40 : 10, front = az > 0, low = r => Math.asin(.110 / r);
+  const grid = bands.map(([r, l]) => Array.from({length: n + 1}, (_, i) => {
+    const a0 = front ? .60 : -low(r), a1 = front ? PI + low(r) : PI - 1.12, a = lerp(a0, a1, i / n), fade = smoothstep(0, front ? .55 : .85, front ? a - a0 : a1 - a), z = az + Math.cos(a) * r, y = Math.max(.205, S.wheelY + Math.sin(a) * r);
+    const zz = front ? Math.min(z, 1.60) : Math.max(z, -1.58); // over the bumpers the arch keeps its own width
+    return [lerp(S.side(z, y), Math.max(S.side(zz, y), .836), smoothstep(0, .6, fade)) + lerp(Math.min(l, .004), l, fade) + (y < .28 ? .012 * (.28 - y) / .08 : 0), y, z];
+  }));
+  tupaiSkin(g, grid, s, () => 0, () => ({g, c:C_WHITE, m:MAT_PAINT, ao:p => lerp(.6, 1, smoothstep(.16, .5, p[1]))}));
+}
+function harimauSill(g, S, s, hi) {
+  const zs = hi ? [-.74,-.66,-.55,-.2,.2,.55,.70,.80,.90] : [-.66,.70], arch = y => Math.sqrt(.3725 ** 2 - (y - S.wheelY) ** 2);
+  const grid = [[.70,.172],[-.018,.168],[0,.182],[.002,.215],[-.010,.232],[-.020,.262],[-.036,.292],[-.052,.300]].map(([w, y]) => [S.axleR + arch(y), ...zs, S.axleF - arch(y)].map(z => {
+    const x = lerp(.874, .861, Math.max(smoothstep(-.62, -.76, z), smoothstep(.76, .92, z)));
+    return [w > .5 ? w : x + w, y, z];
+  }));
+  tupaiSkin(g, grid, s, () => 0, () => ({g, c:C_WHITE, m:MAT_PAINT, ao:p => lerp(.55, 1, smoothstep(.16, .3, p[1]))}));
+}
+// Clear lamps swept back into an amber corner.
+function harimauHeadlamp(g, S, s, hi, X, hazards) {
+  const ys = hi ? [.618,.624,.645,.668,.690,.706,.712] : [.618,.665,.712], n = hi ? 12 : 3;
+  const main = ys.map(y => { const a = lerp(.338, .362, (y - .618) / .094); return pelandukRow(S, y, true, Array.from({length: n + 1}, (_, i) => lerp(a, .592, i / n))); });
+  const wrap = ys.map(y => { const k = (y - .618) / .094, za = frontZ(S, .66, y), zb = lerp(1.745, 1.765, k) + .012 * Math.abs(2 * k - 1); return pelandukRow(S, y, true, [.598,.62,.64,.66]).concat([.25,.5,.75,.93,1].map(t => pelandukRow(S, y, true, [{z: lerp(za, zb, t)}])[0])); });
+  const frame = {g, c:[.05,.052,.056], m:MAT_TRIM}, silver = {g, c:[.62,.64,.66], m:mat(NOTEX,.34,.35)}, am = hazards ? mat(NOTEX,.2,.2,4) : MAMB;
+  const amber = {g, c:[.93,.38,.04], m:am};
+  if (!hi) { tupaiSkin(g, main, s, () => .018, () => ({g, c:[.80,.83,.87], m:MH})); tupaiSkin(g, wrap, s, () => .018, () => amber); return; }
+  const rim = (G, i, j) => i === 0 || j === 0 || i === G.length - 2 || j === G[0].length - 2;
+  tupaiSkin(g, main, s, () => .004, (i, j) => rim(main, i, j) ? frame : silver);
+  tupaiSkin(g, wrap, s, tupaiEdge(ys.length, wrap[0].length, .012, .002), (i, j) => rim(wrap, i, j) ? frame : amber);
+  lens(g, S, 'F', s * .420, .665, .046, .036, 3, .008, [.86,.88,.90], MH, 2, 20);
+  lens(g, S, 'F', s * .515, .665, .052, .037, 2.6, .008, [.88,.90,.92], MH, 2, 22);
+  lens(g, S, 'F', s * .515, .665, .021, .020, 2, .011, [.96,.97,.98], MH, 1, 16);
+  if (X) tupaiSkin(X.gl, main, s, tupaiEdge(main.length, main[0].length, .015, .004), () => ({g:X.gl, c:[.93,.95,.97], m:mat(T_LENS,.05), ao:() => .20}));
+}
+// Tail lamps: red below, amber on the shoulder, a clear strip between, following the boot cut.
+function harimauTail(g, S, s, hi, far) {
+  const L = [[.772,.318,-1.900],[.779,.322,-1.896],[.815,.337,-1.893],[.852,.352,-1.897],[.872,.360,-1.902],[.900,.371,-1.911],[.928,.383,-1.922],[.936,.520,-1.927],[.952,.531,-1.934],[.968,.541,-1.942],[.980,.549,-1.950],[.985,.553,-1.954]];
+  const rows = hi ? L : [L[0],L[3],L[6],L[7],L[11]], n = hi ? 9 : 2, m = hi ? 5 : 1;
+  const grid = rows.map(([y, a, zb]) => { const x1 = Math.max(a + .02, Math.min(.665, S.side(zb - .05, y))), zc = Math.min(rearZ(S, x1, y), zb - .02);
+    return pelandukRow(S, y, false, Array.from({length: n + 1}, (_, i) => lerp(a, x1, i / n))).concat(Array.from({length: m}, (_, i) => pelandukRow(S, y, false, [{z: lerp(zc, zb, (i + 1) / m)}])[0])); });
+  const red = {g, c:[.60,.016,.026], m:MTL}, amber = {g, c:[.90,.36,.04], m:MAMB}, clear = {g, c:[.62,.60,.60], m:MRV}, seam = {g, c:[.07,.02,.02], m:MAT_TRIM};
+  const last = grid[0].length - 2;
+  tupaiSkin(g, grid, s, hi ? tupaiEdge(rows.length, grid[0].length, .013, .001) : () => far ? .034 : .018, (i, j) => {
+    if (!hi) return i < 1 ? red : j > 0 ? amber : i > 1 ? amber : red;
+    if (i === 0 || i === rows.length - 2) return seam;
+    if (i < 4) return red;
+    if (i < 6) return j < 5 ? red : j < 8 ? clear : amber; // the inner tongue stays red
+    return j < 1 ? clear : amber;
+  });
+}
+function harimauMirror(g, s, hi) {
+  const n = hi ? 20 : 8, cols = hi ? [[.752,.40,.45],[.772,.52,.55],[.800,.80,.80],[.835,.97,.95],[.875,1,1],[.915,.97,.96],[.940,.83,.82],[.950,.58,.58]] : [[.752,.5,.5],[.83,.98,.95],[.945,.9,.9]];
+  const at = ([x, h, w], i) => { const t = i / n * TAU, u = spow(Math.cos(t), .75), v = spow(Math.sin(t), .75); return [x, 1.000 + (x - .85) * .06 + .056 * h * v, .640 - (x - .79) * .18 + (u > 0 ? .085 : .042) * w * u]; };
+  const G = cols.map(k => Array.from({length: n + 1}, (_, i) => at(k, i))).map(r => r.map(([x, y, z]) => [s * x, y, z]));
+  emitGrid(s > 0 ? G.reverse() : G, true, () => ({g, c:C_WHITE, m:MAT_PAINT}));
+  const k = cols.at(-1), o = [s * k[0], 1.006, .640 - (k[0] - .79) * .18];
+  for (let i = 0; i < n; i++) { const a = at(k, i), b = at(k, i + 1); a[0] *= s; b[0] *= s; triN(g, s > 0 ? [o, b, a] : [o, a, b], Array(3).fill([s,0,0]), C_WHITE, MAT_PAINT); }
+  obox(g, [s * .755, .965, .665], [1,0,0], [0,1,0], [0,0,1], .035, .030, .050, C_TRIM, MAT_TRIM);
+  if (hi) obox(g, [s * .862, 1.001, .583], [.985,0,s*-.17], [0,1,0], [s*.17,0,.985], .076, .042, .003, [.70,.74,.78], mat(NOTEX,.04,1));
+}
+function harimauDetails(g, S, hi, far, hazards, X = null) {
+  const d = S.d, dark = [[.025,.027,.032], MAT_TRIM], paint = [C_WHITE, MAT_PAINT], chrome = [C_CHROME, MAT_CHROME], shade = [[.60,.60,.61], MAT_PAINT], n = hi ? 2 : 1;
+  const steel = [[.47,.49,.51], mat(NOTEX,.35,.7)], mesh = [[.034,.038,.042], hi ? mat(NOTEX,.45,.2) : MAT_TRIM];
+  const sym = cols => [...cols.slice(cols[0][0] ? 0 : 1).reverse().map(([x, ...y]) => [-x, ...y]), ...cols];
+  const lp = hi ? 0 : far ? .022 : .012, panel = (sd, cols, mats, lift, uv) => merpatiPanel(g, S, sd, cols, mats, lift + lp, n, uv);
+  for (const s of [-1, 1]) { harimauHeadlamp(g, S, s, hi, X, hazards); harimauTail(g, S, s, hi, far); harimauSill(g, S, s, hi); for (const az of [S.axleF, S.axleR]) harimauFlare(g, S, az, s, hi); }
+  harimauBumper(g, S, true, hi); harimauBumper(g, S, false, hi);
+  // Upper grille between the lamps and the big intake below it.
+  merpatiPanel(g, S, 'F', sym([[0,.617,.708],[.225,.617,.708],[.262,.636,.708],[.292,.690,.707]]), [[mesh[0], hi ? mat(T_MESH,.45,.2) : MAT_TRIM]], .006 + lp, n, (x, y) => [x * 55, y * 55]);
+  const patch = (s, cols, c, m, lift, net) => harimauPatch(g, true, s, cols, c, m, lift + lp, hi, net);
+  for (const s of [-1, 1]) {
+    patch(s, [[0,.312,.522],[.270,.312,.522],[.296,.312,.505],[.326,.314,.36]], ...dark, .003);
+    patch(s, [[.640,.372,.553],[.740,.366,.553],[.770,.40,.548],[.779,.47,.525]], ...mesh, .003, true);
+  }
+  if (!far) wingless(S) || wingPart(g, hi); else if (!S.omitWing) wingPart(g, false);
+  if (far) return;
+  for (const s of [-1, 1]) {
+    const sd = s > 0 ? 'L' : 'R';
+    // Driving lamps the size of dinner plates, standing proud of the bumper.
+    const c = harimauBumperAt(true, .475, .432), ring = (r, z) => Array.from({length: hi ? 26 : 10}, (_, i, a, k = i / (hi ? 26 : 10) * TAU) => { const x = .475 + r * Math.cos(k), y = .432 + r * Math.sin(k); return [s * x, y, harimauBumperAt(true, x, y)[2] + z]; });
+    const dish = (hi ? [[.106,-.004],[.105,.010],[.099,.016],[.091,.016],[.086,.008],[.070,.004],[.040,.002],[.022,.004],[.018,.014],[.004,.016]] : [[.106,.0],[.100,.016],[.086,.014],[.01,.014]]).map(([r, z]) => ring(r, z + lp));
+    if (s < 0) for (const r of dish) r.reverse();
+    emitGrid(dish, true, i => hi ? i < 1 ? {g, c:dark[0], m:dark[1]} : i < 4 ? {g, c:steel[0], m:steel[1]} : {g, c:[.84,.85,.82], m:mat(T_REFL,.2,.78,1)} : i < 1 ? {g, c:steel[0], m:steel[1]} : {g, c:[.86,.87,.84], m:mat(NOTEX,.26,.28,1)});
+    patch(s, [[.560,.274,.297],[.700,.274,.300],[.712,.282,.296]], ...dark, .003);
+    harimauMirror(g, s, hi);
+    lens(g, S, sd, .955, .728, .038, .016, 3, .007 + lp, [.95,.42,.05], hazards ? mat(NOTEX,.2,.2,4) : MAMB, 1, hi ? 14 : 6);
+    for (const z of d.handles) {
+      const y = z < -.5 ? .872 : .838;
+      lens(g, S, sd, z, y, .078, .024, 4, .003 + lp, [.05,.052,.056], MAT_TRIM, hi ? 2 : 1, hi ? 20 : 8);
+      if (hi) { const q = surfPN(S, sd, z, y + .008); obox(g, vadd(q.p, q.n, .014), [0,0,1], vnorm(vcross([0,0,1], q.n)), q.n, .074, .013, .009, ...paint); }
+    }
+    // Twin bonnet extractors, each kicked up at its trailing edge.
+    surfStrip(g, z => s * .052, z => s * lerp(.315, .245, (z - 1.50) / .23), 1.50, 1.73, bonnetSurf(S), ...dark, hi ? 6 : 2, hi ? 4 : 1, .005 + lp * .5);
+    const seam = (pts, w, off) => tupaiSeam(g, S, s, pts, w, off, undefined, hi ? .05 : .2);
+    seam([[.775,.925],[.835,.845],[.860,.760],[.860,.62],[.848,.47],[.825,.335],[.2,.325],[-.70,.325],[-.722,.40],[-.735,.47]], undefined, undefined);
+    seam([[-.232,.965],[-.224,.80],[-.224,.60],[-.238,.325]]);
+    seam([[-1.165,1.010],[-1.186,.920],[-1.180,.840],[-1.158,.775]]);
+    if (!hi) continue;
+    // A pressed rib along the doors.
+    sideBand(g, S, sd, -.715, .845, t => lerp(.622, .602, t), t => lerp(.640, .620, t), ...paint, 16, .007, null, 2);
+    seam([[.80,.918],[.95,.878],[1.20,.856],[1.45,.815],[1.62,.775],[1.745,.735],[1.79,.718]], .005);
+    // Bonnet: the outer creases that frame the bulge.
+    surfLine(g, S, 'T', [[1.02,s*.545],[1.30,s*.505],[1.60,s*.448],[1.85,s*.392],[1.98,s*.362]], .010, .0025, [.74,.74,.75], MAT_PAINT);
+    for (let j = 0; j < 4; j++) { const z = 1.535 + .046 * j; surfStrip(g, s * .060, s * (lerp(.315, .245, (z - 1.5) / .23) - .012), z, z + .010, bonnetSurf(S), [.115,.12,.13], MAT_TRIM, 1, 4, .009); }
+    surfStrip(g, z => s * .046, z => s * .322, 1.487, 1.502, bonnetSurf(S), ...paint, 1, 4, .010);
+    // Black cowl under the wipers.
+    surfLine(g, S, 'T', [[1.050,0],[1.043,s*.15],[1.022,s*.30],[.985,s*.45],[.935,s*.58],[.885,s*.67]], .042, .004, ...dark);
+    // Boot lid cut: along the deck edge, round the lamps and across above the bumper.
+    surfLine(g, S, 'T', [[-1.60,s*.640],[-1.80,s*.640],[-1.985,s*.612]], .0055, .004, ...dark);
+    surfLine(g, S, 'B', [[s*.590,1.026],[s*.532,.932]], .005, .006, ...dark);
+    surfLine(g, S, 'B', [[s*.330,.764],[s*.348,.740],[s*.340,.712],[s*.318,.697],[s*.24,.694],[s*.16,.694],[s*.08,.694],[0,.694]], .005, .007, ...dark);
+    for (let j = 0; j < 9; j++) { const y = .332 + j * .0215; const q = [0,.07,.14,.21,.28].map(x => harimauBumperAt(true, Math.min(x, lerp(.31, .28, (y - .31) / .21)), y)); for (let i = 1; i < q.length; i++) { const a = q[i - 1], b = q[i], u = vnorm([b[0] - a[0], 0, s * (b[2] - a[2])]); obox(g, [s * (a[0] + b[0]) / 2, y, (a[2] + b[2]) / 2 + .0015], u, [0,1,0], vnorm(vcross(u, [0,1,0])), Math.hypot(b[0] - a[0], b[2] - a[2]) / 2, .0055, .0045, [.56,.58,.60], steel[1]); } }
+  }
+  // Offset duct on the left of the bonnet.
+  surfStrip(g, z => lerp(.500, .470, (z - 1.42) / .20), z => lerp(.625, .555, (z - 1.42) / .20), 1.42, 1.62, bonnetSurf(S), ...dark, hi ? 5 : 1, hi ? 3 : 1, .005 + lp * .5);
+  if (hi) { // fuel flap, on the right only
+    const flap = [[-1.475,.800],[-1.475,.925],[-1.450,.945],[-1.335,.945],[-1.312,.922],[-1.312,.825],[-1.335,.800],[-1.475,.800]];
+    tupaiSeam(g, S, -1, flap, .0045, undefined, [.42,.42,.43], .05);
+  }
+  surfLine(g, S, 'F', [[-.62,.716],[-.38,.716],[0,.714],[.38,.716],[.62,.716]], .006, .004, ...dark);
+  // Plates: the front one hangs over the intake, the rear one sits in the boot recess.
+  panel('B', sym([[0,.768,.932],[.270,.768,.932],[.300,.775,.90]]), [shade], .006);
+  for (const [sd, y] of [['F', d.plateF], ['B', d.plateR]]) { const off = sd === 'F' ? d.plateOff : .010;
+    panel(sd, sym([[0,y-.060,y+.060],[.270,y-.059,y+.059]]), [dark], off - .005); merpatiPlate(g, S, sd, y, mat(T.misc,.4), off + (hi ? 0 : .014), hi ? 6 : 1, plateUV(sd === 'F')); }
+  for (const ex of d.exhaust) { cyl(g, [ex,.330,-1.96], [ex,.330,-2.165], .048, .051, hi ? 22 : 8, ...chrome, false); cyl(g, [ex,.330,-2.12], [ex,.330,-2.162], .042, .043, hi ? 22 : 8, C_DARK, MAT_TRIM, true); }
+  if (!hi) return;
+  for (const [sd, y] of [['B',.946],['F',.664]]) { lens(g, S, sd, 0, y, .032, .030, 1.28, .014, [.62,.64,.66], MAT_CHROME, 2, 12); lens(g, S, sd, 0, y, .020, .022, 1.28, .017, [.68,.014,.018], MAT_TRIM, 2, 12); }
+  harimauPatch(g, false, 1, [[0,.476,.490],[.52,.476,.490],[.60,.480,.489]], ...dark, .004, hi); harimauPatch(g, false, -1, [[0,.476,.490],[.52,.476,.490],[.60,.480,.489]], ...dark, .004, hi);
+  for (const [a, b, lift] of [[-.80,-.06,.010],[-.10,.62,.016]]) for (let i = 0; i < 6; i++) {
+    const at = t => vadd(sedanSectionPoint(HARIMAU_BODY.frontRows[3], lerp(a, b, t)), [0, lift + .010, lift * .8 + .004]);
+    cyl(g, at(i / 6), at((i + 1) / 6), .0062, .005, 6, [.03,.03,.032], MAT_RUBBER, true);
+  }
+}
+const wingless = S => S.omitWing;
+// Six pairs of slim spokes on a tall rim.
+function harimauWheel(g, hg, R, hw, rim, c, m, lip, nuts) {
+  lip(c, m);
+  const sx = hw * .70;
+  for (let k = 0; k < 6; k++) for (const e of [-1, 1]) {
+    const a = k / 6 * TAU, P = [];
+    for (const [r, t, w, x] of [[.046,.0155,.0145,sx-.016],[.085,.0200,.0135,sx-.004],[.125,.0235,.0130,sx+.002],[.165,.0275,.0135,sx+.001],[rim-.006,.0330,.0180,sx-.004]])
+      P.push([[w,-.020],[w*.75,0],[-w*.75,0],[-w,-.020]].map(([q, h]) => { const T = e * t + q; return [x + h, Math.cos(a) * r - Math.sin(a) * T, Math.sin(a) * r + Math.cos(a) * T]; }));
+    emitGrid(P, false, () => ({g, c, m}));
+  }
+  cyl(g, [sx-.040,0,0], [sx-.010,0,0], .068, .060, 24, c, m, true);
+  cyl(g, [sx-.010,0,0], [sx-.002,0,0], .026, .023, 18, [.10,.10,.11], MAT_TRIM, true);
+  nuts(5, .046, sx - .014);
+}
+// Points along one level round a corner, from a distance off the centreline { x } or a place
+// along the flank { z } to another, spaced by angle about a point inside the body.
+function cornerRow(S, y, front, from, to, steps, x0 = .38, z0 = front ? 1.50 : -1.80) {
+  const d = front ? 1 : -1, half = front ? z => halfWidthAt(S, z, y) : z => S.side(z, y);
+  const at = f => {
+    const sx = Math.sin(f), cz = Math.cos(f) * d; let lo = 0, hi = 1.1;
+    for (let i = 0; i < 22; i++) { const m = (lo + hi) / 2; if (half(z0 + m * cz) > x0 + m * sx) lo = m; else hi = m; }
+    return [x0 + lo * sx, y, z0 + lo * cz];
+  };
+  const find = e => { let lo = -PI / 2, hi = PI * .62; for (let i = 0; i < 20; i++) { const m = (lo + hi) / 2, p = at(m); if (e.x !== undefined ? p[0] < e.x : p[2] * d > e.z * d) lo = m; else hi = m; } return lo; };
+  const a = find(from), b = Math.max(a + .004, find(to));
+  return steps.map(t => at(lerp(a, b, t)));
+}
+// A patch lying on an end face. Columns are [distance from the centreline, lower edge, upper
+// edge], mirrored across the car when they start at zero.
+function facePatch(g, S, front, sign, cols, c, m, lift, hi) {
+  const C = cols[0][0] ? cols : [...cols.slice(1).reverse().map(([x, ...y]) => [-x, ...y]), ...cols], X = [];
+  for (let i = 1; i < C.length; i++) { const k = Math.max(1, Math.ceil((C[i][0] - C[i - 1][0]) / (hi ? .055 : .24))); for (let j = i > 1 ? 1 : 0; j <= k; j++) X.push(C[i].map((v, a) => lerp(C[i - 1][a], v, j / k))); }
+  const tall = Math.max(...cols.map(([, a, b]) => b - a)), nv = Math.max(1, Math.ceil(tall / (hi ? .045 : .22))), Z = front ? frontZ : (_, x, y) => S.d.cabin.rear(x, y)[2];
+  const P = Array.from({length: nv + 1}, (_, v) => X.map(([x, a, b]) => { const y = lerp(a, b, v / nv); return [x, y, Z(S, x, y)]; }));
+  const N = gridNormals(P, false), up = N[nv >> 1][X.length >> 1][2] * (front ? 1 : -1) > 0 ? 1 : -1;
+  let Q = P.map((r, i) => r.map((p, j) => { const q = vadd(p, N[i][j], up * lift); return [sign * q[0], q[1], q[2]]; }));
+  if ((up < 0) !== (sign < 0)) Q = Q.map(r => r.slice().reverse());
+  emitGrid(Q, false, () => ({g, c, m}));
+}
+const GAJAH_HEAD = [[.766,{x:.566},{x:.585}],[.785,{x:.567},{x:.650}],[.805,{x:.568},{z:2.180}],[.830,{x:.569},{z:2.085}],[.856,{x:.571},{z:2.005}],[.900,{x:.573},{z:1.910}],[.945,{x:.576},{z:1.838}],[.985,{x:.580},{z:1.782}],[.998,{x:.640},{z:1.766}],[1.018,{x:.728},{z:1.748}],[1.040,{x:.806},{z:1.735}],[1.058,{x:.852},{z:1.730}]];
+const GAJAH_TAIL = [[.980,{x:.322},{x:.345}],[1.000,{x:.313},{x:.440}],[1.016,{x:.306},{x:.520}],[1.050,{x:.317},{x:.700}],[1.062,{x:.321},{x:.752}],[1.098,{x:.334},{z:-2.385}],[1.128,{x:.345},{z:-2.362}],[1.160,{x:.358},{z:-2.342}],[1.176,{x:.400},{z:-2.332}],[1.222,{x:.672},{z:-2.276}],[1.243,{x:.682},{z:-2.190}],[1.258,{x:.688},{z:-2.090}],[1.270,{x:.692},{z:-2.060}],[1.312,{x:.708},{z:-2.032}],[1.342,{x:.724},{z:-2.072}],[1.362,{x:.745},{z:-2.120}],[1.374,{x:.775},{z:-2.180}]];
+function gajahHeadlamp(g, S, s, hi, X, hazards) {
+  const rows = hi ? GAJAH_HEAD : [0,3,6,8,11].map(i => GAJAH_HEAD[i]), steps = hi ? [0,.03,.10,.2,.32,.44,.56,.68,.80,.90,.97,1] : [0,.5,1];
+  const grid = rows.map(([y, a, b]) => cornerRow(S, y, true, a, b, steps));
+  if (!hi) { tupaiSkin(g, grid, s, () => .016, () => ({g, c:[.74,.77,.81], m:MH})); return; }
+  const nr = grid.length, nc = steps.length, black = {g, c:[.05,.053,.058], m:MAT_TRIM}, bowl = {g, c:[.33,.35,.37], m:mat(NOTEX,.3,.45)}, bright = {g, c:[.86,.88,.90], m:mat(NOTEX,.16,.75)};
+  tupaiSkin(g, grid, s, () => .004, (i, j) => i === 0 || j === 0 || i === nr - 2 || j === nc - 2 ? black : i < 4 ? bright : j > 7 ? bright : bowl);
+  // Two projectors in bright surrounds over a daylight strip that follows the lower edge.
+  for (const [x, y, a, b] of [[.660,.922,.058,.044],[.768,.962,.046,.038]]) {
+    lens(g, S, 'F', s * x, y, a, b, 3.2, .008, [.70,.72,.74], mat(NOTEX,.18,.8), 2, 28); lens(g, S, 'F', s * x, y, a * .80, b * .78, 2.6, .010, [.10,.11,.12], mat(NOTEX,.25,.4), 2, 26);
+    lens(g, S, 'F', s * x, y, b * .60, b * .60, 2, .013, [.90,.92,.94], MH, 2, 22); lens(g, S, 'F', s * x, y, b * .40, b * .40, 2, .016, [.55,.58,.62], mat(NOTEX,.08,.3), 1, 18);
+  }
+  const strip = [.806,.822].map((h, k) => [.585,.64,.70,.755,.80].map((x, i) => { const y = h + [0,.012,.027,.046,.068][i]; return [x, y, frontZ(S, x, y)]; }));
+  tupaiSkin(g, strip, s, () => .013, () => ({g, c:[.96,.97,.99], m:MH}));
+  tupaiSkin(g, [1.004,1.020].map((y, k) => cornerRow(S, y, true, {z:1.95}, {z:1.79}, [0,.33,.67,1])), s, () => .012, () => ({g, c:[.95,.50,.10], m:hazards ? mat(NOTEX,.2,.2,4) : MAMB}));
+  if (X) tupaiSkin(X.gl, grid, s, tupaiEdge(nr, nc, .021, .004), () => ({g:X.gl, c:[.93,.95,.97], m:mat(T_LENS,.05), ao:() => .09}));
+}
+// Red clusters that start on the side glass, fold round the corner and run in across the tailgate.
+function gajahTail(g, S, s, hi, far) {
+  const rows = hi ? GAJAH_TAIL : [0,3,5,8,9,13,16].map(i => GAJAH_TAIL[i]), steps = hi ? [0,.05,.16,.28,.40,.52,.62,.72,.82,.91,1] : [0,.35,.7,1];
+  const grid = rows.map(([y, a, b]) => cornerRow(S, y, false, a, b, steps)), nr = grid.length, nc = steps.length;
+  const red = {g, c:[.50,.012,.020], m:MTL}, lit = {g, c:[.86,.035,.035], m:MTL}, side = {g, c:[.30,.009,.015], m:MTL}, deep = {g, c:[.16,.008,.012], m:mat(NOTEX,.15,.1)}, clear = {g, c:[.55,.54,.55], m:MRV};
+  tupaiSkin(g, grid, s, hi ? tupaiEdge(nr, nc, .016, .002) : () => far ? .030 : .018, (i, j) => {
+    if (!hi) return red;
+    if (i === 0 || i === nr - 2 || j === 0 || j === nc - 2) return deep;
+    return i === 1 ? clear : i === 4 || i === 11 ? deep : i > 11 ? side : i > 8 && j > 3 ? side : i > 4 && i < 8 && j < 7 || i > 1 && i < 4 && j < 8 ? lit : red;
+  });
+  if (!hi) return;
+  // The upright light guide on the corner.
+  tupaiSkin(g, [1.105,1.150,1.195,1.240,1.285,1.320].map(y => cornerRow(S, y, false, {x:lerp(.735,.745,(y - 1.1) / .2)}, {x:lerp(.792,.785,(y - 1.1) / .2)}, [0,.5,1])), s, () => .0185, () => ({g, c:[.95,.05,.045], m:MTL}));
+}
+function gajahSpoiler(g, hi) {
+  const n = hi ? 16 : 4, rows = [], roof = GAJAH_BODY.roof;
+  for (let i = 0; i <= n; i++) {
+    const u = i / n * 2 - 1, k = u * u, x = .690 * u, z0 = lerp(-2.02, -2.04, k), zt = lerp(-2.470, -2.350, k * k), y0 = roof(z0, x)[1] + .003, yt = lerp(1.846, 1.800, k);
+    rows.push([[x, y0, z0], [x, lerp(y0, yt, .55) + .004, lerp(z0, zt, .55)], [x, yt, zt + .012], [x, yt - .012, zt], [x, yt - .040, zt + .010], [x * .985, lerp(1.735, 1.725, k), lerp(-2.335, -2.235, k)], [x * .98, lerp(1.715, 1.708, k), lerp(-2.300, -2.205, k)]]);
+  }
+  emitGrid(rows, false, (i, j) => j > 4 ? {g, c:[.05,.052,.056], m:MAT_TRIM} : {g, c:C_WHITE, m:MAT_PAINT});
+  for (const r of [rows[0], rows[n]]) for (let j = 1; j < 6; j++) triN(g, [r[0], r[j], r[j + 1]], Array(3).fill([Math.sign(r[0][0]), 0, 0]), C_WHITE, MAT_PAINT);
+  if (hi) obox(g, [0, 1.819, -2.466], [1,0,0], [0,1,0], [0,0,1], .11, .008, .006, [.60,.015,.014], MTL);
+}
+function gajahMirror(g, s, hi) {
+  const n = hi ? 20 : 8, cols = hi ? [[.945,.50,.62],[.965,.72,.80],[1.00,.92,.94],[1.05,1,1],[1.10,.97,.96],[1.135,.82,.82],[1.150,.55,.58]] : [[.945,.6,.7],[1.05,1,1],[1.145,.75,.8]];
+  const at = ([x, h, w], i) => { const t = i / n * TAU, u = spow(Math.cos(t), .78), v = spow(Math.sin(t), .78); return [s * x, 1.283 + .078 * h * v, .912 - (x - .97) * .22 + (u > 0 ? .105 : .050) * w * u]; };
+  const G = cols.map(k => Array.from({length: n + 1}, (_, i) => at(k, i)));
+  emitGrid(s > 0 ? G.slice().reverse() : G, true, (r, i) => Math.sin((i + .5) / n * TAU) < -.42 ? {g, c:C_TRIM, m:MAT_TRIM} : {g, c:C_WHITE, m:MAT_PAINT});
+  for (const [k, sg] of [[cols.at(-1), 1], [cols[0], -1]]) { const o = [s * k[0], 1.283, .925 - (k[0] - .97) * .22]; for (let i = 0; i < n; i++) { const a = at(k, i), b = at(k, i + 1); triN(g, s * sg > 0 ? [o, b, a] : [o, a, b], Array(3).fill([s * sg,0,0]), C_WHITE, MAT_PAINT); } }
+  obox(g, [s * .905, 1.185, .965], [.80,.60*s,0], [-.60*s,.80,0], [0,0,1], .085, .020, .050, C_TRIM, MAT_TRIM);
+  if (hi) obox(g, [s * 1.048, 1.285, .845], [.976,0,s*-.216], [0,1,0], [s*.216,0,.976], .085, .058, .003, [.70,.74,.78], mat(NOTEX,.04,1));
+}
+function gajahDetails(g, S, hi, far, hazards, X = null) {
+  const d = S.d, dark = [[.022,.024,.028], hi ? mat(NOTEX,.34) : MAT_TRIM], paint = [C_WHITE, MAT_PAINT], chrome = [C_CHROME, MAT_CHROME], shade = [[.58,.58,.59], MAT_PAINT], red = [[.50,.012,.018], MTL], n = hi ? 2 : 1;
+  const lp = hi ? 0 : far ? .016 : .009;
+  const panel = (sd, cols, [[c, m]], lift, s = 1) => facePatch(g, S, sd === 'F', s, cols, c, m, lift + lp, hi);
+  for (const s of [-1, 1]) { gajahHeadlamp(g, S, s, hi, X, hazards); gajahTail(g, S, s, hi, far); }
+  gajahSpoiler(g, hi);
+  // The tail is nearly flat, so it gets an even skin of its own.
+  if (!far) facePatch(g, S, false, 1, hi ? [[0,.288,1.262],[.45,.288,1.262],[.60,.294,1.258],[.705,.312,1.25]] : [[0,.30,1.24],[.40,.30,1.24],[.60,.32,1.22]], ...paint, hi ? .0012 : .004, hi);
+  // One tall face: the grille narrows to the plate, then flares into the lower intake.
+  panel('F', [[0,.332,.995],[.10,.332,.995],[.20,.332,.995],[.30,.331,.994],[.385,.329,.992],[.400,.327,.992],[.425,.318,.990],[.46,.312,.988],[.500,.292,.450],[.545,.262,.360],[.572,.240,.290]], [dark], .006);
+  panel('F', ([[.425,.60,.990],[.450,.70,.989],[.480,.79,.988],[.505,.87,.986],[.530,.95,.985]]).filter(c => c[0] > 0), [dark], .005);
+  for (const s of [-1, 1]) panel('F', [[.425,.60,.990],[.450,.70,.989],[.480,.79,.988],[.505,.87,.986],[.530,.95,.985]], [dark], .006, s);
+  panel('F', [[0,1.004,1.056],[.22,1.003,1.054],[.40,.998,1.046],[.455,.994,1.038],[.520,.985,1.004]], [[[.80,.82,.84], MAT_CHROME]], .012);
+  const wide = y => y > .95 ? .520 : lerp(.375, .515, clamp((y - .575) / .36));
+  const bars = hi ? [[.948,.038],[.886,.035],[.826,.032],[.768,.028],[.713,.024],[.660,.020],[.611,.015]] : far ? [[.90,.06],[.74,.05]] : [[.93,.042],[.84,.038],[.75,.030],[.66,.022]];
+  for (const [y, w] of bars) { const x = wide(y) - .012; surfLine(g, S, 'F', [[-x,y+.022],[-x*.6,y+.006],[0,y-.014],[x*.6,y+.006],[x,y+.022]], w, .013 + lp, [.78,.80,.82], mat(NOTEX,.27,.45), hi ? .06 : .3); }
+  panel('F', [[0,.256,.320],[.30,.256,.318],[.44,.252,.313],[.505,.246,.285]], [paint], .016);
+  if (far) return;
+  if (hi) for (const x of [-.37,-.245,-.122,0,.122,.245,.37]) surfLine(g, S, 'F', [[x*1.16,.985],[x*1.05,.80],[x*.95,.585]], .012, .017, [.020,.022,.025], MAT_TRIM);
+  for (const y of hi ? [.360,.392,.424] : [.39]) slat(g, S, 'F', -.40, .40, y, hi ? .004 : .01, .012 + lp, [.075,.08,.085], MAT_TRIM, hi ? 16 : 4);
+  // A plain shield in the grille.
+  if (hi) { panel('F', [[0,.838,.990],[.040,.856,.990],[.072,.892,.988],[.086,.940,.986]], [chrome], .022); panel('F', [[0,.856,.976],[.032,.870,.976],[.058,.900,.975],[.069,.940,.973]], [[[.05,.09,.20], mat(NOTEX,.2,.2)]], .025);
+    for (const s of [-1,1]) surfLine(g, S, 'F', [[s*.040,.955],[s*.042,.925],[s*.030,.895],[s*.010,.880]], .013, .028, ...chrome); }
+  for (const s of [-1, 1]) {
+    const sd = s > 0 ? 'L' : 'R';
+    panel('F', [[.758,.392,.470],[.780,.345,.508],[.803,.306,.548],[.830,.304,.594]], [dark], .005, s);
+    lens(g, S, 'F', s * .795, .447, .034, .045, 2, .013 + lp, ...chrome, hi ? 2 : 1, hi ? 24 : 8);
+    lens(g, S, 'F', s * .795, .447, .026, .035, 2, .017 + lp, [.92,.94,.95], mat(NOTEX,.15,.25,1), hi ? 2 : 1, hi ? 24 : 8);
+    gajahMirror(g, s, hi);
+    for (const [z, y] of [[.118,1.071],[-.190,1.081]]) {
+      if (hi) lens(g, S, sd, z, y, .066, .052, 2.4, .002, [.84,.84,.84], MAT_PAINT, 2, 24);
+      const q = surfPN(S, sd, z, y), u = vnorm(vcross([0,0,1], q.n));
+      obox(g, vadd(q.p, q.n, .026), [0,0,1], u, q.n, .112, .015, .010, ...chrome);
+      if (hi) for (const e of [-1, 1]) obox(g, vadd([q.p[0], q.p[1], q.p[2] + e * .092], q.n, .012), [0,0,1], u, q.n, .018, .013, .014, ...chrome);
+    }
+    panel('B', [[.727,.330,.500],[.757,.327,.499],[.788,.322,.496]], [red], .007, s);
+    const seam = (pts, w, off) => tupaiSeam(g, S, s, pts, w, off, undefined, hi ? .05 : .2);
+    seam([[1.040,1.160],[1.052,1.06],[1.050,.97],[1.036,.78],[1.014,.59],[.985,.30],[.980,.268],[.5,.262],[0,.262],[-.6,.262],[-1.055,.262],[-1.070,.340],[-1.100,.500],[-1.130,.610],[-1.180,.680],[-1.240,.735],[-1.312,.920],[-1.355,1.08],[-1.363,1.150],[-1.350,1.235]]);
+    seam([[-.044,1.232],[-.034,.98],[-.022,.60],[-.014,.262]]);
+    if (!hi) continue;
+    seam([[1.985,.862],[1.90,.80],[1.82,.735],[1.755,.681]], .0045);
+    seam([[-1.785,.650],[-1.95,.655],[-2.10,.652],[-2.22,.645]], .0045);
+    surfLine(g, S, 'B', [[s*.868,.640],[s*.80,.630],[s*.715,.628],[s*.680,.626]], .0045, .004, ...dark);
+    surfLine(g, S, 'T', GAJAH_BONNET.slice(0, 7).map(([z, x]) => [z, s * x]), .0055, .004, ...dark);
+    surfLine(g, S, 'B', [[s*.728,1.040],[s*.720,.96],[s*.706,.86],[s*.690,.73],[s*.668,.600],[s*.645,.548],[s*.600,.522],[s*.50,.508],[s*.25,.500],[0,.498]], .006, .004, ...dark);
+    // Tailgate shut line beside the side glass, below the lamp.
+    surfStrip(g, x => s * .30 - .004, x => s * .30 + .004, -2.0, -.3, (z, x) => GAJAH_BODY.roof(z, x)[1], [.62,.62,.63], MAT_PAINT, 12, 1, .0015);
+  }
+  if (hi) tupaiSeam(g, S, 1, [[-1.576,.985],[-1.576,1.115],[-1.592,1.132],[-1.770,1.131],[-1.786,1.114],[-1.784,.978],[-1.768,.962],[-1.592,.966],[-1.576,.985]], .0045, undefined, [.42,.42,.43], .05);
+  // Dark band with bright edges between the lamps, and the plate recess below it.
+  panel('B', [[0,1.112,1.282],[.25,1.112,1.282],[.300,1.114,1.282],[.330,1.140,1.282],[.360,1.186,1.282],[.50,1.200,1.281],[.672,1.226,1.280]], [dark], .007);
+  panel('B', [[0,1.090,1.116],[.20,1.090,1.116],[.28,1.092,1.115],[.312,1.100,1.112]], [chrome], .014);
+  if (hi) panel('B', [[0,1.258,1.269],[.30,1.258,1.269],[.672,1.256,1.267]], [chrome], .010);
+  panel('B', [[0,.888,1.088],[.255,.888,1.088],[.285,.905,1.086],[.292,.94,1.08]], [shade], .003);
+  panel('B', [[0,.232,.302],[.45,.232,.302],[.62,.238,.302],[.70,.262,.300]], [dark], .006);
+  if (hi) { surfLine(g, S, 'B', [[-.66,.300],[-.3,.302],[0,.302],[.3,.302],[.66,.300]], .009, .010, ...chrome); for (const y of [.252,.268,.284]) for (const s of [-1,1]) slat(g, S, 'B', Math.min(s*.40,s*.62), Math.max(s*.40,s*.62), y, .003, .011, [.16,.165,.17], MAT_TRIM, 6);
+    lens(g, S, 'B', 0, 1.172, .044, .038, 2, .012, ...chrome, 2, 26); lens(g, S, 'B', 0, 1.172, .035, .029, 2, .015, ...dark, 2, 26); }
+  for (const [sd, y] of [['F', d.plateF], ['B', d.plateR]]) { const off = sd === 'F' ? d.plateOff : .012;
+    panel(sd, ([[0,y-.060,y+.060],[.270,y-.060,y+.060]]), [dark], off - .006); merpatiPlate(g, S, sd, y, mat(T.misc,.4), off + (hi ? 0 : .012), hi ? 6 : 1, plateUV(sd === 'F')); }
+  if (!hi) return;
+  for (const ex of d.exhaust) { cyl(g, [ex,.222,-2.20], [ex,.222,-2.41], .030, .031, 18, ...chrome, false); cyl(g, [ex,.222,-2.38], [ex,.222,-2.405], .025, .025, 18, C_DARK, MAT_TRIM, true); }
+  const rod = (a, b, r, m = MAT_TRIM) => cyl(g, a, b, r, r * .8, 6, [.03,.03,.032], m, true);
+  for (const [a, b, lift] of [[-.82,-.08,.010],[-.10,.66,.016]]) for (let i = 0; i < 7; i++) {
+    const at = t => vadd(sedanSectionPoint(GAJAH_BODY.frontRows[2], lerp(a, b, t)), [0, lift + .012, lift * .8 + .004]);
+    rod(at(i / 7), at((i + 1) / 7), .0068, MAT_RUBBER);
+  }
+  // Rear wiper, parked low on the tailgate glass.
+  const pane = (x, y, k) => vadd(GAJAH_BODY.rear(Math.abs(x), y), [0,.2,-.98], k).map((v, i) => i ? v : x);
+  cyl(g, pane(0,1.305,-.01), pane(0,1.305,.028), .020, .017, 14, [.03,.03,.032], MAT_TRIM, true);
+  for (let i = 0; i < 5; i++) rod(pane(lerp(0,.42,i/5), 1.312+.004*i, .022), pane(lerp(0,.42,(i+1)/5), 1.316+.004*i, .022), .0065, MAT_RUBBER);
+}
+// Five pairs of blades leaning into the rotation, bright faces over a dark dish.
+function gajahWheel(g, hg, R, hw, rim, c, m, lip, nuts) {
+  lip(c, m);
+  const sx = hw * .70;
+  lathe(g, [[sx-.034,rim-.010],[sx-.040,rim*.55],[sx-.030,.060]].reverse(), 30, [.10,.105,.11], mat(NOTEX,.45,.5));
+  for (let k = 0; k < 10; k++) {
+    const a = k / 10 * TAU, P = [], lean = k % 2 ? .030 : .046;
+    for (const [r, w, x, t] of [[.045,.0150,sx-.014,0],[.085,.0125,sx-.004,.006],[.135,.0140,sx,.35],[.185,.0170,sx-.001,.72],[rim-.006,.0235,sx-.006,1]])
+      P.push([[w,-.024],[w*.72,0],[-w*.72,0],[-w,-.024]].map(([q, h]) => { const T = q + lean * t; return [x + h, Math.cos(a) * r - Math.sin(a) * T, Math.sin(a) * r + Math.cos(a) * T]; }));
+    emitGrid(P, false, () => ({g, c, m}));
+  }
+  cyl(g, [sx-.040,0,0], [sx-.010,0,0], .072, .064, 26, c, m, true);
+  cyl(g, [sx-.010,0,0], [sx-.003,0,0], .030, .027, 18, [.50,.51,.53], m, true);
+  nuts(5, .050, sx - .014);
+}
+// The raised wing: a pale top over a dark underside, folded ends and two pairs of struts.
+function kilatWing(g, hi) {
+  const n = hi ? 14 : 4, top = [], foot = [], k = [[-1.790,.932],[-1.93,.968],[-2.10,1.014],[-2.24,1.050],[-2.335,1.078]];
+  for (let i = 0; i <= n; i++) {
+    const u = i / n * 2 - 1, x = .905 * u, b = 1 - u * u;
+    top.push(k.map(([z, y], j) => [x, y + .014 * b * (1 - j / 4), z + (j < 2 ? .045 * b * (1 - j / 2) : -.012 * b * (j / 4))])); foot.push(top[i].map(([a, y, z], j) => [a, y - [.004,.022,.026,.018,.004][j], z]).reverse());
+  }
+  const up = P => { const N = gridNormals(P, false); return N[n >> 1][2][1] > 0; }, face = (P, sky, c, m) => emitGrid(up(P) === sky ? P : P.map(r => r.slice().reverse()), false, () => ({g, c, m}));
+  face(top, true, C_WHITE, MAT_PAINT); face(foot, false, [.022,.024,.027], mat(NOTEX,.32));
+  for (const s of [-1, 1]) {
+    // End plates fan out and down from the wing tips.
+    const E = [[.890,.905,-1.975],[.902,.996,-2.055],[.912,1.090,-2.340],[.955,.810,-2.325]], P = E.map(([x, y, z]) => [s * x, y, z]), c = [0,1,2].map(i => (P[0][i] + P[2][i]) / 2);
+    const a = [0,1,2].map(i => P[1][i] - P[0][i]), d = [0,1,2].map(i => P[2][i] - P[0][i]); let q = vnorm(vcross(a, d)); if (q[0] * s < 0) q = q.map(v => -v);
+    for (const [o, col, m, w] of [[q, C_WHITE, MAT_PAINT, .006], [q.map(v => -v), [.022,.024,.027], mat(NOTEX,.32), .006]]) for (const t of [[0,1,2],[0,2,3]]) {
+      const T = t.map(i => vadd(P[i], o, w)), e1 = [0,1,2].map(i => T[1][i] - T[0][i]), e2 = [0,1,2].map(i => T[2][i] - T[0][i]), nn = vnorm(vcross(e1, e2)), same = nn[0] * o[0] + nn[1] * o[1] + nn[2] * o[2] > 0;
+      const nm = same ? nn : nn.map(v => -v); triN(g, same ? T : [T[0], T[2], T[1]], Array(3).fill(nm), col, m);
+    }
+    for (const [z0, z1] of hi ? [[-1.80,-1.93],[-1.90,-2.03]] : [[-1.85,-1.98]]) { const A = [s * .42, .868, z0], B = [s * .42, lerp(.932, 1.078, (z1 + 1.79) / -.545) - .034, z1], v = [0, B[1] - A[1], B[2] - A[2]], l = Math.hypot(v[1], v[2]), w = v.map(e => e / l); obox(g, [A[0], (A[1] + B[1]) / 2, (A[2] + B[2]) / 2], [1,0,0], w, [0, -w[2], w[1]], .011, l / 2, .030, [.03,.032,.035], MAT_TRIM); }
+  }
+}
+function kilatDetails(g, S, hi, far, hazards, X = null) {
+  const C = KILAT_BODY, d = S.d, { nose, mask, tail, lower, crest, crease, bonnetEdge } = C;
+  const gloss = {g, c:[.018,.019,.022], m:mat(NOTEX,.22)}, carbon = {g, c:[.028,.030,.034], m:mat(NOTEX,.48)}, satin = {g, c:[.060,.062,.068], m:mat(NOTEX,.5,.05)}, silver = {g, c:[.40,.41,.43], m:mat(NOTEX,.34,.45)}, matt = {g, c:[.012,.012,.014], m:MAT_TRIM};
+  const white = {g, c:[.95,.97,1], m:MH}, red = {g, c:[.90,.03,.035], m:MTL}, amber = {g, c:[.95,.42,.05], m:hazards ? mat(NOTEX,.2,.2,4) : MAMB};
+  const facing = (P, out) => { const N = gridNormals(P, false), n = N[P.length >> 1][P[0].length >> 1]; return n[0] * out[0] + n[1] * out[1] + n[2] * out[2] >= 0; };
+  const sheet = (P, out, cls, zone = null) => { const ok = facing(P, out), nk = P[0].length; emitGrid(ok ? P : P.map(r => r.slice().reverse()), false, (i, k) => cls(i, ok ? k : nk - 2 - k), null, zone); };
+  const pair = (P, out, cls, zone = null) => { for (const s of [-1, 1]) sheet(P.map(r => r.map(([x, y, z]) => [s * x, y, z])), [s * out[0], out[1], out[2]], cls, zone); };
+  const steps = (a, b, n) => Array.from({length: n + 1}, (_, i) => lerp(a, b, i / n));
+  // Nose: a light line along the leading edge over a dark mask that runs back and out to the splitter.
+  const nx = hi ? [-.63,-.565,-.50,-.435,-.33,-.22,-.11,0,.11,.22,.33,.435,.50,.565,.63] : far ? [-.63,-.435,0,.435,.63] : [-.63,-.435,-.22,0,.22,.435,.63];
+  const down = hi ? [0,.008,.024,.034,.110,.162,.182,.250,.274,.284,.300,.350] : far ? [0,.026,.17,.25,.284,.340] : [0,.026,.11,.17,.25,.284,.300,.350];
+  const at = (x, h) => { const p = nose(x), k = clamp((Math.abs(x) - .435) / .195), out = h > .255 ? smoothstep(.255, .284, h) * (1 - smoothstep(.300, .345, h)) : 0; return [x * (1 + .06 * out), p[1] - h * lerp(1, 1.03, k), p[2] + lerp(mask(.449 - h), -.25 * h, k * .75) + (h > 0 && h < .03 ? .004 : 0) - (h ? 0 : .002)]; };
+  sheet(down.map(h => nx.map(x => at(x, h))), [0,0,1], i => { const h = down[i + 1]; return far ? i === 0 ? white : i < 3 ? gloss : carbon : hi ? i === 1 ? white : i < 4 ? gloss : i === 7 || i === 8 ? satin : carbon : i === 0 ? white : i < 3 ? gloss : carbon; });
+  // Dark side skirts below the body colour: ahead of the front wheel, then between the wheels.
+  const skirt = (Z, rows, cls) => pair(rows.map(([h, o]) => Z.map(z => { const l = lower(z), y = typeof h === 'number' ? h : l[1] - h[0]; return [l[0] + (z < 1.2 && z > -1.05 ? .006 : 0) + o, y, z]; })), [1,0,0], cls);
+  const Zf = hi ? [2.25,2.17,2.08,1.98,1.90,1.838] : [2.25,2.05,1.838], Zs = hi ? [1.062,.98,.8,.55,.3,.05,-.2,-.4,-.55,-.7,-.85,-.95,-.992] : far ? [1.06,0,-.99] : [1.06,.5,0,-.5,-.99];
+  skirt(Zf, hi ? [[[-.006],-.018],[[.008],-.016],[[.020],.004],[.165,.008],[.120,.012],[.112,.040],[.100,.040],[.092,-.05]] : [[[-.006],-.012],[.12,.006],[.104,.036],[.092,-.05]], i => hi && i === 0 ? matt : hi && (i === 4 || i === 5) ? satin : carbon);
+  skirt(Zs, hi ? [[[-.006],-.020],[[.010],-.018],[[.024],.002],[.190,.006],[.128,.004],[.120,.038],[.106,.040],[.096,-.06]] : far ? [[[-.006],-.012],[.12,.006],[.096,-.04]] : [[[-.006],-.012],[.128,.004],[.110,.038],[.096,-.05]], i => hi && i === 0 ? matt : hi && (i === 4 || i === 5) ? satin : carbon);
+  if (hi) for (const s of [-1, 1]) obox(g, [s * 1.002, .112, -.74], [1,0,0], [0,1,0], [0,0,1], .022, .007, .20, [.62,.64,.66], mat(NOTEX,.35,.3)); // pale tip on the sill blade
+  // Lamp blades set into the fold between wing and bonnet.
+  const bl = hi ? [1.99,2.04,2.10,2.16,2.22,2.275,2.318] : [1.99,2.16,2.318];
+  pair(bl.map(z => { const a = bonnetEdge(z), b = crest(z), w = (.26 * Math.sin(clamp((2.35 - z) / .36) * PI * .92) + .04); return [.02, w].map(t => [lerp(a[0], b[0], t), lerp(a[1], b[1], t) + .0045, z]); }), [0,1,0], i => hi && i === 0 ? gloss : white);
+  // Quarter behind the rear wheel, cut to the wheel opening.
+  const ry = far ? [0,1] : hi ? [0,.2,.4,.6,.8,1] : [0,.5,1], R = S.archR, opening = y => S.axleR - Math.sqrt(Math.max(0, (R + .002) ** 2 - (y - S.wheelY) ** 2));
+  const pod = ry.map(t => { const y = lerp(.553, .190, t); return [[lerp(.990, .962, t), y, opening(y) + .006], [lerp(.920, .945, t), lerp(.643, .262, t), lerp(-1.888, -1.845, t)], [lerp(.812, .820, t), lerp(.716, .400, t), lerp(-2.066, -2.040, t)]]; });
+  pair(pod, [1,0,-.4], () => carbon);
+  pair([[.872,.838,-1.770],[.918,.645,-1.888]].map((a, i) => { const b = [[.806,.842,-2.075],[.812,.716,-2.066]][i]; return [a, [0,1,2].map(j => lerp(a[j], b[j], .5)), b]; }), [1,0,-.5], () => gloss);
+  if (!far) pair([.004,-.010].map(o => [[.921,.640+o,-1.892],[.868,.678+o,-1.978],[.815,.713+o,-2.069]]), [1,0,-.4], () => red);
+  // Dark rear deck from the fastback to the tail edge, following the raked ends of the buttresses.
+  const dv = hi ? [0,.2,.4,.6,.8,1] : [0,.5,1], du = hi ? [-1,-.8,-.6,-.3,0,.3,.6,.8,1] : [-1,-.6,0,.6,1];
+  const front = u => { const a = Math.abs(u); if (a <= .6) { const k = a / .6; return [u / .6 * .562, .962 - .012 * k * k, -1.557]; } const k = (a - .6) / .4; return [Math.sign(u) * lerp(.562, .872, k), lerp(.950, .838, k), lerp(-1.557, -1.770, k)]; };
+  sheet(dv.map(t => du.map(u => { const a = front(u), b = [u * .806, .848 - .004 * u * u, -2.085]; return [lerp(a[0], b[0], t), lerp(a[1], b[1], t) - .012 * 4 * t * (1 - t), lerp(a[2], b[2], t)]; })), [0,1,0], () => gloss);
+  // Tail: light bar in a slot, a sharp ledge, then a raked panel over the diffuser.
+  const TR = hi ? [[.848,.806],[.826,.806],[.810,.800],[.794,.792],[.770,.792],[.742,.796],[.728,.812],[.700,.816],[.630,.818],[.560,.820],[.545,.820],[.515,.812]] : far ? [[.848,.806],[.800,.800],[.766,.796],[.728,.812],[.545,.820],[.515,.812]] : [[.848,.806],[.826,.806],[.798,.795],[.768,.795],[.728,.812],[.700,.816],[.545,.820],[.515,.812]];
+  const tx = hi ? steps(-1, 1, 10) : [-1,0,1], lit = hi ? 3 : far ? 1 : 2, ledge = hi ? 6 : far ? -1 : 4;
+  sheet(TR.map(([y, w]) => tx.map(u => [u * w, y, tail(y) + .014 * u ** 4])), [0,0,-1], i => i === lit ? red : i === ledge ? silver : i < lit + 2 ? gloss : carbon);
+  const flat = (x0, y0, x1, y1, lift, cls) => pair([[y1, x1], [lerp(y0, y1, .5), lerp(x0, x1, .5)], [y0, x0]].map(([y, x]) => [0, .5, 1].map(u => [u * x, y, tail(y) - lift])), [0,0,-1], () => cls);
+  if (!far) flat(.62, .574, .45, .686, .006, silver);
+  // Diffuser: a dark cave behind a broad arch, with four outlets and four fans.
+  const cave = [[.690,.100],[.688,.300],[.640,.410],[.560,.478],[.460,.500],[0,.504]];
+  if (!far) {
+    const ring = [...cave, ...cave.slice(0, -1).reverse().map(([x, y]) => [-x, y])], wide = ring.map(([x, y]) => [x * 1.075 + Math.sign(x) * .004, y > .3 ? y + .026 : y]);
+    const rough = {g, c:[.026,.028,.031], m:mat(NOTEX,.6)};
+    for (let i = 1; i < ring.length; i++) { const [a, b, c, e] = [wide[i-1], wide[i], ring[i], ring[i-1]]; quadO(g, [...a,-2.070], [...b,-2.070], [...c,-2.074], [...e,-2.074], [0,0,-1], rough.c, rough.m); quadO(g, [...e,-2.074], [...c,-2.074], [c[0],c[1],-1.930], [e[0],e[1],-1.930], [-(e[0]+c[0])/2,-.35,0], matt.c, matt.m); quadO(g, [...a,-2.070], [...b,-2.070], [b[0],b[1],-1.98], [a[0],a[1],-1.98], [(a[0]+b[0])/2,.35,0], rough.c, rough.m); }
+    pair([[.545,.822],[.45,.822],[.36,.815]].map(([y, x], i) => [[[.50,.71,.74][i], [.522,.42,.30][i], -2.045], [x, [.522,.42,.40][i], -2.038]]), [0,0,-1], () => carbon);
+  }
+  quadO(g, [-.70,.10,-1.932], [.70,.10,-1.932], [.70,.515,-1.932], [-.70,.515,-1.932], [0,0,-1], matt.c, matt.m);
+  if (!far) for (const s of [-1, 1]) for (const x of [.118,.350]) {
+    cyl(g, [s*x,.442,-1.935], [s*x,.442,-2.030], .046, .048, hi ? 20 : 6, [.05,.052,.056], mat(NOTEX,.4,.4), false);
+    cyl(g, [s*x,.442,-2.030], [s*x,.442,-2.066], .050, .052, hi ? 22 : 7, [.74,.55,.31], mat(NOTEX,.22,.85), false);
+    if (hi) lathe2(g, s*x, .442, -2.066, .052, .041, [.80,.60,.35]);
+    cyl(g, [s*x,.442,-1.98], [s*x,.442,-2.060], .041, .041, hi ? 20 : 7, [.012,.012,.014], MAT_TRIM, true);
+    if (hi) { cyl(g, [s*x*1.18,.262,-1.935], [s*x*1.18,.262,-2.000], .074, .066, 20, [.028,.029,.032], mat(NOTEX,.5,.2), true); cyl(g, [s*x*1.18,.262,-2.000], [s*x*1.18,.262,-2.030], .026, .014, 14, [.055,.057,.06], mat(NOTEX,.4,.4), true); }
+  }
+  if (far) { kilatWingless(S) || wingPart(g, false, kilatWing); return; }
+  slat3(g, [-.665,.372,-1.98], [.665,.372,-1.98], .010, .045, carbon);
+  slat3(g, [-.60,.128,-2.00], [.60,.128,-2.00], .008, .070, carbon);
+  if (hi) for (const x of [-.55,-.275,0,.275,.55]) obox(g, [x,.215,-1.985], [1,0,0], [0,1,0], [0,0,1], .006, .090, .050, carbon.c, carbon.m);
+  // Cold-gas thrusters stand under each rear corner.
+  for (const s of [-1, 1]) { cyl(g, [s*.775,.300,-1.955], [s*.775,.232,-1.955], .036, .036, hi ? 18 : 6, [.40,.41,.43], mat(NOTEX,.3,.8), false); cyl(g, [s*.775,.236,-1.955], [s*.775,.130,-1.955], .040, .047, hi ? 18 : 6, [.62,.62,.62], mat(NOTEX,.22,.95), true); }
+  if (!kilatWingless(S)) wingPart(g, hi, kilatWing);
+  // Plates.
+  for (const [sd, y] of [['F', d.plateF], ['B', d.plateR]]) merpatiPlate(g, S, sd, y, mat(T.misc,.4), d.plateOff + (hi ? 0 : .010), hi ? 4 : 1, plateUV(sd === 'F'));
+  // Camera pod and signal in a dark notch behind the front wheel.
+  const notch = [[.888,.664,.612],[.955,.660,.604],[1.05,.656,.600],[1.10,.654,.618],[1.165,.650,.634],[1.215,.648,.640]];
+  pair(notch.map(([z, a, b]) => [a, b].map(y => [S.side(z, y) + .003, y, z])), [1,0,0], () => gloss);
+  pair([[.905,.655,.645],[1.04,.649,.639]].map(([z, a, b]) => [a, b].map(y => [S.side(z, y) + .008, y, z])), [1,0,0], () => amber);
+  for (const s of [-1, 1]) {
+    const seam = (pts, w, off) => tupaiSeam(g, S, s, pts, w, off, undefined, hi ? .05 : .25);
+    seam([[.890,.612],[.862,.50],[.810,.36],[.768,.262]], .008);
+    seam([[.720,.783],[.800,.735],[.880,.679]], .006); seam([[-.300,.856],[-.330,.784],[-.292,.60],[-.235,.42],[-.176,.300]], .006);
+  }
+  if (!hi) return;
+  // Bonnet shut lines, one long wiper and louvres on the fastback.
+  for (const s of [-1, 1]) for (let i = 0; i < 6; i++) { const z0 = lerp(1.82, 2.325, i / 6), z1 = lerp(1.82, 2.325, (i + 1) / 6), a = bonnetEdge(z0), b = bonnetEdge(z1); quadO(g, [s*(a[0]-.004),a[1]+.0035,z0], [s*(a[0]+.004),a[1]+.0045,z0], [s*(b[0]+.004),b[1]+.0045,z1], [s*(b[0]-.004),b[1]+.0035,z1], [0,1,.3], [.05,.052,.056], MAT_TRIM); }
+  const on = (z, x, h) => [x, C.roof(z, x)[1] + h, z];
+  for (let i = 0; i < 8; i++) cyl(g, on(lerp(1.62, 1.50, i / 8), lerp(-.52, .40, i / 8), .010), on(lerp(1.62, 1.50, (i + 1) / 8), lerp(-.52, .40, (i + 1) / 8), .010), .0065, .0055, 6, [.03,.03,.032], MAT_RUBBER, true);
+  for (let i = 0; i < 7; i++) { const z = -.62 - i * .135; for (const s of [-1, 1]) for (let k = 0; k < 3; k++) { const x0 = s * .50 * k / 3, x1 = s * .50 * (k + 1) / 3; quadO(g, on(z, x0, .004), on(z, x1, .004), on(z - .012, x1, .004), on(z - .012, x0, .004), [0,1,-.2], [.10,.105,.11], mat(NOTEX,.45,.2)); } }
+}
+// A flat bright face round the mouth of an outlet.
+function lathe2(g, x, y, z, a, b, c) { for (let i = 0; i < 22; i++) { const p = [i, i + 1].map(k => [Math.cos(k / 22 * TAU), Math.sin(k / 22 * TAU)]); quadO(g, [x+p[0][0]*a,y+p[0][1]*a,z], [x+p[1][0]*a,y+p[1][1]*a,z], [x+p[1][0]*b,y+p[1][1]*b,z], [x+p[0][0]*b,y+p[0][1]*b,z], [0,0,-1], c, mat(NOTEX,.25,.8)); } }
+const kilatWingless = S => S.omitWing;
+function slat3(g, a, b, h, w, k) { obox(g, [(a[0] + b[0]) / 2, a[1], a[2]], [1,0,0], [0,1,0], [0,0,1], (b[0] - a[0]) / 2, h, w, k.c, k.m); }
+// Six broad black blades over a pale disc on a very tall rim.
+function kilatWheel(g, hg, R, hw, rim, c, m, lip, nuts) {
+  const sx = hw * .74, dark = [[.022,.023,.026], mat(NOTEX,.24,.15)];
+  lip([.05,.052,.056], mat(NOTEX,.3,.5));
+  lathe(g, [[sx-.030,rim-.006],[sx-.040,rim*.86],[sx-.052,rim*.55],[sx-.050,.060]].reverse(), 40, c, m);
+  for (let k = 0; k < 6; k++) {
+    const a = k / 6 * TAU, P = [], Q = [], rot = (r, t, x) => [x, Math.cos(a) * r - Math.sin(a) * t, Math.sin(a) * r + Math.cos(a) * t];
+    for (const [r, w, x] of [[.048,.026,sx-.006],[.090,.027,sx+.004],[.170,.031,sx+.002],[rim-.030,.036,sx-.004],[rim-.004,.037,sx-.014]]) { P.push([[w,-.030],[w*.78,0],[-w*.78,0],[-w,-.030]].map(([t, h]) => rot(r, t, x + h))); Q.push([[w+.003,-.026],[w*.80,.0006]].map(([t, h]) => [t, h, r, x])); }
+    emitGrid(P, false, () => ({g, c:dark[0], m:dark[1]}));
+    // A bright bevel along each side of the blade.
+    for (const e of [-1, 1]) { const B = Q.map(q => q.map(([t, h, r, x]) => rot(r, e * t, x + h))); emitGrid(e > 0 ? B : B.map(r => r.slice().reverse()), false, () => ({g, c:[.50,.51,.53], m:mat(NOTEX,.25,.8)})); }
+  }
+  cyl(g, [sx-.040,0,0], [sx+.004,0,0], .056, .050, 24, ...dark, true);
+  cyl(g, [sx+.004,0,0], [sx+.008,0,0], .024, .022, 18, [.30,.31,.33], mat(NOTEX,.3,.8), true);
+}
+const sliceDetails = S => S.d.kilat ? kilatDetails : S.d.gajah ? gajahDetails : S.d.tupai ? tupaiDetails : S.d.evo ? harimauDetails : pelandukDetails;
 function carDetails(g, S, hi, hazards = false, raisedTrim = false, X = null) {
   if (S.side) {
-    (S.d.tupai ? tupaiDetails : pelandukDetails)(g, S, hi, false, hazards, X);
+    sliceDetails(S)(g, S, hi, false, hazards, X);
     if (!hi) return;
-    if (S.d.pelanduk) box(g, 0, .260, .02, S.halfW * 1.34, .16, 3.36, C_UNDER, MAT_UNDER, true);
+    if (S.d.kilat) { box(g, 0, .160, .05, S.halfW * 1.30, .12, 4.0, C_UNDER, MAT_UNDER, true); box(g, 0, .125, .03, 1.86, .05, 2.02, C_UNDER, MAT_UNDER, true); }
+    else if (S.d.gajah) box(g, 0, .262, 0, S.halfW * 1.34, .16, 4.2, C_UNDER, MAT_UNDER, true);
+    else if (S.d.pelanduk || S.d.evo) box(g, 0, S.d.evo ? .255 : .260, S.d.evo ? 0 : .02, S.halfW * 1.34, S.d.evo ? .17 : .16, S.d.evo ? 3.7 : 3.36, C_UNDER, MAT_UNDER, true);
     else box(g, 0, .215, (S.front + S.rear) / 2, S.halfW * 1.34, .20, (S.front - S.rear) * .79, C_UNDER, MAT_UNDER, true);
     for (const az of [S.axleF, S.axleR]) for (const s of [-1, 1]) wheelArch(g, S, az, s, 26);
     return;
@@ -4566,7 +5117,6 @@ function carDetails(g, S, hi, hazards = false, raisedTrim = false, X = null) {
   const meshM = X ? mat(T_MESH, 0.5, 0.1, 0) : MAT_TRIM, meshUV = (ra, rb) => X ? (u, v) => [u * ra / 0.02, v * rb / 0.02] : null;
   const amber = hazards ? mat(NOTEX,.2,.2,4) : MAMB;
   if (d.datukStock) datukDetails(g,S,hi,hazards,X);
-  else if (d.evo) harimauDetails(g,S,hi,hazards,X);
   else if (d.merpatiStock) merpatiDetails(g, S, hi, false, hazards, X);
   else {
   if (d.maskF) Lcut(cutF, 'F', 0, d.maskF.y, d.maskF.ra, d.maskF.rb, 10, 0.003, d.maskF.c, mat(NOTEX, 0.12, 0.3, 0));
@@ -4614,11 +5164,6 @@ function carDetails(g, S, hi, hazards = false, raisedTrim = false, X = null) {
       cyl(g,[ex,.19,-2.405],[ex,.19,-2.441],.041,.043,tip,[.009,.01,.012],MAT_UNDER,true);
       continue;
     }
-    if(d.evo) {
-      cyl(g,[ex,.235,-2.065],[ex,.235,-2.247],.061,.063,hi?22:8,C_CHROME,MAT_CHROME,false);
-      cyl(g,[ex,.235,-2.207],[ex,.235,-2.246],.053,.054,hi?22:8,C_DARK,MAT_TRIM,true);
-      continue;
-    }
     const zr = rearZ(S, ex, 0.27);
     cyl(g, [ex, 0.27, zr + 0.16], [ex, 0.27, zr - 0.05], 0.042, 0.045, hi ? 18 : 8, C_CHROME, MAT_CHROME, false);
     if (hi) cyl(g, [ex, 0.27, zr], [ex, 0.27, zr - 0.04], 0.032, 0.032, 12, C_DARK, MAT_TRIM, true);
@@ -4636,7 +5181,6 @@ function carDetails(g, S, hi, hazards = false, raisedTrim = false, X = null) {
       obox(g, [s * (wB + 0.05), y + 0.06, z + 0.01], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.05, 0.015, 0.03, C_TRIM, MAT_TRIM);
     } else box(g, s * (wB + 0.11), y + 0.06, z, 0.12, 0.09, 0.14, d.merpatiStock ? C_TRIM : C_WHITE, d.merpatiStock ? MAT_TRIM : MAT_PAINT);
   }
-  if (d.evo && !S.omitWing) wingPart(g, hi);
   if (d.spoiler) {
     const sp = d.spoiler, y = S.topF(sp.z) + (S.crown || 0) * 0.6;
     for (const s of [-1, 1]) obox(g, [s * sp.w * 0.82, y + sp.lift / 2, sp.z], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.025, sp.lift / 2 + 0.01, 0.05, C_WHITE, MAT_PAINT);
@@ -4652,11 +5196,11 @@ function carDetails(g, S, hi, hazards = false, raisedTrim = false, X = null) {
     if (d.sideStrip) { const st = d.sideStrip; sideStrip(g, S, sd, S.axleR + S.archR + 0.06, S.axleF - S.archR - 0.06, st.y - st.h, st.y + st.h, st.c, st.m); }
   }
   const zc = S.ghZ1 - 0.06, yc = S.topF(zc) + 0.03;
-  if (!S.canopy && !d.datukStock && !d.evo) for (const s of [-0.36, 0.14]) obox(gLo, [s, yc, zc], [Math.cos(0.12), 0.06, Math.sin(0.12)], [0, 1, 0], [-Math.sin(0.12), 0, Math.cos(0.12)], 0.24, 0.008, 0.012, C_TRIM, MAT_TRIM);
+  if (!S.canopy && !d.datukStock) for (const s of [-0.36, 0.14]) obox(gLo, [s, yc, zc], [Math.cos(0.12), 0.06, Math.sin(0.12)], [0, 1, 0], [-Math.sin(0.12), 0, Math.cos(0.12)], 0.24, 0.008, 0.012, C_TRIM, MAT_TRIM);
   if (d.antenna) { const [ax, az] = d.antenna, ay = S.topF(az); cyl(g, [ax, ay, az], [ax, ay + 0.7, az - 0.2], 0.004, 0.0025, 5, C_TRIM, MAT_TRIM, false); }
   box(g, 0, d.cabin ? 0.215 : 0.14, (S.front + S.rear) / 2, S.halfW * 1.34, (d.cabin ? 0.24 : 0.32), (S.front - S.rear) * (d.cabin ? 0.79 : 0.9), C_UNDER, MAT_UNDER, true);
   for (const az of [S.axleF, S.axleR]) for (const s of [-1, 1]) wheelArch(g, S, az, s, 26);
-  if (X && !d.datukStock && !d.evo) carFineDetails(X.hi, S);
+  if (X && !d.datukStock) carFineDetails(X.hi, S);
 }
 /* Car detail: High only. Shut lines, handles, wipers, the fuel flap: the small things that make a body read as panels. */
 function merpatiDoors(g, S, detailed) {
@@ -4791,7 +5335,7 @@ function carFineDetails(g, S) {
 }
 function carInterior(g, S, gh = null) {
   const I = S.int, LY = I.lift || 0, g0 = g.n, h0 = gh ? gh.n : 0, IC = [0.07, 0.07, 0.075], IM = mat(NOTEX, 0.8, 0, 0), SC = S.seatC || [0.09, 0.09, 0.1], w = S.halfW - 0.08;
-  obox(g, [0, 0.86, I.dashZ], [1, 0, 0], [0, 1, 0], [0, 0, 1], w - (S.d.datukStock ? .105 : S.d.pelanduk ? .115 : S.d.evo ? .097 : .04), S.d.datukStock || S.d.pelanduk ? .066 : S.d.evo ? .056 : .09, S.d.datukStock || S.d.pelanduk ? .139 : S.d.evo ? .172 : .2, IC, IM);
+  obox(g, [0, 0.86, I.dashZ], [1, 0, 0], [0, 1, 0], [0, 0, 1], w - (S.d.gajah ? .06 : S.d.datukStock ? .105 : S.d.pelanduk ? .115 : S.d.evo ? .097 : .04), S.d.datukStock || S.d.pelanduk ? .066 : S.d.evo ? .056 : .09, S.d.datukStock || S.d.pelanduk ? .139 : S.d.evo ? .172 : .2, IC, IM);
   obox(g, [I.sw[0], 0.96, I.dashZ - 0.12], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.17, 0.05, 0.08, IC, IM);
   obox(g, [I.sw[0], 0.975, I.dashZ - 0.195], [1, 0, 0], [0, 0.94, -0.34], [0, 0.34, 0.94], 0.14, 0.035, 0.004, [0.9, 0.55, 0.2], mat(NOTEX, 0.4, 0, 4));
   if (S.wood) obox(g, [0, 0.93, I.dashZ - 0.19], [1, 0, 0], [0, 1, 0], [0, 0, 1], w - 0.1, 0.012, 0.01, [0.35, 0.18, 0.08], mat(NOTEX, 0.25, 0, 0));
@@ -4805,13 +5349,20 @@ function carInterior(g, S, gh = null) {
   }
   if (I.rearSeatZ !== undefined) { // keep the rear bench under the (often sloping) rear glass
     const zb = I.rearSeatZ - 0.17, top = Math.min(1.1, S.ghF(zb - 0.1) - 0.13), bot = 0.5, hh = Math.max(0.08, (top - bot) / 2);
-    const wb = Math.min(S.d.datukStock ? .59 : S.d.pelanduk ? .53 : w - .06, planW(S, zb) - S.ghInset - .1);
+    const wb = Math.min(S.d.datukStock ? .59 : S.d.pelanduk ? .53 : S.d.evo ? .57 : S.d.gajah ? .52 : w - .06, planW(S, zb) - S.ghInset - .1);
     obox(g, [0, 0.47, I.rearSeatZ + 0.1], [1, 0, 0], [0, 1, 0], [0, 0, 1], wb, 0.08, 0.25, SC, IM);
     obox(g, [0, bot + hh, zb], [1, 0, 0], [0, 0.96, -0.25], [0, 0.25, 0.96], wb, hh, 0.07, SC, IM);
   }
-  if (S.d.pelanduk) obox(g, [0, .56, .855], [1, 0, 0], [0, 1, 0], [0, 0, 1], w, .25, .006, [.03, .03, .032], IM); // bulkhead, ahead of the pedals
-  obox(g, [0, 0.3, (I.seatZ + I.dashZ) / 2 - 0.2], [1, 0, 0], [0, 1, 0], [0, 0, 1], S.d.pelanduk ? .55 : w, 0.01, 1.2, [0.05, 0.05, 0.05], IM);
-  if (S.d.pelanduk) obox(g, [0, .299, .03], [1, 0, 0], [0, 1, 0], [0, 0, 1], w, .01, .82, [.05, .05, .05], IM); // full width only between the arches
+  if (S.d.kilat) obox(g, [0, .56, .98], [1, 0, 0], [0, 1, 0], [0, 0, 1], w - .04, .20, .006, [.03, .03, .032], IM);
+  if (S.d.gajah) {
+    obox(g, [0, .965, 1.38], [1, 0, 0], [0, 1, 0], [0, 0, 1], .64, .012, .34, IC, IM);
+    obox(g, [0, .50, 1.08], [1, 0, 0], [0, 1, 0], [0, 0, 1], w - .03, .30, .006, [.03, .03, .032], IM);
+    obox(g, [0, .12, .02], [1, 0, 0], [0, 1, 0], [0, 0, 1], w - .03, .01, 1.05, [.05, .05, .05], IM);
+    for (const s of [-1, 1]) { obox(g, [s * .42, .43, -.62], [1, 0, 0], [0, 1, 0], [0, 0, 1], .25, .07, .26, SC, IM); obox(g, [s * .42, .80, -.90], [1, 0, 0], [0, .96, -.28], [0, .28, .96], .25, .34, .07, SC, IM); obox(g, [s * .42, 1.17, -1.0], [1, 0, 0], [0, .96, -.28], [0, .28, .96], .14, .08, .06, SC, IM); }
+  }
+  if (S.d.pelanduk || S.d.evo) obox(g, [0, .56, S.d.evo ? .925 : .855], [1, 0, 0], [0, 1, 0], [0, 0, 1], w, .25, .006, [.03, .03, .032], IM); // bulkhead, ahead of the pedals
+  obox(g, [0, 0.3, (I.seatZ + I.dashZ) / 2 - 0.2], [1, 0, 0], [0, 1, 0], [0, 0, 1], S.d.pelanduk ? .55 : S.d.evo || S.d.gajah || S.d.kilat ? .60 : w, 0.01, 1.2, [0.05, 0.05, 0.05], IM);
+  if (S.d.pelanduk || S.d.evo) obox(g, [0, .299, S.d.evo ? .07 : .03], [1, 0, 0], [0, 1, 0], [0, 0, 1], w - (S.d.evo ? .03 : 0), .01, S.d.evo ? .85 : .82, [.05, .05, .05], IM); // full width only between the arches
   if (gh) { // Car detail: High: the furniture that makes it a cabin. Everything stays below the dash line and out of the windscreen.
     const sx = I.sw[0], dz = I.dashZ, sz = I.seatZ, X1 = [1, 0, 0], Y1 = [0, 1, 0], Z1 = [0, 0, 1], dark = [0.04, 0.04, 0.045], soft = shade(SC, 0.82), PL = mat(NOTEX, 0.62, 0, 0);
     // two dials in bright rings over the lit cluster, the steering column and its stalks
@@ -4851,21 +5402,17 @@ function carInterior(g, S, gh = null) {
 const NA_TQ = (pk, rpk) => [[0, pk * 0.55], [1000, pk * 0.74], [2000, pk * 0.88], [rpk * 0.75, pk * 0.97], [rpk, pk], [rpk * 1.25, pk * 0.95], [rpk * 1.5, pk * 0.86], [rpk * 1.7, pk * 0.74], [rpk * 2, pk * 0.5]];
 const HARIMAU = makeSpec({
   id: 'harimau', name: 'Harimau 2.0T', blurb: '2.0 turbo · AWD · manual', paint: 0,
-  front: 2.18, rear: -2.17, halfW: 0.86, axleF: 1.32, axleR: -1.19, wheelR: 0.31, wheelY: 0.315, archR: 0.37, trackH: 0.74, tireW: 0.205,
-  pF: [1.75,4.2], pR: [-1.78,4.4], nTop: 6.4, nBot: 9.2, crown: .027, tumble: .043, flare: .018,
-  top: [[-2.17,.86],[-2.15,.95],[-2.1,.988],[-1.9,.99],[-1.5,.998],[-1.25,.981],[-.8,.953],[.2,.896],[.85,.883],[1.22,.852],[1.6,.82],[1.9,.781],[2.09,.745],[2.16,.702],[2.18,.616]],
-  bot: [[-2.17,.31],[-2.14,.21],[-1.94,.169],[-1.6,.164],[1.65,.16],[2.13,.15],[2.18,.24]],
-  gh: [...HARIMAU_BACK,[-.416,1.358],...HARIMAU_FRONT.slice().reverse()].map(([z,y])=>[z,y]),
-  roofF:-.049,roofR:-.788,bp:-.23,ghInset:.083,ghTumble:.148,ghRc:.08,ghCrown:.032,
+  front: 2.19, rear: -2.16, halfW: 0.86, axleF: 1.32, axleR: -1.19, wheelR: 0.31, wheelY: 0.315, archR: 0.37, trackH: 0.74, tireW: 0.205,
+  side: HARIMAU_BODY.side, plan: HARIMAU_BODY.plan, capN: z => lerp(14, 6, smoothstep(-.5, 1.2, z)), nTop: 7, nBot: 10, crown: .035, tumble: 0, flare: 0, panelF: 1.93, panelR: -2.0,
+  top: [[-2.16,.600],[-2.125,.612],[-2.105,.640],[-2.099,.700],[-2.092,.800],[-2.080,.890],[-2.064,.950],[-2.045,.985],[-2.01,1.006],[-1.9,1.020],[-1.7,1.029],[-1.55,1.032],[-1.2,1.024],[-.8,1.008],[-.3,.988],[.3,.960],[.7,.938],[.9,.925],[1.05,.912],[1.2,.893],[1.4,.862],[1.6,.829],[1.75,.802],[1.87,.773],[1.95,.744],[2.01,.713],[2.045,.682],[2.068,.645],[2.080,.604],[2.092,.568],[2.13,.555],[2.16,.547],[2.19,.542]],
+  bot: [[-2.16,.588],[-2.125,.540],[-2.10,.470],[-2.07,.415],[-1.98,.365],[-1.7,.290],[-1.55,.250],[-1.4,.215],[-.8,.195],[.9,.185],[1.6,.190],[2.0,.205],[2.10,.232],[2.145,.300],[2.155,.460],[2.19,.524]],
+  gh: [...HARIMAU_BODY.backRows.slice(3),[-.45,1.408],...HARIMAU_BODY.frontRows.slice(3).reverse()].map(([z,y])=>[z,y]),
+  roofF: .10, roofR: -.92, bp: -.23, ghInset: .09, ghTumble: .2, ghRc: .06, ghCrown: .03,
   d: {
-    evo:true, cabin:{backRows:HARIMAU_BACK,frontRows:HARIMAU_FRONT,ports:HARIMAU_PORTS},
-    head:{x:.501,y:.63,ra:.167,rb:.068,n:6},ind:{x:.737,y:.63,ra:.072,rb:.06},
-    fog:{x:.474,y:.354,r:.11},plateF:.482,plateOff:.038,
-    tail:{x:.585,y:.801,ra:.225,rb:.106,n:5},tailAmber:true,plateR:.744,
-    exhaust:[-.515],doors:[.826,-.224,-1.172],handles:[-.014,-.991],
-    mirrorZ:.623,wheel:'alloy5',caliper:[.72,.07,.05]
+    evo: true, cabin: HARIMAU_BODY, head: { x: .50, y: .665, z: 2.03 }, tail: { x: .58, y: .85, z: -2.06 }, ind: { x: .70, y: .665, ra: .07, rb: .04 },
+    plateF: .498, plateR: .850, plateOff: .064, exhaust: [-.52], doors: [.82,-.224,-1.17], handles: [-.05,-.985], mirrorZ: .64, wheel: 'evo', caliper: [.72,.07,.05]
   },
-  int: { dashZ: 0.55, seatZ: -0.22, rearSeatZ: -0.95, eye: [-0.37, 1.13, -0.3], sw: [-0.37, 0.95, 0.22] },
+  int: { dashZ: 0.55, seatZ: -0.22, rearSeatZ: -0.95, eye: [-0.37, 1.135, -0.3], sw: [-0.37, 0.955, 0.22], lift: .03, seatY: .59 },
   phys: { m: 1280, Iz: 1950, a: 1.15, b: 1.36, hcg: 0.48, mu: 1.12, muSlide: 0.8, Cf: 80000, Cr: 95000, gears: [3.08, 1.95, 1.42, 1.03, 0.78], rev: 3.3, fd: 4.53, eff: 0.86, idle: 880, red: 7500, limit: 7700, brake: 13500, front: 0.4, turbo: true, roll: 0.0075, pitch: 0.0055,
     tq: [[0, 110], [1000, 150], [2000, 205], [3000, 285], [4000, 312], [5000, 306], [6000, 288], [7000, 255], [7700, 225], [8500, 160]] },
   snd: { cyl: 4, lp: 260, gain: 1, rasp: 0.07 }
@@ -4962,21 +5509,40 @@ const HATCH = makeSpec({
   snd: { cyl: 3, lp: 340, gain: 0.75, rasp: 0.13 }
 });
 const MPV = makeSpec({
-  id: 'mpv', name: 'Gajah 2.0', blurb: '2.0 · seven seats · auto', paint: 1, front: 2.3, rear: -2.3, halfW: 0.88, axleF: 1.42, axleR: -1.4, wheelR: 0.31, wheelY: 0.315, archR: 0.37, trackH: 0.75, tireW: 0.2,
-  pF: [1.75, 2.2], pR: [-2.0, 4],
-  top: [[-2.3, 0.95], [-2.25, 1.02], [-2.0, 1.03], [0.6, 0.98], [1.1, 0.92], [1.7, 0.86], [2.1, 0.8], [2.3, 0.7]],
-  bot: [[-2.3, 0.42], [-2.15, 0.24], [-1.9, 0.19], [1.8, 0.19], [2.1, 0.23], [2.3, 0.32]],
-  gh: [[-2.22, 'T'], [-2.15, 1.55], [-2.0, 1.72], [0.45, 1.74], [0.8, 1.45], [1.05, 'T']], roofF: 0.45, roofR: -2.0, ghTumble: 0.16,
-  d: { head: { x: 0.58, y: 0.75, ra: 0.2, rb: 0.055, n: 5 }, grille: { y: 0.74, ra: 0.3, rb: 0.035 }, intake: { y: 0.36, ra: 0.45, rb: 0.05 }, plateF: 0.48,
-    tail: { x: 0.74, y: 0.98, ra: 0.08, rb: 0.13, n: 4 }, plateR: 0.62, exhaust: [-0.5], doors: [0.95, 0.0, -1.2], handles: [0.3, -0.6], mirrorZ: 0.9, wheel: 'alloy5' },
-  int: { dashZ: 0.72, seatZ: 0.05, rearSeatZ: -0.85, eye: [-0.38, 1.4, -0.05], sw: [-0.38, 1.13, 0.42], lift: 0.16, seatY: 0.72 }, seatC: [0.15, 0.15, 0.17],
-  phys: { m: 1550, Iz: 2600, a: 1.25, b: 1.57, hcg: 0.64, mu: 0.95, muSlide: 0.72, Cf: 70000, Cr: 80000, gears: [2.8, 1.55, 1.0, 0.72], rev: 2.4, fd: 4.1, eff: 0.84, idle: 700, red: 6000, limit: 6200, brake: 13000, front: 1.0, turbo: false, roll: 0.016, pitch: 0.011, auto: true,
+  id: 'mpv', name: 'Gajah 2.0', blurb: '2.0 · seven seats · auto', paint: 1,
+  front: 2.42, rear: -2.50, halfW: .922, axleF: 1.50, axleR: -1.50, wheelR: .342, wheelY: .347, archR: .403, trackH: .785, tireW: .222,
+  side: GAJAH_BODY.side, plan: GAJAH_BODY.plan, capN: z => lerp(lerp(40, 14, smoothstep(1.5, 1.68, z)), 5, smoothstep(1.74, 2.1, z)), nTop: 8, nBot: 9, crown: .05, tumble: 0, flare: 0, panelF: 2.20, panelR: -2.35,
+  top: [[-2.50,.56],[-2.498,.70],[-2.493,.86],[-2.480,1.0],[-2.465,1.09],[-2.445,1.17],[-2.42,1.21],[-2.36,1.222],[-1.3,1.222],[-.5,1.214],[0,1.200],[.5,1.166],[.9,1.140],[1.3,1.142],[1.5,1.150],[1.62,1.178],[1.70,1.198],[1.80,1.186],[1.95,1.137],[2.127,1.090],[2.27,1.050],[2.33,1.027],[2.36,1.002],[2.382,.955],[2.400,.80],[2.412,.62],[2.42,.46]],
+  bot: [[-2.50,.46],[-2.496,.32],[-2.47,.262],[-2.3,.235],[-1.95,.212],[-1.1,.205],[1.1,.205],[1.9,.202],[2.2,.205],[2.34,.215],[2.39,.235],[2.414,.30],[2.42,.43]],
+  gh: [...GAJAH_BODY.backRows.slice(3),[-1.3,1.897],[-.5,1.888],...GAJAH_BODY.frontRows.slice(3).reverse()].map(([z,y])=>[z,y]),
+  roofF: .60, roofR: -2.12, bp: .04, ghInset: .09, ghTumble: .16, ghRc: .08, ghCrown: .06,
+  d: { gajah: true, cabin: GAJAH_BODY, head: { x: .62, y: .95, z: 2.18 }, tail: { x: .70, y: 1.17, z: -2.40 }, ind: { x: .80, y: .90, ra: .05, rb: .02 }, plateF: .50, plateR: .985, plateOff: .03,
+    exhaust: [-.55], doors: [1.03,-.03,-1.33], handles: [.135,-.18], mirrorZ: .90, wheel: 'gajah', caliper: null },
+  int: { dashZ: 1.06, seatZ: .20, rearSeatZ: -1.30, eye: [-.40, 1.42, .12], sw: [-.40, 1.10, .66], lift: .20, seatY: .76 }, seatC: [.42,.38,.31],
+  phys: { m: 1550, Iz: 2600, a: 1.33, b: 1.67, hcg: 0.64, mu: 0.95, muSlide: 0.72, Cf: 70000, Cr: 80000, gears: [2.8, 1.55, 1.0, 0.72], rev: 2.4, fd: 4.523, eff: 0.84, idle: 700, red: 6000, limit: 6200, brake: 13000, front: 1.0, turbo: false, roll: 0.016, pitch: 0.011, auto: true,
     tq: NA_TQ(190, 4200) },
   snd: { cyl: 4, lp: 230, gain: 0.8, rasp: 0.03 }
 });
 /* an electric coupe of our own: cab-forward, glass bubble, light bars, no exhaust at all */
 const EV_TQ = [[0, 1500], [2500, 1500], [4750, 1500], [6000, 1187], [8000, 890], [10000, 712], [12000, 594], [14000, 509], [16000, 445], [18000, 396], [19000, 220]];
 const KILAT = makeSpec({
+  id: 'kilat', name: 'Kilat EV', blurb: '1000 hp · electric · it flies', paint: 6,
+  front: 2.385, rear: -2.12, halfW: .985, axleF: 1.45, axleR: -1.38, wheelR: .36, wheelY: .365, archR: .385, trackH: .85, tireW: .275,
+  side: KILAT_BODY.side, plan: KILAT_BODY.plan, capN: () => 40, nTop: 40, nBot: 40, crown: .012, tumble: 0, flare: 0, panelF: 2.20, panelR: -2.0,
+  top: [[-2.12,.835],[-2.08,.845],[-1.9,.885],[-1.7,.930],[-1.557,.955],[-1.3,.96],[-.9,.93],[-.5,.885],[0,.835],[.5,.80],[1.0,.79],[1.385,.80],[1.6,.77],[1.8,.688],[2.0,.612],[2.2,.527],[2.34,.440],[2.36,.425],[2.385,.17]],
+  bot: [[-2.12,.12],[-1.9,.11],[-1.0,.095],[1.0,.090],[1.9,.088],[2.31,.095],[2.355,.105],[2.385,.150]],
+  gh: [[-1.557,.968],[-1.3,1.018],[-1.04,1.066],[-.8,1.103],[-.52,1.134],[-.25,1.146],[0,1.143],[.25,1.127],[.5,1.090],[.8,1.022],[1.1,.938],[1.385,.846],[1.6,.768],[1.84,.698]],
+  roofF: .32, roofR: -.44, ghInset: .12, ghTumble: .34, ghRc: .17, ghCrown: .02,
+  canopy: true, neonC: [.3,.95,1.0],
+  d: { kilat: true, cabin: KILAT_BODY, head: { x: .60, y: .53, z: 2.20 }, tail: { x: .55, y: .783, z: -2.06 }, ind: { x: .95, y: .64, ra: .05, rb: .02 }, plateF: .345, plateR: .628, plateOff: .020,
+    exhaust: [], doors: [.83,-.30], handles: [], mirrorZ: .88, wheel: 'kilat', caliper: [.10,.10,.11] },
+  int: { dashZ: .78, seatZ: -.06, eye: [-.36,.955,-.22], sw: [-.36,.745,.36], lift: -.20, seatY: .33, recline: -.30 }, seatC: [.08,.08,.10],
+  phys: { m: 1850, Iz: 2800, a: 1.4, b: 1.43, hcg: 0.42, mu: 1.3, muSlide: 0.9, Cf: 140000, Cr: 160000, gears: [1.0], rev: 1.0, fd: 6.0, eff: 0.92, idle: 0, red: 17500, limit: 18000, brake: 24000, front: 0.42, turbo: false, roll: 0.006, pitch: 0.0045, auto: true, ev: true,
+    tq: EV_TQ },
+  snd: { ev: true, gain: 0.9 }
+});
+// The saucer keeps the footprint it was first tuned with, which is not the car's any more.
+const SAUCER_FRAME = makeSpec({
   id: 'kilat', name: 'Kilat EV', blurb: '1000 hp · electric · it flies', paint: 6, front: 2.26, rear: -2.24, halfW: 0.98, axleF: 1.45, axleR: -1.38, wheelR: 0.36, wheelY: 0.365, archR: 0.41, trackH: 0.85, tireW: 0.275,
   pF: [1.55, 3.4], pR: [-1.72, 3.6], nTop: 7, nBot: 3.4, crown: 0.03, tumble: 0.07, flare: 0.065,
   top: [[-2.24, 0.8], [-2.2, 0.9], [-2.08, 0.945], [-1.7, 0.96], [-1.3, 0.955], [-0.9, 0.935], [-0.4, 0.9], [0.3, 0.87], [0.9, 0.86], [1.25, 0.855], [1.45, 0.83], [1.7, 0.75], [1.95, 0.66], [2.15, 0.56], [2.26, 0.45]],
@@ -4996,7 +5562,7 @@ const KILAT = makeSpec({
   snd: { ev: true, gain: 0.9 }
 });
 /* One persistent player saucer. Ambient flyers share its mesh, never its state. */
-const SAUCER = Object.assign({}, KILAT, {
+const SAUCER = Object.assign({}, SAUCER_FRAME, {
   id: 'ufo_home', name: 'UFO · Bulan 01', blurb: 'one of one · antigravity',
   front: 2.8, rear: -2.8, halfW: 2.8, axleF: 1.4, axleR: -1.4, trackH: 1.6, cgZ: 0,
   neonC: [0.18, 0.9, 1], glowC: [0.14, 0.65, 1], topF: () => 1.14,
@@ -5140,7 +5706,7 @@ const AI_SPECS = [HARIMAU, PELANDUK, MERPATI, DATUK, HATCH, MPV, KILAT];
 for (const S of AI_SPECS) { S.cgZ = S.phys ? S.axleF - S.phys.a : 0; }
 
 // The standard wing is marked so a modified car can leave it out.
-function wingPart(g, hi) { const n = g.n, ni = g.ni; harimauWing(g, hi); g.wing = [n, g.n, ni, g.ni]; }
+function wingPart(g, hi, draw = harimauWing) { const n = g.n, ni = g.ni; draw(g, hi); g.wing = [n, g.n, ni, g.ni]; }
 /* Trim, lamps and cabin are the slow part of a car, and a modified saloon wears exactly the same ones as the
    standard car. The finished standard mesh remembers where they start, so a variant copies them instead of
    working them out again: that took long enough to freeze the game when a convoy or a meet appeared. */
@@ -5185,9 +5751,8 @@ function buildLowCar(S, lod, hazards = false, meetTrim = null, bonnet = null) {
   }
   if (!far) carDetails(g, S, false, hazards, !!meetTrim);
   else if (S.d.merpatiStock) merpatiDetails(g, S, false, true, hazards);
-  else if (S.side) (S.d.tupai ? tupaiDetails : pelandukDetails)(g, S, false, true, hazards);
+  else if (S.side) sliceDetails(S)(g, S, false, true, hazards);
   else if (S.d.datukStock) datukLightsFar(g,S);
-  else if (S.d.evo && !S.omitWing) wingPart(g, false);
   box(g, 0, S.d.cabin ? 0.215 : 0.14, (S.front + S.rear) / 2, S.halfW * 1.3, 0.25, (S.front - S.rear) * (S.d.cabin ? 0.79 : 0.85), C_UNDER, MAT_UNDER);
   for (const az of [S.axleF, S.axleR]) for (const s of [-1, 1]) wheelWell(g, S, az, s);
   g.trimN = n; g.trimNi = ni; g.bodyN = g.n; g.bodyNi = g.ni;
@@ -5393,7 +5958,7 @@ function surfStrip(g, x0, x1, z0, z1, surf, c, m, nz = 12, nx = 2, off = 0.004, 
     quadN(g, q.map(o => o.p), q.map(o => o.n), c, m, q.map(o => o.uv));
   }
 }
-const bonnetSurf = S => (z, x) => bodyTopY(S, z, x);
+const bonnetSurf = S => S.d.kilat ? KILAT_BODY.top : (z, x) => bodyTopY(S, z, x);
 const roofSurf = S => (z, x) => ghTopY(S, z, x);
 
 /* ---------- the kit itself, in the base car's coordinates ---------- */
@@ -5443,8 +6008,8 @@ function kitGeometry(g, V, hi) {
       continue;
     }
     if(d.evo) {
-      cyl(g,[ex,.235,-2.136],[ex,.235,-2.286],.069,.076,hi?22:8,[.45,.4,.62],mat(NOTEX,.18,1),false);
-      cyl(g,[ex,.235,-2.254],[ex,.235,-2.283],.064,.064,hi?22:8,C_DARK,MAT_TRIM,true);
+      cyl(g,[ex,.330,-2.04],[ex,.330,-2.215],.069,.076,hi?22:8,[.45,.4,.62],mat(NOTEX,.18,1),false);
+      cyl(g,[ex,.330,-2.18],[ex,.330,-2.212],.064,.064,hi?22:8,C_DARK,MAT_TRIM,true);
       continue;
     }
     const zr = rearZ(S, ex, 0.27);
@@ -5461,7 +6026,7 @@ function kitGeometry(g, V, hi) {
     const z0 = S.axleR + S.archR + 0.03, z1 = S.axleF - S.archR - 0.03, yb = t => S.botF(lerp(z0, z1, t)) + 0.035;
     sideBand(g, S, sd, z0, z1, yb, t => yb(t) + 0.17, M.lowerC, panM, hi ? 16 : 4, 0.0035, null, hi ? 3 : 1);
   }
-  if (M.vents) for (const s of [-1, 1]) surfStrip(g, s * 0.16, s * 0.4, S.axleF - 0.04, S.axleF + 0.2, bonnetSurf(S), [0.02, 0.02, 0.022], MAT_TRIM, 3, 2, S.project001 ? 0.011 : 0.005);
+  if (M.vents) for (const s of [-1, 1]) surfStrip(g, s * 0.16, s * 0.4, S.axleF + (d.kilat ? .50 : -0.04), S.axleF + (d.kilat ? .70 : 0.2), bonnetSurf(S), [0.02, 0.02, 0.022], MAT_TRIM, 3, 2, S.project001 ? 0.011 : 0.005);
   // ---- stripes over bonnet, roof and boot
   const bands = M.stripes ? STRIPE_BANDS[M.stripes] || STRIPE_BANDS.twin : null;
   if (bands) {
@@ -5496,6 +6061,7 @@ function kitGeometry(g, V, hi) {
     const mir = sd === 'L' ? -1 : 1;
     if (M.num >= 0) { const q = decalUV.num(M.num), y = midY(doorZ) + (d.pelanduk ? .15 : sideText ? 0.06 : 0.02); lens(g, S, sd, doorZ, y, 0.15, 0.15, 2, 0.005, C_WHITE, TM, nr, hi ? 28 : 12, (a, b) => [q.u + mir * a * q.ru, q.v + b * q.rv]); }
     const spots = [[S.axleF - 0.02, S.topF(S.axleF) - 0.12], [S.axleR + 0.1, S.topF(S.axleR) - 0.13], [doorZ - 0.35, Math.max(S.botF(doorZ) + 0.17, 0.3)], [S.axleF + 0.3, Math.max(S.botF(S.axleF + 0.3) + 0.2, 0.36)]];
+    if (d.evo) spots.splice(0, 4, [.955, .820], [-1.62, .762], spots[2]); // clear of the arches, handles and bumpers
     (M.stickers || []).forEach((j, k) => {
       if (k >= spots.length || (sideText && k === 2)) return;
       const [z, y] = spots[k], q = decalUV.sticker(j);
@@ -5561,7 +6127,7 @@ function buildModMeshes(V) {
   const bonnet = V.base.d.cabin && (V.mod.carbon
     ? {c:[.045,.045,.05], m:mat(NOTEX,.22,.25)}
     : V.mod.bonnetC && {c:V.mod.bonnetC, m:mat(NOTEX,.3,.12)});
-  const shell = V.base.d.evo && V.mod.wing ? {...V.base,omitWing:true} : V.base;
+  const shell = (V.base.d.evo || V.base.d.kilat) && V.mod.wing ? {...V.base,omitWing:true} : V.base;
   if(V.meetTrim || bonnet || shell!==V.base){
     const B2=buildHiBody(shell,V.mod.carbon,!!V.meetTrim,bonnet);
     body=B2.body;glass=B2.glass;
@@ -11263,6 +11829,10 @@ function collideTraffic() {
   }
 }
 /* suspension / body motion for rendering (per frame) */
+// Lean from cornering and braking, limited to the few centimetres a real suspension moves. Without a stop the body
+// climbed clear of its wheels in a hard turn. Gentle lean is unchanged and it eases into the limit.
+const SUSPENSION_TRAVEL = .035;
+const suspensionLean = (lean, arm) => { const stop = SUSPENSION_TRAVEL / arm; return stop * Math.tanh(lean / stop); };
 function carVisual(dt) {
   if (isSaucer(PCAR)) { if (!car.fly) { car.pitch = car.roll = 0; car.yb = expressHeight(car); } return; }
   if (car.fly) return; // the flight code poses the car
@@ -11277,7 +11847,7 @@ function carVisual(dt) {
   }
   if (curb > 4) ev.curb = Math.max(ev.curb, curb);
   const yf = (c.wy[0] + c.wy[1]) / 2, yr = (c.wy[2] + c.wy[3]) / 2, yL = (c.wy[0] + c.wy[2]) / 2, yR = (c.wy[1] + c.wy[3]) / 2;
-  const pT = -Math.atan((yf - yr) / (P.a + P.b)) - c.ax * P.pitch, rT = Math.atan((yL - yR) / (2 * P.track)) + c.ay * P.roll;
+  const pT = -Math.atan((yf - yr) / (P.a + P.b)) - suspensionLean(c.ax * P.pitch, (P.a + P.b) / 2), rT = Math.atan((yL - yR) / (2 * P.track)) + suspensionLean(c.ay * P.roll, P.track);
   c.pv += ((pT - c.pitch) * 160 - c.pv * 14) * dt; c.pitch += c.pv * dt;
   c.rv += ((rT - c.roll) * 140 - c.rv * 12) * dt; c.roll += c.rv * dt;
   c.yb = irregularTerrain(c.x,c.z)?(yf*P.b+yr*P.a)/(P.a+P.b):(yf + yr) / 2;
@@ -15102,7 +15672,8 @@ function preparePeople(eye) {
     D.headYaw = clamp(-car.steer * 0.8, -0.4, 0.4);
     computePose(D);
     if (PCAR.d?.merpatiStock || PCAR.side) merpatiFootwell(D.J);
-    tr(DRV_M, bodyM, E.sw[0], E.seatY || 0.56, E.seatZ - 0.06, 0, 0, 0);
+    if (E.recline) for (const A of D.J.arm) A[1] += .46; // lying back, the hands reach down to the wheel
+    tr(DRV_M, bodyM, E.sw[0], E.seatY || 0.56, E.seatZ - 0.06, 0, E.recline || 0, 0);
     for (let i = 0; i < 3; i++) { DRV_M[i] *= s; DRV_M[4 + i] *= s; DRV_M[8 + i] *= s; }
     emitHumanM(D, DRV_M, 0);
   }
@@ -16377,7 +16948,7 @@ function prepareBengkel(eye) {
     if(G.out){const d2=(p.x-eye[0])**2+(p.z-eye[2])**2;if(d2<65*65)emitPed(p,p.x,groundAt(p.x,p.z).h,p.z,d2);}
     else if(G.state!=='queued'&&(L.x-eye[0])**2+(L.z-eye[2])**2<25*25){
       const E=L.S.int,s=.95;p.pose='drive';p.t=simT;p.headYaw=0;p.act=null;computePose(p);
-      tr(BENGKEL_DRIVER_M,L.vm.body,E.sw[0],E.seatY||.56,E.seatZ-.06,0,0,0);
+      tr(BENGKEL_DRIVER_M,L.vm.body,E.sw[0],E.seatY||.56,E.seatZ-.06,0,E.recline||0,0);
       for(let i=0;i<3;i++){BENGKEL_DRIVER_M[i]*=s;BENGKEL_DRIVER_M[4+i]*=s;BENGKEL_DRIVER_M[8+i]*=s;}
       emitHumanM(p,BENGKEL_DRIVER_M,0);
     }
@@ -18399,7 +18970,7 @@ function emitPassengers() {
   f.pose = 'pass'; f.t = simT; f.headYaw = 0.3 * Math.sin(simT * 0.27 + 1); f.act = null;
   computePose(f);
   if (PCAR.d?.merpatiStock || PCAR.side) merpatiFootwell(f.J);
-  tr(PASS_M, bodyM, -E.sw[0], E.seatY || 0.56, E.seatZ - 0.06, 0, 0, 0);
+  tr(PASS_M, bodyM, -E.sw[0], E.seatY || 0.56, E.seatZ - 0.06, 0, E.recline || 0, 0);
   for (let i = 0; i < 3; i++) { PASS_M[i] *= s; PASS_M[4 + i] *= s; PASS_M[8 + i] *= s; }
   f.pal[19] = 0; emitHumanM(f, PASS_M, 0);
 }
@@ -19549,6 +20120,9 @@ function vehicleMatrices(st, S, out) {
   const fx = Math.sin(st.h), fz = Math.cos(st.h), lx = fz, lz = -fx, cg = S.axleF - S.phys.a;
   const ox = st.x - fx * cg, oz = st.z - fz * cg;
   M4.compose(out.body, ox, st.yb + 0.004, oz, st.h, st.pitch || 0, st.roll || 0);
+  if (!isSaucer(S) && !st.fly && !st.flyT) { // lean about the hubs, not the road, so the arches stay around the wheels
+    const B = out.body, y = S.wheelY; B[12] -= B[4] * y; B[14] -= B[6] * y;
+  }
   if (isSaucer(S)) return;
   const ft = st.flyT || 0, tk = S.trackH * (1 - 0.2 * ft), W = [[tk, S.axleF, 0], [-tk, S.axleF, 1], [tk, S.axleR, 2], [-tk, S.axleR, 3]], cb = (S.camber || 0) * (1 - ft) + ft * PI / 2, sa = st.spinAxle || 0;
   for (const [wx, wz, k] of W) {
@@ -21064,7 +21638,7 @@ function driftPreparePeople(eye){
     const E=S.int;D.t=DA.t;computePose(D);
     // Feet stretch toward the pedals, inside this lowered car's floor.
     for(let i=0;i<2;i++){D.J.th[i][1]=-1.4;D.J.kn[i]=.3;footFlat(D.J,i,-.1);}
-    tr(DRV_M,vm.body,E.sw[0],E.seatY||.56,E.seatZ-.06,0,0,0);
+    tr(DRV_M,vm.body,E.sw[0],E.seatY||.56,E.seatZ-.06,0,E.recline||0,0);
     for(let i=0;i<3;i++){DRV_M[i]*=D.s;DRV_M[4+i]*=D.s;DRV_M[8+i]*=D.s;}emitHumanM(D,DRV_M,0);
   };
   if(mode==='drive'&&camMode!==2&&camMode!==3){DRIVER.look=walker.p.look;DRIVER.pal=walker.p.pal;DRIVER.headYaw=-car.steer*.5;driver(DRIVER,VM,PCAR);}
