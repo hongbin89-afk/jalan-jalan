@@ -2405,9 +2405,9 @@ function bodyTopY(S, z, x) {
 function halfWidthAt(S, z, y) {
   const p = sec(S, z); if (p.w <= 1e-4) return 0;
   let yn = (y - p.yc) / p.hh;
-  // The Merpati's lamp seals follow the crowned shoulders. Invert the
+  // The sedan lamp seals follow the crowned shoulders. Invert the
   // vertical offset in ringXY before projecting a point onto the shell.
-  if (yn > 0 && S.d?.merpatiStock) {
+  if (yn > 0 && S.d?.cabin) {
     const k = S.crown / Math.max(.2, p.hh);
     if (yn >= 1 + k) return 0;
     let lo = Math.max(0, yn - k), hi = Math.min(1, yn);
@@ -2424,13 +2424,13 @@ function halfWidthAt(S, z, y) {
   return p.w * Math.pow(1 - Math.pow(Math.abs(yn), n), 1 / n) * (1 - S.tumble * Math.max(yn, 0) ** 2);
 }
 function frontZ(S, x, y) {
-  let lo = Math.max(S.axleF + S.archR + 0.012, S.front - 1.0), hi = S.front; const ax = Math.abs(x);
+  let lo = Math.max(S.axleF + S.archR + 0.012, S.front - 1.0), hi = S.front; const ax = Math.abs(x) || (S.d?.datukStock ? .0001 : 0);
   if (halfWidthAt(S, lo, y) < ax) return lo;
   for (let i = 0; i < 28; i++) { const m = (lo + hi) / 2; if (halfWidthAt(S, m, y) >= ax) lo = m; else hi = m; }
   return lo;
 }
 function rearZ(S, x, y) {
-  let lo = S.rear, hi = Math.min(S.axleR - S.archR - 0.012, S.rear + 1.0); const ax = Math.abs(x);
+  let lo = S.rear, hi = Math.min(S.axleR - S.archR - 0.012, S.rear + 1.0); const ax = Math.abs(x) || (S.d?.datukStock ? .0001 : 0);
   if (halfWidthAt(S, hi, y) < ax) return hi;
   for (let i = 0; i < 28; i++) { const m = (lo + hi) / 2; if (halfWidthAt(S, m, y) >= ax) hi = m; else lo = m; }
   return hi;
@@ -2672,28 +2672,85 @@ const MERPATI_PORTS = [
   [-.821,-.790,-.300,.149], [-.811,-.770,-.303,.102],
   [-.797,-.731,-.305,.078]
 ];
-function merpatiSectionPoint([z,y,edge,rail,w], u) {
+// Datuk. The silver side reference has hubs at (358,467) and (770,466).
+// 412 px = 2.85 m. Remove the one-pixel roll before tracing the centreline.
+const DATUK_FRONT = [
+  [.897,.927,.876,.844,.796], [.817,.969,.812,.907,.786],
+  [.788,.986,.777,.926,.782], [.582,1.105,.613,1.038,.753],
+  [.395,1.222,.447,1.149,.713], [.243,1.301,.309,1.233,.673],
+  [.155,1.335,.217,1.277,.651], [.048,1.364,.145,1.302,.636],
+  [.018,1.369,.071,1.321,.622], [-.057,1.379,-.018,1.338,.605],
+  [-.151,1.388,-.118,1.353,.589]
+];
+const DATUK_BACK = [
+  [-1.824,1.010,-1.791,.926,.778], [-1.74,1.062,-1.731,.974,.768],
+  [-1.71,1.077,-1.68,.994,.763], [-1.491,1.183,-1.523,1.081,.737],
+  [-1.302,1.267,-1.362,1.168,.705], [-1.18,1.317,-1.239,1.232,.674],
+  [-1.111,1.343,-1.153,1.268,.653], [-1.031,1.367,-1.086,1.294,.635],
+  [-1.008,1.373,-1.014,1.319,.616], [-.94,1.384,-.938,1.338,.597],
+  [-.863,1.391,-.85,1.356,.58]
+];
+// The rearmost quarter light turns back above the rear door shut line.
+const DATUK_PORTS = [
+  [-1.335,-.995,-.331,.758],[-1.352,-.996,-.337,.726],
+  [-1.361,-.997,-.34,.696],[-1.367,-1.002,-.357,.54],
+  [-1.284,-1.006,-.371,.374],[-1.171,-1.01,-.382,.232],
+  [-1.095,-1.013,-.388,.134],[-1.03,-.989,-.392,.043],
+  [-.949,-.901,-.395,-.053],[-.874,-.811,-.398,-.139],
+  [-.796,-.73,-.401,-.207]
+];
+// Harimau. Red profile hubs (133,510) and (617,521), 2.51 m apart.
+// Follow the hub line to remove camera roll before sampling the crown.
+const HARIMAU_FRONT = [
+  [.858,.886,.874,.801,.777], [.800,.934,.826,.857,.767],
+  [.750,.961,.786,.879,.762], [.559,1.080,.602,.995,.735],
+  [.402,1.177,.446,1.089,.703], [.248,1.264,.292,1.181,.667],
+  [.172,1.293,.207,1.222,.646], [.118,1.310,.144,1.251,.632],
+  [.066,1.323,.088,1.273,.622], [.008,1.335,.027,1.293,.609],
+  [-.049,1.343,-.035,1.311,.594]
+];
+const HARIMAU_BACK = [
+  [-1.536,.981,-1.50,.90,.749], [-1.468,1.026,-1.426,.965,.742],
+  [-1.423,1.053,-1.382,.988,.737], [-1.256,1.153,-1.234,1.081,.712],
+  [-1.102,1.242,-1.095,1.162,.681], [-1.021,1.285,-1.018,1.205,.658],
+  [-.983,1.302,-.974,1.232,.646], [-.948,1.313,-.936,1.25,.636],
+  [-.908,1.325,-.894,1.272,.622], [-.851,1.335,-.836,1.294,.607],
+  [-.788,1.344,-.768,1.312,.588]
+];
+const HARIMAU_PORTS = [
+  [-1.171,-.866,-.222,.805],[-1.166,-.865,-.226,.786],
+  [-1.159,-.862,-.23,.749],[-1.119,-.855,-.25,.551],
+  [-1.057,-.849,-.266,.392],[-.982,-.84,-.278,.236],
+  [-.923,-.831,-.285,.152],[-.873,-.816,-.29,.089],
+  [-.816,-.781,-.294,.025],[-.766,-.717,-.299,-.048],
+  [-.709,-.664,-.302,-.09]
+];
+function sedanSectionPoint([z,y,edge,rail,w], u) {
   const k = u*u;
   return [w*u, lerp(y,rail,k), lerp(z,edge,k)];
 }
-function merpatiCabin(gOp,gGl,inner,hi) {
+function sedanCabin(gOp,gGl,inner,hi,d,bonnet) {
+  const {backRows,frontRows,ports}=d.cabin;
   const paint = {g:gOp,c:C_WHITE,m:MAT_PAINT,inner:C_INT};
   const glass = {g:gGl,c:C_GLASS,m:MAT_GLASS};
   const rubber = {g:gOp,c:[.037,.041,.044],m:MAT_RUBBER,inner:C_INT};
   // Both detail levels sample the same screen and roof junctions.
-  const rows = hi ? [0,1,2,3,4,5,6,7,8,9,10] : [0,2,4,7,10];
+  const rows = hi ? [0,1,2,3,4,5,6,7,8,9,10] : d.datukStock ? [0,2,4,5,7,10] : [0,2,4,7,10];
   const across = hi ? [-1,-.966,-.942,-.69,-.37,0,.37,.69,.942,.966,1] : [-1,-.94,0,.94,1];
   const last = across.length-2;
-  for (const sections of [MERPATI_BACK,MERPATI_FRONT]) {
+  for (const sections of [backRows,frontRows]) {
     const screen = rows.map(i=>across.map(u=>{
       // Roll the reveal into the header, leaving painted margins on both sides.
       const inset=hi && i<10 && Math.abs(u)>.9 && Math.abs(u)<1 ?
-        (sections===MERPATI_BACK ? .025 : 0) + (i===7 ? .027 : i===6 ? .006 : 0) : 0;
-      return merpatiSectionPoint(sections[i],u-Math.sign(u)*inset);
+        (sections===backRows ? .025 : 0) + (i===7 ? .027 : i===6 ? .006 : 0) : 0;
+      return sedanSectionPoint(sections[i],u-Math.sign(u)*inset);
     }));
-    if (sections===MERPATI_BACK) screen.reverse();
+    if (sections===backRows) screen.reverse();
     emitGrid(screen,false,(r,j)=>{
-      const i=rows[sections===MERPATI_BACK ? rows.length-2-r : r];
+      const i=rows[sections===backRows ? rows.length-2-r : r];
+      // The centre of the lower reveal overlaps the trailing edge of the Datuk bonnet.
+      if (hi && !i && d.datukStock && bonnet && sections===frontRows && j>0 && j<last)
+        return {g:gOp,c:bonnet.c,m:bonnet.m,inner:C_INT};
       if(i>=(hi?8:7) || (hi && (!i || j===0 || j===last)))return paint;
       return i<2 || i===7 || j===(hi?1:0) || j===(hi?last-1:last) ? rubber : glass;
     },inner);
@@ -2701,9 +2758,9 @@ function merpatiCabin(gOp,gGl,inner,hi) {
   // Aperture vertices lie on the door skin. Both rails are shared exactly
   // with the end screens, including the rolled corners above the glass.
   function sideRow(i) {
-    const [,,zr,yr,wr]=MERPATI_BACK[i], [,,zf,yf,wf]=MERPATI_FRONT[i];
-    const [c,q,b,a]=MERPATI_PORTS[i];
-    const bar=.047, lip=i===8 ? .011 : .014;
+    const [,,zr,yr,wr]=backRows[i], [,,zf,yf,wf]=frontRows[i];
+    const [c,q,b,a]=ports[i];
+    const bar=d.datukStock ? .037 : .047, lip=i===8 ? .011 : .014;
     return [zr,c,c+lip,q-.009,q+.009,b-bar,b+bar,a-lip,a,zf].map(z=>{
       const t=(z-zr)/(zf-zr), bow=4*t*(1-t);
       return [lerp(wr,wf,t)+.014*bow,lerp(yr,yf,t)+(i<3 ? .002 : .012)*bow,z];
@@ -2719,11 +2776,11 @@ function merpatiCabin(gOp,gGl,inner,hi) {
       return i<2 || i===8 || j%2 ? rubber : glass;
     },inner);
   }
-  const back=MERPATI_BACK.at(-1), front=MERPATI_FRONT.at(-1);
+  const back=backRows.at(-1), front=frontRows.at(-1);
   const roof=side.at(-1).map(([w,y,z])=>{
     const t=(z-back[2])/(front[2]-back[2]);
     const section=[lerp(back[0],front[0],t),lerp(back[1],front[1],t)+.0145*4*t*(1-t),z,y,w];
-    return across.map(u=>merpatiSectionPoint(section,u));
+    return across.map(u=>sedanSectionPoint(section,u));
   });
   emitGrid(roof.reverse(),false,()=>paint,inner);
 }
@@ -2731,10 +2788,12 @@ function merpatiCabin(gOp,gGl,inner,hi) {
 // Share the bonnet shut lines with the paint boundary. Align two existing
 // columns of the upper shell with them, keeping the wing and bonnet joined.
 const MERPATI_BONNET = [[.785,.667],[.908,.667],[1.24,.661],[1.6,.646],[1.81,.615],[2.012,.553],[2.095,.503],[2.145,.33],[2.165,.201]];
-function merpatiBonnetRing(S, p, ring, edge) {
+const DATUK_BONNET = [[.756,.74],[.955,.761],[1.38,.749],[1.935,.732],[2.19,.718],[2.332,.705],[2.372,.605],[2.394,.493],[2.404,.358],[2.416,.313],[2.426,.282],[2.429,.224]];
+const HARIMAU_BONNET = [[.743,.674],[.862,.674],[1.4,.63],[1.876,.463],[2.138,.328],[2.163,.314],[2.177,.275]];
+function sedanBonnetRing(S, p, ring, edge, outline) {
   const z = ring[0][2], mid = ring.length / 4;
-  const j = Math.max(1, MERPATI_BONNET.findIndex(v => v[0] >= z));
-  const [a,x] = MERPATI_BONNET[j-1], [b,y] = MERPATI_BONNET[j];
+  const j = Math.max(1, outline.findIndex(v => v[0] >= z));
+  const [a,x] = outline[j-1], [b,y] = outline[j];
   const width = lerp(x,y,(z-a)/(b-a));
   let lo = 0, hi = PI/2;
   for (let i=0; i<16; i++) {
@@ -2758,10 +2817,11 @@ function buildBody(S, opt) {
   // the station spacing is below the normal near-duplicate threshold.
   if (!S.project001 && stations.at(-1) !== S.front) stations.push(S.front);
   const hoodStart=S.ghZ1+.04, hoodEnd=S.front-.16;
-  const bonnet = S.d.merpatiStock && opt.bonnet;
+  const bonnet = S.d.cabin && opt.bonnet;
+  const outline = S.d.datukStock ? DATUK_BONNET : S.d.evo ? HARIMAU_BONNET : MERPATI_BONNET;
   const edge = Math.round(M * .16);
   if (bonnet) {
-    for (const [z] of [MERPATI_BONNET[0], ...MERPATI_BONNET.slice(-3)]) {
+    for (const [z] of [outline[0], ...outline.slice(S.d.datukStock ? -6 : -3)]) {
       if (!stations.includes(z)) stations.push(z);
     }
     stations.sort((a,b)=>a-b);
@@ -2778,12 +2838,12 @@ function buildBody(S, opt) {
   if (bonnet) {
     for (const ring of P) {
       const z = ring[0][2];
-      if (z >= MERPATI_BONNET[0][0] && z <= MERPATI_BONNET.at(-1)[0])
-        merpatiBonnetRing(S, sec(S,z), ring, edge);
+      if (z >= outline[0][0] && z <= outline.at(-1)[0])
+        sedanBonnetRing(S, sec(S,z), ring, edge, outline);
     }
   }
   // which cut-out each band of the shell carries: a wheel arch, or (full-detail cars only) the lamps at either end
-  const R = S.archR, d = S.d, cutF = opt.lampCut && !S.project001 && d.head.ra ? d.head : null, cutB = opt.lampCut && d.tail.ra ? d.tail : null;
+  const R = S.archR, d = S.d, cutF = opt.lampCut && !d.datukStock && !S.project001 && d.head.ra ? d.head : null, cutB = opt.lampCut && !d.datukStock && !d.evo && d.tail.ra ? d.tail : null;
   const zone = i => {
     const zm = (zs[i] + zs[i + 1]) / 2, az = archNear(S, zm);
     if (az !== null) return { tile: T_ARCH, uv: p => [(p[2] - az) / R, (p[1] - S.wheelY) / R] };
@@ -2797,14 +2857,14 @@ function buildBody(S, opt) {
     // cabin and hide the dashboard, seat cushions or lower steering wheel.
     if (inner && s > .65 && z > S.ghZ0 + .12 && z < S.int.dashZ + .14) return null;
     if (S.project001 && z>=hoodStart && k>=M*3/16 && k<M*5/16) return carbon;
-    if (bonnet && z >= MERPATI_BONNET[0][0] && z <= S.front && k >= edge && k < M/2-edge)
+    if (bonnet && z >= outline[0][0] && z <= S.front && k >= edge && k < M/2-edge)
       return {g:gOp, c:bonnet.c, m:bonnet.m};
     if(!bonnet&&opt.carbonHood&&z>=hoodStart&&z<=hoodEnd&&s>=Math.SQRT1_2)return carbon;
-    return s < -0.82 && (!d.merpatiStock || (z > S.rear + .3 && z < S.front - .32)) ? under : paint;
+    return s < -0.82 && (!d.cabin || (z > S.rear + .3 && z < S.front - .32)) ? under : paint;
   }, null, zone);
   if (S.project001) project001Nose(gOp,P.at(-1));
-  if (d.merpatiStock) {
-    merpatiCabin(gOp, gGl, inner, !!opt.seals);
+  if (d.cabin) {
+    sedanCabin(gOp, gGl, inner, !!opt.seals,d,bonnet);
     return;
   }
   // greenhouse
@@ -2952,12 +3012,13 @@ function merpatiWheelCover(g, hw, rim, color, hi) {
 }
 function buildWheel(S, hi) {
   const R = S.wheelR, W = S.tireW, style = S.d.wheel;
-  const hw = W / 2, rim = R * (style === 'steel' ? 0.58 : 0.63), tyreC = [0.035, 0.035, 0.038];
+  const splitRim = S.d.datukStock && style === 'multi';
+  const hw = W / 2, rim = R * (splitRim ? .707 : style === 'steel' ? 0.58 : 0.63), tyreC = [0.035, 0.035, 0.038];
   const silver = [0.66, 0.67, 0.69], rimM = mat(NOTEX, 0.26, 1, 0), RC = S.rimC;
   const plainTyre = (g, seg) => lathe(g, [[hw * 0.86, rim + 0.005], [hw * 0.98, rim + 0.025], [hw * 1.03, R * 0.8], [hw * 0.98, R * 0.93], [hw * 0.82, R * 0.985], [hw * 0.45, R], [0, R], [-hw * 0.45, R], [-hw * 0.82, R * 0.985], [-hw * 0.98, R * 0.93], [-hw * 1.03, R * 0.8], [-hw * 0.98, rim + 0.025], [-hw * 0.86, rim + 0.005]], seg, tyreC, MAT_RUBBER);
   if (!hi) { // baked into the low-detail car meshes
     const g = new Geo(6000), seg = 12;
-    if (style === 'merpatiCover') {
+    if (style === 'merpatiCover' || S.d.evo || S.d.datukStock) {
       // Six profile points keep the baked traffic wheels inexpensive.
       lathe(g, [[hw*.87,rim],[hw,R*.82],[hw*.78,R],[-hw*.78,R],[-hw,R*.82],[-hw*.87,rim]], seg, tyreC, MAT_RUBBER);
     } else plainTyre(g, seg);
@@ -3016,6 +3077,16 @@ function buildWheel(S, hi) {
     cyl(g, [d0 - 0.012, 0, 0], [d0 + 0.03, 0, 0], R * 0.21, R * 0.17, 20, c, m, true);
     cyl(g, [d0 + 0.03, 0, 0], [d0 + 0.034, 0, 0], R * 0.08, R * 0.07, 14, [0.15, 0.15, 0.16], mat(NOTEX, 0.3, 0.6, 0), true);
     nuts(6, R * 0.13, d0 + 0.022, [0.2, 0.2, 0.21]);
+  } else if (splitRim) {
+    const c=RC || [.64,.66,.69];
+    lip(c,rimM);
+    for(let k=0;k<10;k++) for(const sign of [-1,1]){
+      radial(k*TAU/10+sign*.068,.052,rim-.012,.018,.014,sx-.019,hw*.83,.015,c,rimM,sign*.058);
+    }
+    cyl(g,[sx-.04,0,0],[sx-.002,0,0],.07,.056,20,c,rimM,true);
+    nuts(5,.043,sx-.008);
+    cyl(g,[sx-.002,0,0],[sx+.004,0,0],.026,.024,16,C_TRIM,MAT_TRIM,true);
+    cyl(g,[sx+.004,0,0],[sx+.005,0,0],.016,.016,12,[.1,.26,.47],rimM,true);
   } else if (style === 'alloy5' || style === 'multi') {
     const five = style === 'alloy5', n = five ? 5 : 10, split = five ? [-0.13, 0.13] : [0], c = RC || (five ? silver : [0.8, 0.81, 0.83]);
     lip(c, rimM);
@@ -3253,9 +3324,9 @@ function lampUnit(X, S, side, sgn, L, kind, amberM = null) {
   }
 }
 /* door mirror: a rounded shell lofted along the car's length with flat glass facing back */
-function mirrorPod(g, cx, cy, cz, black = false) {
-  const rx = 0.088, ry = 0.056, seg = 14, prof = [[-0.044, 1], [-0.018, 1], [0.014, 0.93], [0.038, 0.72], [0.054, 0.38]], v0 = g.n, i0 = g.ni;
-  const pt = (k, sc, dz) => { const th = k / seg * TAU; return [cx + rx * sc * spow(Math.cos(th), 0.62), cy + ry * sc * spow(Math.sin(th), 0.62), cz + dz]; };
+function mirrorPod(g, cx, cy, cz, black = false, rounded = false) {
+  const rx = rounded ? .096 : .088, ry = 0.056, seg = 14, prof = [[-0.044, 1], [-0.018, 1], [0.014, 0.93], [0.038, 0.72], [0.054, 0.38]], v0 = g.n, i0 = g.ni;
+  const pt = (k, sc, dz) => { const th = k / seg * TAU; return [cx + rx * sc * spow(Math.cos(th), rounded ? .87 : .62), cy + ry * sc * spow(Math.sin(th), rounded ? .87 : .62), cz + dz]; };
   for (const [dz, sc] of prof) for (let k = 0; k < seg; k++) { const p = pt(k, sc, dz); g.v(p[0], p[1], p[2], 0, 1, 0, black ? C_TRIM : C_WHITE, 0, 0, black ? MAT_TRIM : MAT_PAINT); }
   const tip = g.v(cx, cy, cz + 0.06, 0, 0, 1, black ? C_TRIM : C_WHITE, 0, 0, black ? MAT_TRIM : MAT_PAINT);
   for (let i = 0; i < prof.length - 1; i++) for (let k = 0; k < seg; k++) { const a = v0 + i * seg + k, b = v0 + i * seg + (k + 1) % seg; g.q(a, b, b + seg, a + seg); }
@@ -3485,6 +3556,402 @@ function merpatiDetails(g, S, hi, far, hazards, X = null) {
 
 /* X = { lo, hi, gl } on full-detail cars: X.lo is drawn only with Car detail: Low (flat lamps, simple trim), X.hi only
    with Car detail: High (lamp housings, panel gaps, seals, wipers...), X.gl is the glass mesh. g is drawn by both. */
+// Rolled lower edge running continuously around the corner into the wheel arch.
+function datukValance(g,S,s,front) {
+  const sg=front?1:-1,sd=front?'F':'B',side=s>0?'L':'R',edge=front?1.787:-1.8;
+  const shape=front ? [[.144,-.078],[.152,.003],[.166,.016],[.188,.015],[.201,.007],[.215,-.014]]
+    : [[.166,-.076],[.179,.005],[.206,.013],[.255,.01],[.284,.006],[.321,-.011]];
+  const start=front?0:.646;
+  const grid=shape.map(([y,l],r)=>{
+    const pts=[], f=(x,z,t)=>{
+      const ramp=front ? smoothstep(.44,.573,Math.abs(x)) : 1;
+      const h=y+(front ? ramp*(r/5)*.044 : 0);
+      const p=surfPN(S,t===null?sd:side,t===null?x:z,front?.25:.32);
+      const sign=t===null?1:1-smoothstep(.55,1,t);
+      const off=l*sign-(t===null?0:.019*t);
+      const q=vadd(p.p,p.n,off);
+      pts.push([q[0],h,q[2]]);
+    };
+    for(let k=0;k<=16;k++)f(s*lerp(start,.78,k/16),0,null);
+    const z0=surfPt(S,sd,s*.78,front?.25:.32)[2];
+    for(let k=1;k<=14;k++)f(s*.81,lerp(z0,edge,k/14),k/14);
+    return pts;
+  });
+  if(s!==sg)grid.reverse();
+  emitGrid(grid,false,()=>({g,c:C_WHITE,m:MAT_PAINT}));
+  for(let i=0;i<grid.length-1;i++){
+    const a=grid[i].at(-1),b=grid[i+1].at(-1);
+    quadO(g,a,b,[s*.744,b[1],edge],[s*.744,a[1],edge],[0,0,-sg],C_WHITE,MAT_PAINT);
+  }
+  if(front)return;
+  // Finish the inside of the opening above the paired exhausts.
+  for(let i=0;i<grid.length-1;i++){
+    const a=grid[i][0],b=grid[i+1][0];
+    quadO(g,a,b,[s*.623,b[1],-2.327],[s*.623,a[1],-2.327],[-s,0,0],C_WHITE,MAT_PAINT);
+  }
+}
+function datukDiffuser(g,S) {
+  const grid=[[.157,-2.296],[.18,-2.37],[.201,-2.382],[.237,-2.405],[.284,-2.427],[.303,-2.428],[.314,-2.422]].map(([y,z])=>{
+    const row=[];
+    for(let i=-12;i<=12;i++){
+      const t=i/12,x=.65*t;
+      row.push([x,y,z+.035*t**6]);
+    }
+    return row;
+  });
+  emitGrid(grid.reverse(),false,()=>({g,c:[.022,.026,.033],m:MAT_UNDER}));
+  slat(g,S,'B',-.655,.655,.314,.009,.018,C_WHITE,MAT_PAINT,26);
+}
+// Each projector follows the wing. The stepped annuli form the polished
+// bezel, light guide, reflector bowl and lens on the existing lamp channel.
+function datukProjector(g,S,x,y,r,detail,projector) {
+  const chrome=[C_CHROME,MAT_CHROME], halo=[[.98,.95,.86],mat(NOTEX,.25,.24,1)];
+  const bowl=[[.39,.43,.47],MH], glass=[projector?[.105,.146,.18]:[.68,.72,.75],MH];
+  const bands=detail ? [[1,.017,.2,chrome],[.932,.019,.7,halo],[.798,.019,.05,chrome],
+    [.758,.017,-.8,bowl],[.527,.016,-.37,chrome],[.458,.019,.62,glass],[.21,.022,.27,glass],[0,.023,0]]
+    : [[1,.016,0,halo],[.77,.017,0,glass],[0,.018,0]];
+  const steps=detail?24:10;
+  let prev;
+  for(let i=0;i<=steps;i++){
+    const a=i*TAU/steps, u=Math.cos(a), v=Math.sin(a);
+    const column=bands.map(([t,h,k])=>{
+      const X=x+t*r*u,Y=y+t*r*v,n=surfN(S,'F',X,Y);
+      return [vadd(surfPt(S,'F',X,Y),n,h),vnorm(vadd(n,[u,v,0],k))];
+    });
+    if(prev)for(let j=0;j<bands.length-1;j++){
+      const q=[prev[j],column[j],column[j+1]];
+      if(j===bands.length-2)triN(g,q.map(p=>p[0]),q.map(p=>p[1]),...bands[j][3]);
+      else {
+        q.push(prev[j+1]);
+        quadN(g,q.map(p=>p[0]),q.map(p=>p[1]),...bands[j][3]);
+      }
+    }
+    prev=column;
+  }
+}
+
+// A continuous black rubbing strip rounds each bumper corner.
+function datukMoulding(g,S,s,front,hi) {
+  const face=front?'F':'B',side=s===1?'L':'R',y=front?.456:.496;
+  const start=front?.344:.451, end=front?1.934:-1.904;
+  const profile=hi?[[-.025,.003],[-.021,.014],[.014,.016],[.022,.012],[.025,.002]]:[[-.023,.016],[.023,.016]];
+  const grid=profile.map(([dy,h])=>{
+    const row=[],n=hi?11:4, m=hi?14:6;
+    const point=(sd,x,k)=>vadd(surfPt(S,sd,x,y+dy),surfN(S,sd,x,y+dy),k);
+    for(let j=0;j<=n;j++)row.push(point(face,s*lerp(start+dy*.42+.01*(Math.abs(dy)/.025)**3,.76,j/n),h));
+    const z=surfPt(S,face,s*.76,y+dy)[2];
+    for(let j=1;j<=m;j++)row.push(point(side,lerp(z,end,j/m),h*(j===m?.5:1)));
+    return row;
+  });
+  if(s!==(front?1:-1))grid.reverse();
+  emitGrid(grid,false,()=>({g,c:[.039,.041,.046],m:MAT_TRIM}));
+}
+function datukLightsFar(g,S) {
+  for(const s of [-1,1]){
+    lens(g,S,'F',s*.554,.591,.23,.062,5,.021,[.81,.84,.87],MH,1,8);
+    lens(g,S,'B',s*.661,.79,.15,.097,4,.024,[.7,.018,.028],MTL,1,8);
+  }
+}
+function datukDetails(g,S,hi,hazards,X) {
+  const d=S.d,dark=[[.022,.025,.031],MAT_TRIM],paint=[C_WHITE,MAT_PAINT],chrome=[C_CHROME,MAT_CHROME];
+  const red=[[.56,.008,.022],MTL],clear=[[.76,.8,.83],MRV],smoke=[[.108,.115,.128],mat(NOTEX,.24,.38)];
+  const signal=hazards?mat(NOTEX,.2,.2,4):MAMB;
+  const panel=(sd,cols,mats,lift=.012,n=hi?2:1)=>merpatiPanel(g,S,sd,cols,mats,lift,n);
+  const line=(sd,pts,w=.0045,h=.005)=>surfLine(g,S,sd,pts,w,h,[.077,.081,.088],MAT_TRIM);
+  const sym=cols=>[...cols.slice(1).reverse().map(([x,...ys])=>[-x,...ys]),...cols];
+  const mouth=sym([[0,.207,.351],[.354,.209,.35],[.421,.22,.35],[.456,.248,.349],[.489,.31,.346],[.495,.33,.341]]);
+  merpatiPanel(g,S,'F',mouth,[[[.035,.04,.046],hi?mat(T_MESH,.46,.16):MAT_TRIM]],.012,hi?2:1,(x,y)=>[x*49,y*49]);
+  if(hi) datukDiffuser(g,S);
+  for(const s of [-1,1]){
+    const cols=a=>a.map(([x,...ys])=>[s*x,...ys]),sd=s===1?'L':'R';
+    // Tapered twin grilles, with a narrow centre bridge of body colour.
+    const kidney=[[.009,.555,.629],[.014,.534,.645],[.029,.521,.653],[.068,.516,.656],
+      [.17,.517,.655],[.211,.524,.653],[.228,.536,.651],[.249,.584,.645],[.26,.623,.636]];
+    if(hi) {
+      panel('F',cols(kidney.map(([x,a,b])=>[.136+(x-.136)*1.09,a-.01,b+.008])),[chrome],.012);
+      panel('F',cols(kidney),[dark],.017);
+      for(let k=0;k<10;k++){
+        const t=k/9,x=.03+.203*t,y=.521+.012*(2*t-1)**4;
+        surfLine(g,S,'F',[[s*x*.95,y],[s*x,.648]],.0048,.02,[.39,.415,.44],MAT_CHROME,.043);
+      }
+    } else lens(g,S,'F',s*.13,.587,.118,.068,4,.018,...dark,1,10);
+    const lamps=cols([[.285,.518,.522],[.316,.517,.579],[.345,.516,.627],[.368,.516,.647],
+      [.41,.516,.657],[.685,.516,.652],[.759,.517,.648],[.799,.519,.636],[.827,.526,.595],[.837,.535,.551]]);
+    panel('F',lamps,[dark],.009);
+    if(hi)panel('F',cols([[.305,.523,.531],[.373,.523,.638],[.423,.523,.649],[.682,.523,.644],
+      [.752,.524,.642],[.791,.526,.628],[.817,.532,.576]]),[smoke],.012);
+    for(const cx of [.462,.621]) {
+      if(X)datukProjector(X.lo,S,s*cx,.591,.062,false,cx>.5);
+      datukProjector(X?X.hi:g,S,s*cx,.591,.062,hi,cx>.5);
+    }
+    if(hi) {
+      panel('F',cols([[.774,.525,.634],[.79,.526,.628],[.812,.529,.601],[.83,.535,.551]]),[clear],.016);
+      lens(g,S,'F',s*.745,.586,.04,.041,2,.017,...chrome,2,16);
+      if(X)merpatiPanel(X.gl,S,'F',lamps,[[[.68,.76,.84],mat(T_LENS,.055),.16]],.027,2);
+    }
+    lens(g,S,'F',s*.745,.586,.034,.035,2,.021,[.91,.399,.094],signal,1,hi?16:8);
+    panel('F',cols([[.549,.25,.26],[.581,.243,.329],[.603,.242,.349],[.704,.242,.349],
+      [.752,.25,.344],[.772,.269,.326],[.781,.292,.309]]),[dark]);
+    if(hi) datukProjector(g,S,s*d.fog.x,d.fog.y,.048,true,false);
+    // Clear indicator cap, red brake lamp and inset reversing lens.
+    const bank=cols([[.493,.677,.681,.685,.689,.692],[.511,.677,.711,.731,.737,.741],
+      [.541,.676,.766,.798,.806,.812],[.565,.677,.796,.826,.839,.851],[.588,.678,.807,.832,.87,.882],
+      [.629,.678,.81,.834,.887,.896],[.765,.678,.81,.834,.886,.894],[.808,.68,.808,.832,.872,.88],
+      [.842,.685,.801,.824,.842,.848],[.858,.696,.777,.789,.793,.796]]);
+    const cap=[[.65,.685,.72],signal];
+    panel('B',bank,[red,[[.86,.041,.018],MTL],cap,dark],.013);
+    if(hi){
+      const reverse=cols([[.606,.697,.741],[.614,.697,.756],[.721,.697,.756],[.727,.699,.746]]);
+      panel('B',reverse,[clear],.02);
+      for(const y of [.775,.792,.811])surfLine(g,S,'B',[[s*.557,y],[s*.85,y]],.005,.019,[.95,.097,.038],MTL,.025);
+      for(const y of [.714,.731,.748])surfLine(g,S,'B',[[s*.619,y],[s*.716,y]],.003,.023,[.47,.5,.55],MAT_TRIM);
+      line('B',[[s*.675,.95],[s*.65,.895],[s*.599,.886],[s*.564,.851],[s*.51,.711],[s*.489,.666],[s*.456,.638],[0,.638]],.006,.017);
+      line('B',[[s*.548,.82],[0,.82]],.005,.014);
+      surfLine(g,S,'B',[[s*.29,.816],[s*.278,.704],[s*.26,.686],[0,.686]],.009,.011,[.23,.248,.26],MAT_TRIM);
+      line('B',[[s*.498,.677],[s*.847,.678]],.006,.017);
+      line('T',[[-1.772,s*.712],[-2.1,s*.719],[-2.31,s*.674]],.004);
+      line('T',DATUK_BONNET.slice(0,6).map(([z,x])=>[z,s*x]),.004);
+    }
+    for(const front of [true,false])datukMoulding(g,S,s,front,hi);
+    sideBand(g,S,sd,-1.053,1.037,t=>.513-.028*t,t=>.554-.028*t,[.045,.047,.053],MAT_TRIM,hi?15:4,.009,null,1);
+    if(!hi)continue;
+    datukValance(g,S,s,true);datukValance(g,S,s,false);
+    const seam=pts=>line(sd,pts,.004,.005);
+    seam([[.811,.245],[.831,.48],[.829,.716],[.808,.823],[.772,.884],[.726,.908]]);
+    seam([[-.328,.246],[-.31,.48],[-.319,.748],[-.338,.936]]);
+    seam([[-.995,.245],[-1.021,.436],[-1.083,.563],[-1.165,.673],[-1.293,.797],[-1.338,.881],[-1.352,.965]]);
+    seam([[-.995,.248],[.811,.248]]);
+    seam([[1.792,.528],[2.159,.523],[frontZ(S,.819,.516),.516]]);
+    seam([[-1.762,.592],[-2.06,.587],[rearZ(S,.807,.583),.583]]);
+    sideBand(g,S,sd,-1.988,1.415,t=>.852-.084*t,t=>.868-.084*t,...paint,32,.004,null,1);
+    surfLine(g,S,sd,[[-1.99,.852],[-.32,.813],[1.39,.77]],.005,.006,[.28,.3,.33],MAT_TRIM,.07);
+    for(const z of d.handles){
+      const y=.807-.025*z;
+      lens(g,S,sd,z,y,.085,.035,3.1,.008,[.22,.23,.24],MAT_TRIM,2,16);
+      lens(g,S,sd,z,y-.006,.063,.019,3,.011,...dark,1,16);
+      lens(g,S,sd,z,y+.01,.082,.018,4,.015,...paint,2,16);
+    }
+    lens(g,S,sd,.925,.57,.043,.014,4,.006,...smoke,1,12);
+    lens(g,S,sd,.925,.57,.037,.01,4,.009,[.76,.77,.71],signal,1,12);
+    if(s<0)seam([[-1.535,.883],[-1.544,.899],[-1.675,.899],[-1.69,.883],[-1.69,.778],[-1.672,.765],[-1.551,.765],[-1.535,.781],[-1.535,.883]]);
+    const sill=[[-1.057,-1.016,-.6,0,.61,.988,1.046],[[.149,.749],[.148,.862],[.162,.891],[.199,.897],[.226,.893],[.244,.875],[.255,.852]]];
+    const grid=sill[0].map(z=>sill[1].map(([y,w])=>[s*w,y,z]));
+    for(const edge of [grid[0],grid.at(-1)]){
+      for(let i=0;i<edge.length-1;i++){
+        const a=edge[i],b=edge[i+1],z=a[2];
+        quadO(g,a,b,[s*.738,b[1],z],[s*.738,a[1],z],[0,0,Math.sign(z)],...paint);
+      }
+    }
+    if(s===-1)grid.reverse();
+    emitGrid(grid,false,()=>({g,c:C_WHITE,m:MAT_PAINT}));
+  }
+  if(hi) {
+    line('F',[[-.816,.511],[0,.506],[.816,.511]],.007,.014);
+    line('B',[[-.826,.584],[0,.586],[.826,.584]],.006,.014);
+    slat(g,S,'B',-.656,.656,.951,.008,.014,...paint,24);
+    for(const [side,y] of [['F',.702],['B',.905]]) {
+      lens(g,S,side,0,y,.041,.039,2,.01,...chrome,2,18);
+      lens(g,S,side,0,y,.035,.032,2,.014,...dark,2,18);
+      lens(g,S,side,0,y,.023,.022,2,.017,[.11,.29,.5],MAT_CHROME,2,18);
+    }
+    for(const [a,b] of [[-.796,-.139],[-.126,.587]])for(let i=0;i<5;i++){
+      const at=t=>vadd(sedanSectionPoint(DATUK_FRONT[2],lerp(a,b,t)),[0,.006,.006]);
+      const p=at(i/5),q=at((i+1)/5),u=vnorm(vadd(q,p,-1)),n=[0,.85,.53];
+      obox(g,vadd(p,vadd(q,p,-1),.5),u,n,vnorm(vcross(u,n)),Math.hypot(...vadd(q,p,-1))/2+.001,.005,.007,...dark);
+    }
+  }
+  for(const sd of ['F','B']){
+    const y=sd==='F'?d.plateF:d.plateR;
+    panel(sd,[[-.281,y-.059,y+.059],[0,y-.062,y+.062],[.281,y-.059,y+.059]],[dark],.013);
+    merpatiPlate(g,S,sd,y,mat(T.misc,.4),d.plateOff,hi?6:1,plateUV(sd==='F'));
+  }
+}
+
+// Harimau optics and bumper openings. Sample the body at each column to
+// follow its corners. Keep the illuminated sections on the normal lamp channels.
+// Swept lower valances. Use a common footprint through each corner so
+// the returns carry the painted lip right round to the arches.
+function harimauValance(g,S,front,hi) {
+  const sd=front?'F':'B',sg=front?1:-1;
+  const profile=front ? [[.146,-.06],[.148,.035],[.159,.058],[.184,.055],[.205,.033],[.223,-.006]]
+    : [[.163,-.067],[.17,.013],[.204,.037],[.26,.043],[.285,.031],[.296,-.006]];
+  for (const s of [-1,1]) {
+    const edge=[];
+    const n=hi?13:5;
+    for(let j=0;j<=n;j++)edge.push(surfPt(S,sd,s*.749*j/n,.35));
+    const end=edge.at(-1)[2];
+    for(let j=1;j<=n;j++)edge.push(surfPt(S,s>0?'L':'R',lerp(end,front?1.694:-1.561,j/n),.35));
+    const grid=profile.map(([y,d])=>edge.map(([x,,z],i)=>{
+      const a=edge[Math.max(i-1,0)],b=edge[Math.min(i+1,2*n)],dx=b[0]-a[0],dz=b[2]-a[2];
+      const f=d*s*sg/Math.hypot(dx,dz), rise=front ? .08*smoothstep(.67,.88,Math.abs(x)) : 0;
+      return [x-dz*f,y+rise*smoothstep(.16,.23,y),z+dx*f];
+    }));
+    for(let j=0;j<grid.length-1;j++){
+      const a=grid[j].at(-1),b=grid[j+1].at(-1);
+      quadO(g,a,b,[s*.73,b[1],b[2]],[s*.73,a[1],a[2]],[0,0,-sg],C_WHITE,MAT_PAINT);
+    }
+    if(s!==sg)grid.reverse();
+    emitGrid(grid,false,()=>({g,c:C_WHITE,m:MAT_PAINT}));
+  }
+}
+function harimauSill(g,s) {
+  const grid=[[-.834,.85],[-.771,.883],[-.687,.886],[-.60,.87],[.733,.87],[.808,.887],[.921,.888],[.964,.86]].map(([z,x])=>
+    [[.661,.172],[x-.025,.149],[x,.161],[x,.199],[x-.012,.212],[x-.017,.256],[.78,.266]].map(([w,y])=>[s*w,y,z]));
+  if(s<0)grid.reverse();
+  emitGrid(grid,false,()=>({g,c:C_WHITE,m:MAT_PAINT}));
+}
+function harimauTail(g,S,s,red,white,amber,hi) {
+  // Each row has independent inside and outside limits. The inner lamp
+  // follows the sloping boot cut. The outer one rolls onto the quarter.
+  const lines=[[.671,.327,.77],[.68,.333,.795],[.754,.363,.821],[.803,.387,.814],
+    [.862,.416,.79],[.881,.53,.761],[.932,.582,.709],[.96,.613,.635]];
+  const count=hi?12:5;
+  const grid=lines.map(([y,l,r])=>Array.from({length:count+1},(_,i)=>{
+    const t=i/count,x=s*lerp(l,r,1-(1-t)**1.5);
+    return vadd(surfPt(S,'B',x,y),surfN(S,'B',x,y),.013);
+  }));
+  if(s>0)for(const row of grid)row.reverse();
+  emitGrid(grid,false,(i,j)=>{
+    const col=s>0 ? count-1-j : j;
+    const [c,m]=i===0 ? [[.19,.013,.018],MAT_TRIM] : i===3 ? white : i>=4 && col>=Math.max(0,5-i)*Math.round(count*.24) ? amber : red;
+    return {g,c,m};
+  });
+  if(hi){
+    for(const y of [.815,.835,.855])surfLine(g,S,'B',[[s*.43,y],[s*.783,y]],.004,.018,[.49,.51,.54],MAT_CHROME);
+    surfLine(g,S,'B',[[s*.615,.959],[s*.453,.664],[s*.414,.602],[s*.391,.593],[0,.593]],.006,.02,[.065,.053,.05],MAT_TRIM);
+  }
+}
+
+function harimauDetails(g,S,hi,hazards,X) {
+  const d=S.d, dark=[[.025,.027,.032],MAT_TRIM], lensRed=[[.63,.018,.034],MTL],
+    amber=[[.98,.44,.045],hazards?mat(NOTEX,.2,.2,4):MAMB], white=[[.83,.86,.89],MRV],
+    steel=[[.47,.49,.51],mat(NOTEX,.35,.7)], paint=[C_WHITE,MAT_PAINT];
+  const panel=(side,cols,mats,lift=.012)=>merpatiPanel(g,S,side,cols,mats,lift,hi?2:1);
+  const mesh=hi?mat(T_MESH,.45,.2):MAT_TRIM;
+  const opening=cols=>merpatiPanel(g,S,'F',cols,[[[.034,.038,.042],mesh]],.012,hi?2:1,(x,y)=>[x*55,y*55]);
+  const mirror=(cols,s)=>cols.map(([x,...ys])=>[x*s,...ys]);
+  const h=d.head, f=d.fog;
+  for(const s of [-1,1]){
+    if(X) lampUnit({hi:g,sh:g,gl:X.gl},S,'F',s,h,'head');
+    else lens(g,S,'F',s*h.x,h.y,h.ra,h.rb,6,.015,[.86,.87,.9],MH,1,12);
+    panel('F',mirror([[.658,.56,.564,.698,.702],[.742,.562,.568,.694,.698],[.792,.565,.571,.673,.679],[.814,.567,.573,.636,.642]],s),[dark,amber,dark],.014);
+    opening(mirror([[.608,.246,.467],[.74,.245,.47],[.763,.282,.455],[.773,.332,.43]],s));
+    lens(g,S,'F',s*f.x,f.y,.127,.126,2,.01,...dark,hi?3:1,hi?26:10);
+    lens(g,S,'F',s*f.x,f.y,.114,.113,2,.016,...steel,hi?2:1,hi?26:10);
+    if(hi){
+      // A shallow silver reflector with a raised centre bulb and a rolled rim.
+      const reflector=mat(T_REFL,.21,.78,1);
+      const dish=[[.109,.024],[.104,.031],[.097,.031],[.085,.024],[.052,.018],[.025,.016],[.018,.028]].map(([r,z])=>
+        Array.from({length:24},(_,i)=>{
+          const a=TAU*i/24;
+          return [s*f.x+r*Math.cos(a),f.y+r*Math.sin(a),S.front+z];
+        }));
+      emitGrid(dish,true,i=>({g,c:i<2?steel[0]:[.84,.85,.8],m:i<2?steel[1]:reflector}));
+      ellip(g,s*f.x,f.y,S.front+.026,.02,.02,.015,[1,.95,.81],MH);
+    }else lens(g,S,'F',s*f.x,f.y,.1,.099,2,.022,[.89,.9,.87],mat(NOTEX,.26,.28,1),1,10);
+    harimauTail(g,S,s,lensRed,white,amber,hi);
+    if(hi) {
+      lens(g,S,s>0?'L':'R',.965,.665,.041,.017,3,.009,...amber,1,12);
+    }
+    // Twin tapered extractor openings in the bonnet.
+    const outer=t=>lerp(.32,.287,t);
+    surfStrip(g,s*.034,z=>s*outer((z-1.216)/.34),1.216,1.556,bonnetSurf(S),...dark,hi?6:2,hi?4:2,.009);
+    if(hi) for(let j=1;j<5;j++){
+      const z=1.216+.062*j;
+      surfStrip(g,s*.042,s*(outer(j/5)-.01),z,z+.012,bonnetSurf(S),[.113,.12,.13],MAT_TRIM,1,4,.012);
+    }
+  }
+  opening([[-.308,.69,.703],[-.268,.563,.701],[.268,.563,.701],[.308,.69,.703]]);
+  opening([[-.347,.24,.267],[-.305,.225,.462],[-.278,.225,.482],[.278,.225,.482],[.305,.225,.462],[.347,.24,.267]]);
+  if(hi){
+    for(let i=0;i<8;i++)slat(g,S,'F',-.291,.291,.249+i*.023,.004,.018,[.23,.245,.26],steel[1],6);
+    for(const s of [-1,1]){
+      panel('F',mirror([[.417,.169,.19],[.537,.169,.195],[.558,.177,.19]],s),[dark]);
+      surfLine(g,S,'T',HARIMAU_BONNET.slice(1,-2).map(([z,x])=>[z,s*x]),.005,.006,...dark);
+    }
+    slat(g,S,'B',-.738,.738,.562,.017,.018,...paint,18);
+    for(const [sd,y] of [['B',.914],['F',.632]]){
+      lens(g,S,sd,0,y,.036,.037,1.28,.016,[.62,.64,.66],MAT_CHROME,2,12);
+      lens(g,S,sd,0,y,.023,.029,1.28,.019,[.68,.014,.018],MAT_TRIM,2,12);
+    }
+    panel('B',[[-.446,.303,.31],[-.393,.302,.331],[.393,.302,.331],[.446,.303,.31]],[dark]);
+    for(const [a,b] of [[-.765,-.092],[-.048,.587]])for(let i=0;i<5;i++){
+      const point=t=>vadd(sedanSectionPoint(HARIMAU_FRONT[2],lerp(a,b,t)),[0,.007,.006]);
+      const p=point(i/5),q=point((i+1)/5),u=vnorm(vadd(q,p,-1)),n=[0,.85,.53];
+      obox(g,vadd(p,vadd(q,p,-1),.5),u,n,vnorm(vcross(u,n)),Math.hypot(...vadd(q,p,-1))/2+.001,.005,.007,...dark);
+    }
+  }
+  harimauValance(g,S,true,hi);
+  if(hi)harimauValance(g,S,false,hi);
+  for(const sd of ['F','B'])merpatiPlate(g,S,sd,sd==='F'?d.plateF:d.plateR,mat(T.misc,.4),d.plateOff,hi?6:1,plateUV(sd==='F'));
+  for(const s of [-1,1]){
+    const sd=s===1?'L':'R';
+    harimauSill(g,s);
+    if(!hi)continue;
+    const line=pts=>surfLine(g,S,sd,pts,.0045,.005,[.1,.1,.1],MAT_TRIM);
+    line([[.866,.225],[.873,.682],[.85,.783],[.808,.855]]);
+    line([[-.224,.224],[-.219,.693],[-.23,.91]]);
+    line([[-.725,.27],[-.731,.463],[-.802,.604],[-1.053,.78],[-1.146,.866],[-1.158,.963]]);
+    line([[-.755,.274],[.865,.274]]);
+    line([[1.731,.55],[1.93,.55],[frontZ(S,.8,.55),.55]]);
+    line([[-1.616,.57],[-1.91,.57],[rearZ(S,.805,.57),.57]]);
+    sideBand(g,S,sd,-.718,.873,()=>.523,()=>.539,...paint,16,.005,null,1);
+    for(const z of d.handles){
+      const y=S.topF(z)-.108;
+      lens(g,S,sd,z,y,.085,.024,5,.007,[.108,.106,.12],MAT_TRIM,1,12);
+      const q=surfPN(S,sd,z,y+.011);
+      obox(g,vadd(q.p,q.n,.015),[0,0,1],[0,1,0],q.n,.074,.012,.009,...paint);
+    }
+    for(const az of [S.axleR,S.axleF]){
+      // The overfender rolls back into the door skin beyond the arch lip.
+      let prev;
+      for(let j=0;j<=24;j++){
+        const a=lerp(-.395,PI+.395,j/24),sa=Math.sin(a),ca=Math.cos(a);
+        const strip=[[.366,.001],[.377,.024],[.399,.023],[.467,-.008]].map(([r,l])=>{
+          const z=az+ca*r,y=S.wheelY+sa*r;
+          return [s*(Math.max(halfWidthAt(S,z,y),.842)+l),Math.max(.17,y),z];
+        });
+        if(sa<.12)strip.push([s*.704,strip[3][1],strip[3][2]],[s*.704,strip[0][1],strip[0][2]]);
+        if(prev)for(let i=0;i<Math.min(prev.length,strip.length)-1;i++){
+          const n=p=>i>=3 ? [0,0,ca] : vnorm([s,(p[1]-S.wheelY)*(i===0?-2.7:1.05),(p[2]-az)*(i===0?-2.7:1.05)]);
+          const points=[prev[i],strip[i],strip[i+1],prev[i+1]];
+          quadN(g,points,points.map(n),...paint);
+        }
+        prev=strip;
+      }
+    }
+  }
+}
+
+// The swept wing towers flare forwards over the boot and outwards beneath the blade.
+function harimauWing(g,hi) {
+  const rows = [
+    [.964,.616,.102,-2.07,-1.505],[1.021,.64,.089,-2.114,-1.519],
+    [1.072,.686,.056,-2.13,-1.677],[1.107,.694,.043,-2.122,-1.756],
+    [1.143,.687,.033,-2.107,-1.784],[1.264,.652,.024,-2.056,-1.774],
+    [1.289,.642,.018,-2.038,-1.789],[1.296,.639,.012,-2.025,-1.811]
+  ];
+  for(const s of [-1,1]) {
+    const tower=(hi?rows:[rows[0],rows[3],rows[6]]).map(([y,x,w,b,f])=>{
+      const r=hi ? [[-1,b+.018],[-.72,b],[.72,b],[1,b+.018],[1,f-.018],[.72,f],[-.72,f],[-1,f-.018]] : [[-1,b],[1,b],[1,f],[-1,f]];
+      const pts=r.map(([u,z])=>[s*(x+w*u),y,z]);
+      return s>0 ? pts.reverse() : pts;
+    });
+    emitGrid(tower,true,()=>({g,c:C_WHITE,m:MAT_PAINT}));
+    const cap=tower.at(-1);
+    for(let i=1;i<cap.length-1;i+=2)quadN(g,[cap[0],cap[i],cap[i+1],cap[i+2]],Array(4).fill([0,1,0]),C_WHITE,MAT_PAINT);
+  }
+  const ca=Math.cos(.115),sa=Math.sin(.115);
+  obox(g,[0,1.256,-1.934],[1,0,0],[0,ca,sa],[0,-sa,ca],.649,.014,.108,C_WHITE,MAT_PAINT);
+  if(!hi)return;
+  // Raised deck below the wing with the centre stop light.
+  const deck=[-.625,-.51,-.225,0,.225,.51,.625].map(x=>{
+    const t=Math.abs(x)/.625,y=1.09-.06*t, z=-2.12+.052*t;
+    return [[x,.978,z],[x,y-.012,z],[x,y,z+.023],[x,1.016-.021*t,-1.828]];
+  });
+  emitGrid(deck,false,()=>({g,c:C_WHITE,m:MAT_PAINT}));
+  obox(g,[0,1.047,-2.124],[1,0,0],[0,1,0],[0,0,1],.181,.014,.006,[.56,.014,.012],MTL);
+}
 function carDetails(g, S, hi, hazards = false, raisedTrim = false, X = null) {
   const d = S.d, nt = raisedTrim ? (hi?36:24) : hi ? 28 : 12, nr = raisedTrim ? (hi?6:4) : hi ? 3 : 1, rt = raisedTrim ? .022 : 0;
   const gLo = X ? X.lo : g; if (X) X.sh = g;
@@ -3497,7 +3964,9 @@ function carDetails(g, S, hi, hazards = false, raisedTrim = false, X = null) {
   const Lcut = (cut, side, a, b, ra, rb, n, off, c, m) => cut ? L(side, a, b, ra, rb, n, off, c, mt(m, T_LAMPCUT + lampCls(cut.n)), undefined, nt, (u, v) => [(Math.abs(a + u * ra) - cut.x) / cut.ra, (b + v * rb - cut.y) / cut.rb]) : L(side, a, b, ra, rb, n, off, c, m);
   const meshM = X ? mat(T_MESH, 0.5, 0.1, 0) : MAT_TRIM, meshUV = (ra, rb) => X ? (u, v) => [u * ra / 0.02, v * rb / 0.02] : null;
   const amber = hazards ? mat(NOTEX,.2,.2,4) : MAMB;
-  if (d.merpatiStock) merpatiDetails(g, S, hi, false, hazards, X);
+  if (d.datukStock) datukDetails(g,S,hi,hazards,X);
+  else if (d.evo) harimauDetails(g,S,hi,hazards,X);
+  else if (d.merpatiStock) merpatiDetails(g, S, hi, false, hazards, X);
   else {
   if (d.maskF) Lcut(cutF, 'F', 0, d.maskF.y, d.maskF.ra, d.maskF.rb, 10, 0.003, d.maskF.c, mat(NOTEX, 0.12, 0.3, 0));
   if (d.blade) for (const sd of ['L', 'R']) sideBand(g, S, sd, d.blade.z0, d.blade.z1, t => d.blade.y0, t => lerp(d.blade.y1, d.blade.y0 + 0.06, t * t), d.blade.c, mat(NOTEX, 0.12, 0.3, 0), hi ? 20 : 6, 0.003);
@@ -3537,6 +4006,18 @@ function carDetails(g, S, hi, hazards = false, raisedTrim = false, X = null) {
   L('B', 0, d.plateR, 0.262, 0.057, 12, (d.plateOff || 0.012), C_WHITE, mat(T.misc, 0.4, 0, 0), 1, hi ? 24 : 12, plateUV(false));
   }
   for (const ex of d.exhaust) {
+    if(d.datukStock) {
+      const tip = hi ? 24 : 7;
+      cyl(g,[ex,.19,-2.24],[ex,.19,-2.443],.046,.049,tip,C_CHROME,MAT_CHROME,false);
+      if(hi)cyl(g,[ex,.19,-2.443],[ex,.19,-2.445],.049,.042,tip,C_CHROME,MAT_CHROME,false);
+      cyl(g,[ex,.19,-2.405],[ex,.19,-2.441],.041,.043,tip,[.009,.01,.012],MAT_UNDER,true);
+      continue;
+    }
+    if(d.evo) {
+      cyl(g,[ex,.235,-2.065],[ex,.235,-2.247],.061,.063,hi?22:8,C_CHROME,MAT_CHROME,false);
+      cyl(g,[ex,.235,-2.207],[ex,.235,-2.246],.053,.054,hi?22:8,C_DARK,MAT_TRIM,true);
+      continue;
+    }
     const zr = rearZ(S, ex, 0.27);
     cyl(g, [ex, 0.27, zr + 0.16], [ex, 0.27, zr - 0.05], 0.042, 0.045, hi ? 18 : 8, C_CHROME, MAT_CHROME, false);
     if (hi) cyl(g, [ex, 0.27, zr], [ex, 0.27, zr - 0.04], 0.032, 0.032, 12, C_DARK, MAT_TRIM, true);
@@ -3545,10 +4026,16 @@ function carDetails(g, S, hi, hazards = false, raisedTrim = false, X = null) {
   for (const s of [-1, 1]) {
     const z = d.mirrorZ, wB = planW(S, z) - S.ghInset, y = bodyTopY(S, z, wB);
     if (hi) {
+      if(d.datukStock){
+        mirrorPod(g,s*.916,.994,z,false,true);
+        cyl(g,[s*.748,.924,z+.027],[s*.871,.971,z],.039,.028,10,C_WHITE,MAT_PAINT);
+        continue;
+      }
       mirrorPod(g, s * (wB + 0.135), y + 0.105, z, d.merpatiStock);
       obox(g, [s * (wB + 0.05), y + 0.06, z + 0.01], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.05, 0.015, 0.03, C_TRIM, MAT_TRIM);
     } else box(g, s * (wB + 0.11), y + 0.06, z, 0.12, 0.09, 0.14, d.merpatiStock ? C_TRIM : C_WHITE, d.merpatiStock ? MAT_TRIM : MAT_PAINT);
   }
+  if (d.evo && !S.omitWing) harimauWing(g,hi);
   if (d.spoiler) {
     const sp = d.spoiler, y = S.topF(sp.z) + (S.crown || 0) * 0.6;
     for (const s of [-1, 1]) obox(g, [s * sp.w * 0.82, y + sp.lift / 2, sp.z], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.025, sp.lift / 2 + 0.01, 0.05, C_WHITE, MAT_PAINT);
@@ -3559,16 +4046,16 @@ function carDetails(g, S, hi, hazards = false, raisedTrim = false, X = null) {
   if (!hi) return;
   if (d.fins) for (const x of [-0.54, -0.27, 0, 0.27, 0.54]) obox(g, [x, 0.23, S.rear + 0.16], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.007, 0.075, 0.17, [0.025, 0.025, 0.03], MAT_TRIM);
   for (const sd of ['L', 'R']) {
-    for (const z of d.merpatiStock ? [] : d.doors) sideStrip(gLo, S, sd, z - 0.004, z + 0.004, botY(S, z) + 0.09, S.topF(z) - 0.06, [0.03, 0.03, 0.03], MAT_TRIM);
-    for (const z of d.merpatiStock ? [] : d.handles) sideStrip(gLo, S, sd, z - 0.07, z + 0.07, S.topF(z) - 0.115, S.topF(z) - 0.095, [0.05, 0.05, 0.05], d.chromeHandles ? MAT_CHROME : MAT_TRIM);
+    for (const z of d.cabin ? [] : d.doors) sideStrip(gLo, S, sd, z - 0.004, z + 0.004, botY(S, z) + 0.09, S.topF(z) - 0.06, [0.03, 0.03, 0.03], MAT_TRIM);
+    for (const z of d.cabin ? [] : d.handles) sideStrip(gLo, S, sd, z - 0.07, z + 0.07, S.topF(z) - 0.115, S.topF(z) - 0.095, [0.05, 0.05, 0.05], d.chromeHandles ? MAT_CHROME : MAT_TRIM);
     if (d.sideStrip) { const st = d.sideStrip; sideStrip(g, S, sd, S.axleR + S.archR + 0.06, S.axleF - S.archR - 0.06, st.y - st.h, st.y + st.h, st.c, st.m); }
   }
   const zc = S.ghZ1 - 0.06, yc = S.topF(zc) + 0.03;
-  if (!S.canopy) for (const s of [-0.36, 0.14]) obox(gLo, [s, yc, zc], [Math.cos(0.12), 0.06, Math.sin(0.12)], [0, 1, 0], [-Math.sin(0.12), 0, Math.cos(0.12)], 0.24, 0.008, 0.012, C_TRIM, MAT_TRIM);
+  if (!S.canopy && !d.datukStock && !d.evo) for (const s of [-0.36, 0.14]) obox(gLo, [s, yc, zc], [Math.cos(0.12), 0.06, Math.sin(0.12)], [0, 1, 0], [-Math.sin(0.12), 0, Math.cos(0.12)], 0.24, 0.008, 0.012, C_TRIM, MAT_TRIM);
   if (d.antenna) { const [ax, az] = d.antenna, ay = S.topF(az); cyl(g, [ax, ay, az], [ax, ay + 0.7, az - 0.2], 0.004, 0.0025, 5, C_TRIM, MAT_TRIM, false); }
-  box(g, 0, d.merpatiStock ? 0.215 : 0.14, (S.front + S.rear) / 2, S.halfW * 1.34, (d.merpatiStock ? 0.24 : 0.32), (S.front - S.rear) * (d.merpatiStock ? 0.79 : 0.9), C_UNDER, MAT_UNDER, true);
+  box(g, 0, d.cabin ? 0.215 : 0.14, (S.front + S.rear) / 2, S.halfW * 1.34, (d.cabin ? 0.24 : 0.32), (S.front - S.rear) * (d.cabin ? 0.79 : 0.9), C_UNDER, MAT_UNDER, true);
   for (const az of [S.axleF, S.axleR]) for (const s of [-1, 1]) wheelArch(g, S, az, s, 26);
-  if (X) carFineDetails(X.hi, S);
+  if (X && !d.datukStock && !d.evo) carFineDetails(X.hi, S);
 }
 /* Car detail: High only. Shut lines, handles, wipers, the fuel flap: the small things that make a body read as panels. */
 function merpatiDoors(g, S, detailed) {
@@ -3627,7 +4114,7 @@ function merpatiPanelLines(g, S) {
   }
   for (const [a,b] of [[-.77,-.11],[-.06,.58]]) {
     const pts = [0,.25,.5,.75,1].map(v => {
-      const p = merpatiSectionPoint(MERPATI_FRONT[2],lerp(a,b,v));
+      const p = sedanSectionPoint(MERPATI_FRONT[2],lerp(a,b,v));
       return vadd(p, [0, .005, .004]);
     });
     for (let k = 1; k < pts.length; k++) {
@@ -3703,7 +4190,7 @@ function carFineDetails(g, S) {
 }
 function carInterior(g, S, gh = null) {
   const I = S.int, LY = I.lift || 0, g0 = g.n, h0 = gh ? gh.n : 0, IC = [0.07, 0.07, 0.075], IM = mat(NOTEX, 0.8, 0, 0), SC = S.seatC || [0.09, 0.09, 0.1], w = S.halfW - 0.08;
-  obox(g, [0, 0.86, I.dashZ], [1, 0, 0], [0, 1, 0], [0, 0, 1], w - 0.04, 0.09, 0.2, IC, IM);
+  obox(g, [0, 0.86, I.dashZ], [1, 0, 0], [0, 1, 0], [0, 0, 1], w - (S.d.datukStock ? .105 : S.d.evo ? .097 : .04), S.d.datukStock ? .066 : S.d.evo ? .056 : .09, S.d.datukStock ? .139 : S.d.evo ? .172 : .2, IC, IM);
   obox(g, [I.sw[0], 0.96, I.dashZ - 0.12], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.17, 0.05, 0.08, IC, IM);
   obox(g, [I.sw[0], 0.975, I.dashZ - 0.195], [1, 0, 0], [0, 0.94, -0.34], [0, 0.34, 0.94], 0.14, 0.035, 0.004, [0.9, 0.55, 0.2], mat(NOTEX, 0.4, 0, 4));
   if (S.wood) obox(g, [0, 0.93, I.dashZ - 0.19], [1, 0, 0], [0, 1, 0], [0, 0, 1], w - 0.1, 0.012, 0.01, [0.35, 0.18, 0.08], mat(NOTEX, 0.25, 0, 0));
@@ -3713,11 +4200,11 @@ function carInterior(g, S, gh = null) {
     obox(g, [x, 0.43, I.seatZ], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.24, 0.07, 0.26, SC, IM);
     obox(g, [x, 0.78, I.seatZ - 0.28], [1, 0, 0], [0, 0.96, -0.28], [0, 0.28, 0.96], 0.24, 0.32, 0.07, SC, IM);
     obox(g, [x, 1.13, I.seatZ - 0.37], [1, 0, 0], [0, 0.96, -0.28], [0, 0.28, 0.96], 0.13, 0.07, 0.06, SC, IM);
-    obox(g, [s * (w - (S.d.merpatiStock ? .046 : 0)), 0.6, (I.seatZ + I.dashZ) / 2 - 0.3], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.012, 0.27, 0.9, [0.08, 0.08, 0.085], IM);
+    obox(g, [s * (w - (S.d.cabin ? .046 : 0)), 0.6, (I.seatZ + I.dashZ) / 2 - 0.3], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.012, 0.27, 0.9, [0.08, 0.08, 0.085], IM);
   }
   if (I.rearSeatZ !== undefined) { // keep the rear bench under the (often sloping) rear glass
     const zb = I.rearSeatZ - 0.17, top = Math.min(1.1, S.ghF(zb - 0.1) - 0.13), bot = 0.5, hh = Math.max(0.08, (top - bot) / 2);
-    const wb = Math.min(w - 0.06, planW(S, zb) - S.ghInset - 0.1);
+    const wb = Math.min(S.d.datukStock ? .59 : w - .06, planW(S, zb) - S.ghInset - .1);
     obox(g, [0, 0.47, I.rearSeatZ + 0.1], [1, 0, 0], [0, 1, 0], [0, 0, 1], wb, 0.08, 0.25, SC, IM);
     obox(g, [0, bot + hh, zb], [1, 0, 0], [0, 0.96, -0.25], [0, 0.25, 0.96], wb, hh, 0.07, SC, IM);
   }
@@ -3762,17 +4249,18 @@ const NA_TQ = (pk, rpk) => [[0, pk * 0.55], [1000, pk * 0.74], [2000, pk * 0.88]
 const HARIMAU = makeSpec({
   id: 'harimau', name: 'Harimau 2.0T', blurb: '2.0 turbo · AWD · manual', paint: 0,
   front: 2.18, rear: -2.17, halfW: 0.86, axleF: 1.32, axleR: -1.19, wheelR: 0.31, wheelY: 0.315, archR: 0.37, trackH: 0.74, tireW: 0.205,
-  pF: [1.5, 3.2], pR: [-1.75, 4.2], nTop: 8, nBot: 4.5, crown: 0.035, tumble: 0.05, flare: 0.018,
-  top: [[-2.17, 0.88], [-2.15, 0.96], [-2.1, 0.995], [-1.9, 0.99], [-1.5, 0.982], [-1.25, 0.975], [-0.8, 0.95], [0.2, 0.92], [0.85, 0.9], [1.2, 0.86], [1.6, 0.81], [1.9, 0.77], [2.07, 0.735], [2.15, 0.69], [2.18, 0.62]],
-  bot: [[-2.17, 0.38], [-2.12, 0.28], [-1.92, 0.21], [-1.6, 0.17], [1.65, 0.16], [1.95, 0.19], [2.13, 0.24], [2.18, 0.3]],
-  gh: [[-1.22, 'T'], [-1.05, 1.13], [-0.88, 1.3], [-0.72, 1.385], [-0.3, 1.405], [0.2, 1.395], [0.42, 1.28], [0.66, 1.08], [0.85, 'T']], roofF: 0.2, roofR: -0.72, bp: -0.13, ghInset: 0.07, ghTumble: 0.2, ghRc: 0.075,
+  pF: [1.75,4.2], pR: [-1.78,4.4], nTop: 6.4, nBot: 9.2, crown: .027, tumble: .043, flare: .018,
+  top: [[-2.17,.86],[-2.15,.95],[-2.1,.988],[-1.9,.99],[-1.5,.998],[-1.25,.981],[-.8,.953],[.2,.896],[.85,.883],[1.22,.852],[1.6,.82],[1.9,.781],[2.09,.745],[2.16,.702],[2.18,.616]],
+  bot: [[-2.17,.31],[-2.14,.21],[-1.94,.169],[-1.6,.164],[1.65,.16],[2.13,.15],[2.18,.24]],
+  gh: [...HARIMAU_BACK,[-.416,1.358],...HARIMAU_FRONT.slice().reverse()].map(([z,y])=>[z,y]),
+  roofF:-.049,roofR:-.788,bp:-.23,ghInset:.083,ghTumble:.148,ghRc:.08,ghCrown:.032,
   d: {
-    head: { x: 0.56, y: 0.655, ra: 0.215, rb: 0.056, n: 5 }, grille: { y: 0.66, ra: 0.25, rb: 0.03, n: 7 }, intake: { y: 0.365, ra: 0.52, rb: 0.07, n: 5 },
-    fog: { x: 0.64, y: 0.37, r: 0.042 }, ind: { x: 0.76, y: 0.53, ra: 0.055, rb: 0.022 }, plateF: 0.505,
-    tail: { x: 0.6, y: 0.875, ra: 0.215, rb: 0.058, n: 6 }, tailAmber: true, rev: { x: 0.35, y: 0.875, ra: 0.055, rb: 0.034 },
-    garnish: { y: 0.875, ra: 0.27, rb: 0.035, c: [0.16, 0.02, 0.02] }, rearTrim: { y: 0.33, ra: 0.6, rb: 0.05 }, plateR: 0.62,
-    exhaust: [-0.5], doors: [0.81, -0.13, -1.0], handles: [0.08, -0.78], spoiler: { z: -1.98, w: 0.64, h: 0.03, dz: 0.15, lift: 0.05 },
-    mirrorZ: 0.66, wheel: 'alloy5', caliper: [0.72, 0.07, 0.05], antenna: [0.62, -1.75]
+    evo:true, cabin:{backRows:HARIMAU_BACK,frontRows:HARIMAU_FRONT,ports:HARIMAU_PORTS},
+    head:{x:.501,y:.63,ra:.167,rb:.068,n:6},ind:{x:.737,y:.63,ra:.072,rb:.06},
+    fog:{x:.474,y:.354,r:.11},plateF:.482,plateOff:.038,
+    tail:{x:.585,y:.801,ra:.225,rb:.106,n:5},tailAmber:true,plateR:.744,
+    exhaust:[-.515],doors:[.826,-.224,-1.172],handles:[-.014,-.991],
+    mirrorZ:.623,wheel:'alloy5',caliper:[.72,.07,.05]
   },
   int: { dashZ: 0.55, seatZ: -0.22, rearSeatZ: -0.95, eye: [-0.37, 1.13, -0.3], sw: [-0.37, 0.95, 0.22] },
   phys: { m: 1280, Iz: 1950, a: 1.15, b: 1.36, hcg: 0.48, mu: 1.12, muSlide: 0.8, Cf: 80000, Cr: 95000, gears: [3.08, 1.95, 1.42, 1.03, 0.78], rev: 3.3, fd: 4.53, eff: 0.86, idle: 880, red: 7500, limit: 7700, brake: 13500, front: 0.4, turbo: true, roll: 0.0075, pitch: 0.0055,
@@ -3806,7 +4294,7 @@ const MERPATI = makeSpec({
   gh: [...MERPATI_BACK,[-.35,1.355],...MERPATI_FRONT.slice().reverse()].map(([z,y])=>[z,y]),
   roofF: .151, roofR: -.871, bp: -.23, ghInset: .107, ghTumble: .139, ghRc: .08, ghCrown: .033,
   d: {
-    merpatiStock: true,
+    merpatiStock: true, cabin:{backRows:MERPATI_BACK,frontRows:MERPATI_FRONT,ports:MERPATI_PORTS},
     head: { x: .557, y: .628, ra: .221, rb: .043, n: 3.2, housing: [.36, .38, .41] },
     ind: { x: .738, y: .628, ra: .038, rb: .036 },
     tail: { x: .561, y: .689, ra: .226, rb: .05, n: 5 }, tailAmber: true,
@@ -3818,7 +4306,7 @@ const MERPATI = makeSpec({
     tq: NA_TQ(138, 4000) },
   snd: { cyl: 4, lp: 290, gain: 0.85, rasp: 0.05 }
 });
-const DATUK = makeSpec({
+const DATUK_BASE = makeSpec({
   id: 'datuk', name: 'Datuk 2.8', blurb: '2.8 six · RWD · auto', paint: 3,
   front: 2.43, rear: -2.42, halfW: 0.89, axleF: 1.42, axleR: -1.43, wheelR: 0.32, wheelY: 0.325, archR: 0.38, trackH: 0.77, tireW: 0.215,
   pF: [1.85, 4.0], pR: [-2.0, 4.5], nTop: 7, nBot: 4.5, crown: 0.03, tumble: 0.05, flare: 0.005,
@@ -3838,6 +4326,24 @@ const DATUK = makeSpec({
   phys: { m: 1580, Iz: 2700, a: 1.4, b: 1.45, hcg: 0.52, mu: 1.05, muSlide: 0.78, Cf: 90000, Cr: 100000, gears: [2.48, 1.48, 1.0, 0.73], rev: 2.1, fd: 3.6, auto: true, eff: 0.85, idle: 650, red: 6200, limit: 6400, brake: 15000, front: 0.0, turbo: false, roll: 0.011, pitch: 0.008,
     tq: NA_TQ(265, 4000) },
   snd: { cyl: 6, lp: 240, gain: 0.9, rasp: 0.03 }
+});
+// Project 001 retains the original shell and its original cabin dimensions.
+const DATUK = makeSpec({
+  ...DATUK_BASE, name: 'Datuk 2.0', blurb:'Six-cylinder · RWD · auto',
+  pF:[1.86,3.95], pR:[-1.97,4.25], nTop:6.4, nBot:7, crown:.025, tumble:.041, flare:.011,
+  top:[[-2.42,.869],[-2.406,.954],[-2.366,.981],[-2.25,.99],[-1.86,1.018],[-1.71,1.024],
+    [-1.35,1.008],[-.6,.979],[.22,.959],[.87,.933],[1.27,.894],[1.68,.84],[2,.791],[2.26,.739],[2.36,.685],[2.402,.635],[2.43,.509]],
+  bot:[[-2.42,.373],[-2.395,.253],[-2.352,.202],[-2.22,.178],[-1.88,.16],[-1.32,.152],[1.3,.151],[2.13,.159],[2.356,.169],[2.397,.216],[2.43,.367]],
+  gh:[...DATUK_BACK,[-.491,1.404],...DATUK_FRONT.slice().reverse()].map(([z,y])=>[z,y]),
+  roofF:-.151,roofR:-.863,bp:-.36,ghInset:.106,ghTumble:.183,ghRc:.085,ghCrown:.035,
+  d:{
+    datukStock:true,cabin:{backRows:DATUK_BACK,frontRows:DATUK_FRONT,ports:DATUK_PORTS},
+    head:{x:.565,y:.594,ra:.271,rb:.069,n:6},ind:{x:.753,y:.587,ra:.039,rb:.041},
+    fog:{x:.707,y:.294,r:.046},plateF:.45,plateOff:.022,
+    tail:{x:.686,y:.79,ra:.17,rb:.109,n:5},rev:{x:.675,y:.741,ra:.057,rb:.031},plateR:.75,
+    exhaust:[-.563,-.456,.456,.563],doors:[.79,-.336,-1.349],handles:[-.194,-1.12],
+    mirrorZ:.609,wheel:'multi',caliper:[.3,.3,.32]
+  }
 });
 const HATCH = makeSpec({
   id: 'hatch', name: 'Tupai 850', blurb: '850 triple · FWD · manual', paint: 4, front: 1.8, rear: -1.8, halfW: 0.8, axleF: 1.17, axleR: -1.13, wheelR: 0.28, wheelY: 0.285, archR: 0.33, trackH: 0.69, tireW: 0.175,
@@ -3942,24 +4448,24 @@ function buildSaucer() {
 }
 
 /* One workshop project. Never included in traffic, meet, convoy or picker pools. */
-const PROJECT001_BASE = makeSpec(Object.assign({}, DATUK, {
+const PROJECT001_BASE = makeSpec(Object.assign({}, DATUK_BASE, {
   id: 'project001_base', name: 'Datuk · Project 001', project001: true,
   blurb: 'one of one · 2,000 hp petrol track project',
   halfW: 0.99, flare: 0.13, trackH: 0.96, tireW: 0.32,
   wheelR: 0.34, wheelY: 0.345, archR: 0.49, wood: false,
   pF: [2.06, 5.4],
-  top: [...DATUK.top.filter(([z]) => z <= 0.95),
+  top: [...DATUK_BASE.top.filter(([z]) => z <= 0.95),
     [1.36, 0.914], [1.57, 0.861], [1.77, 0.805], [2.0, 0.730], [2.43, 0.575]],
-  bot: [...DATUK.bot.filter(([z]) => z < 0),
+  bot: [...DATUK_BASE.bot.filter(([z]) => z < 0),
     [1.85, 0.18], [2.20, 0.19], [2.38, 0.217], [2.43, 0.25]],
   trimC: [0.045,0.048,0.055], trimM: MAT_TRIM, seatC: [0.08,0.08,0.09],
-  d: Object.assign({}, DATUK.d, { wheel: 'alloy5', caliper: [0.96,0.36,0.09], chromeHandles: false,
+  d: Object.assign({}, DATUK_BASE.d, { wheel: 'alloy5', caliper: [0.96,0.36,0.09], chromeHandles: false,
     garnish: { y: 0.84, ra: 0.33, rb: 0.03, c: [0.035,0.035,0.04], m: MAT_TRIM },
     head: { x: 0.75, y: 0.516 },
     grille: null, fog: null, ind: null, intake: null, plateF: null,
     bumper: { yR: 0.53, ra: 0.98, rb: 0.022, c: [0.035,0.035,0.04], m: MAT_TRIM },
     sideStrip: null, antenna: null }),
-  phys: Object.assign({}, DATUK.phys, {
+  phys: Object.assign({}, DATUK_BASE.phys, {
     m: 1420, Iz: 2400, a: 1.38, b: 1.47, hcg: 0.38,
     mu: 1.65, muSlide: 1.12, Cf: 120000, Cr: 140000,
     gears: [3.1,2.05,1.5,1.12,0.86,0.64,0.475], fd: 3.2, eff: 0.9,
@@ -4047,7 +4553,9 @@ function buildLowCar(S, lod, hazards = false, meetTrim = null, bonnet = null) {
   buildBody(S, { gOp: g, gGl: g, inner: null, carbonHood:meetTrim?.carbon, bonnet, nSt: hi ? 22 : far ? 9 : 14, nArch: hi ? 6 : far ? 2 : 4, M: hi ? 20 : far ? 8 : 12, ghN: hi ? [3, 2, 5] : far ? [2, 1, 2] : [2, 2, 3], nG: hi ? 10 : far ? 3 : 6 });
   if (!far) carDetails(g, S, false, hazards, !!meetTrim);
   else if (S.d.merpatiStock) merpatiDetails(g, S, false, true, hazards);
-  box(g, 0, S.d.merpatiStock ? 0.215 : 0.14, (S.front + S.rear) / 2, S.halfW * 1.3, 0.25, (S.front - S.rear) * (S.d.merpatiStock ? 0.79 : 0.85), C_UNDER, MAT_UNDER);
+  else if (S.d.datukStock) datukLightsFar(g,S);
+  else if (S.d.evo && !S.omitWing) harimauWing(g,false);
+  box(g, 0, S.d.cabin ? 0.215 : 0.14, (S.front + S.rear) / 2, S.halfW * 1.3, 0.25, (S.front - S.rear) * (S.d.cabin ? 0.79 : 0.85), C_UNDER, MAT_UNDER);
   for (const az of [S.axleF, S.axleR]) for (const s of [-1, 1]) wheelWell(g, S, az, s);
   g.bodyN = g.n; g.bodyNi = g.ni;
   const w = buildWheel(S, false);
@@ -4201,16 +4709,16 @@ const cleanText = t => String(t || '').replace(/[^\p{L}\p{N} .,!?&+\-'#@*²]/gu,
 
 /* ---------- surface helpers ---------- */
 // Match roof accessories and on-foot support to the transverse sections.
-function merpatiRoofSection(z,x=0) {
-  const back=MERPATI_BACK.at(-1),front=MERPATI_FRONT.at(-1);
+function sedanRoofSection({backRows,frontRows},z,x=0) {
+  const back=backRows.at(-1),front=frontRows.at(-1);
   if(z>=back[0] && z<=front[0]){
     const t=(z-back[0])/(front[0]-back[0]),bow=4*t*(1-t);
     const w=lerp(back[4],front[4],t)+.014*bow;
     const y=lerp(back[1],front[1],t)+.0145*bow;
-    return [w,y-(.032+.0025*bow)*clamp(Math.abs(x)/w)**2];
+    return [w,y-(lerp(back[1]-back[3],front[1]-front[3],t)+.0025*bow)*clamp(Math.abs(x)/w)**2];
   }
-  const sections=z>front[0]?MERPATI_FRONT:MERPATI_BACK;
-  const dir=sections===MERPATI_FRONT?1:-1;
+  const sections=z>front[0]?frontRows:backRows;
+  const dir=sections===frontRows?1:-1;
   let prev=sections[0],u=clamp(Math.abs(x)/prev[4]);
   let z0=lerp(prev[0],prev[2],u*u), y0=lerp(prev[1],prev[3],u*u);
   for(let i=1;i<sections.length;i++){
@@ -4226,14 +4734,14 @@ function merpatiRoofSection(z,x=0) {
 }
 
 function ghTopY(S, z, x) { // the greenhouse's upper surface (roof / windscreen / rear glass)
-  if (S.d.merpatiStock) {
-    return merpatiRoofSection(z,x)[1];
+  if (S.d.cabin) {
+    return sedanRoofSection(S.d.cabin,z,x)[1];
   }
   const yT = S.ghF(z), wB = planW(S, z) - S.ghInset, yB = bodyTopY(S, z, wB) - 0.012, h = Math.max(yT - yB, 0);
   const wT = Math.max(wB - S.ghTumble * Math.min(1, h / 0.38), 0.05), rc = Math.min(S.ghRc, h * 0.5, wT * 0.6), xr = clamp(Math.abs(x) / Math.max(wT - rc, 1e-3));
   return yT + S.ghCrown * (1 - xr * xr) * Math.min(1, h / 0.3);
 }
-function ghHalfW(S, z) { if (S.d.merpatiStock) return merpatiRoofSection(z)[0]; const yT = S.ghF(z), wB = planW(S, z) - S.ghInset, yB = bodyTopY(S, z, wB) - 0.012, h = Math.max(yT - yB, 0), wT = Math.max(wB - S.ghTumble * Math.min(1, h / 0.38), 0.05); return wT - Math.min(S.ghRc, h * 0.5, wT * 0.6); }
+function ghHalfW(S, z) { if (S.d.cabin) return sedanRoofSection(S.d.cabin,z)[0]; const yT = S.ghF(z), wB = planW(S, z) - S.ghInset, yB = bodyTopY(S, z, wB) - 0.012, h = Math.max(yT - yB, 0), wT = Math.max(wB - S.ghTumble * Math.min(1, h / 0.38), 0.05); return wT - Math.min(S.ghRc, h * 0.5, wT * 0.6); }
 /* a strip lying on a height field y = surf(z, x) between x0..x1 and z0..z1 */
 function surfStrip(g, x0, x1, z0, z1, surf, c, m, nz = 12, nx = 2, off = 0.004, uvf = null) {
   const P = [], X0 = typeof x0 === 'function' ? x0 : () => x0, X1 = typeof x1 === 'function' ? x1 : () => x1;
@@ -4285,6 +4793,17 @@ function kitGeometry(g, V, hi) {
   if (M.wing === 'gt') { const [c, m] = kc(M.wingC !== undefined ? M.wingC : M.wingPaint ? 'paint' : null); gtWing(g, S, hi, c, m); }
   else if (M.wing === 'duck') { const [c, m] = kc(M.wingC !== undefined ? M.wingC : 'paint'); duckTail(g, S, hi, c, m); }
   if (M.cannon) for (const ex of d.exhaust) {
+    if(d.datukStock) {
+      const tip = hi ? 24 : 7;
+      cyl(g,[ex,.19,-2.312],[ex,.19,-2.487],.051,.053,tip,[.47,.39,.62],mat(NOTEX,.2,1),false);
+      cyl(g,[ex,.19,-2.445],[ex,.19,-2.485],.044,.046,tip,[.009,.01,.012],MAT_UNDER,true);
+      continue;
+    }
+    if(d.evo) {
+      cyl(g,[ex,.235,-2.136],[ex,.235,-2.286],.069,.076,hi?22:8,[.45,.4,.62],mat(NOTEX,.18,1),false);
+      cyl(g,[ex,.235,-2.254],[ex,.235,-2.283],.064,.064,hi?22:8,C_DARK,MAT_TRIM,true);
+      continue;
+    }
     const zr = rearZ(S, ex, 0.27);
     cyl(g, [ex, 0.27, zr + 0.12], [ex, 0.27, zr - 0.08], 0.06, 0.066, hi ? 18 : 8, [0.45, 0.4, 0.62], mat(NOTEX, 0.18, 1, 0), false);
     if (hi) cyl(g, [ex, 0.27, zr - 0.03], [ex, 0.27, zr - 0.075], 0.052, 0.052, 14, C_DARK, MAT_TRIM, true);
@@ -4292,8 +4811,8 @@ function kitGeometry(g, V, hi) {
   if (M.tow && hi) obox(g, [-0.42 * S.halfW, 0.27, S.front + 0.005], [1, 0, 0], [0, 1, 0], [0, 0, 1], 0.022, 0.012, 0.035, [0.9, 0.08, 0.05], DM);
   // ---- two-tone panels: bonnet, roof, sills
   const bz0 = S.ghZ1 + 0.04, bz1 = S.front - 0.16, bw = planW(S, (bz0 + bz1) / 2) * 0.78, panM = mat(NOTEX, 0.3, 0.12, 0);
-  if (!d.merpatiStock && M.carbon && !V.meetTrim) surfStrip(g, -bw, bw, bz0, bz1, bonnetSurf(S), carbon, CM, hi ? 14 : 4, hi ? 6 : 2, S.project001 ? 0.009 : 0.004);
-  else if (!d.merpatiStock && M.bonnetC) surfStrip(g, z => -planW(S, z) * 0.8, z => planW(S, z) * 0.8, bz0, bz1, bonnetSurf(S), M.bonnetC, V.driftAcademy ? mat(NOTEX,.82,.02,0) : panM, hi ? 16 : 4, hi ? 8 : 2, V.driftAcademy ? 0.024 : 0.004);
+  if (!d.cabin && M.carbon && !V.meetTrim) surfStrip(g, -bw, bw, bz0, bz1, bonnetSurf(S), carbon, CM, hi ? 14 : 4, hi ? 6 : 2, S.project001 ? 0.009 : 0.004);
+  else if (!d.cabin && M.bonnetC) surfStrip(g, z => -planW(S, z) * 0.8, z => planW(S, z) * 0.8, bz0, bz1, bonnetSurf(S), M.bonnetC, V.driftAcademy ? mat(NOTEX,.82,.02,0) : panM, hi ? 16 : 4, hi ? 8 : 2, V.driftAcademy ? 0.024 : 0.004);
   if (M.roofC && !S.canopy && S.roofR < S.roofF - 0.05) surfStrip(g, z => -ghHalfW(S, z) * 0.98, z => ghHalfW(S, z) * 0.98, S.roofR - 0.03, S.roofF + 0.02, roofSurf(S), M.roofC, panM, hi ? 10 : 3, hi ? 8 : 2, 0.004);
   if (M.lowerC) for (const sd of ['L', 'R']) {
     const z0 = S.axleR + S.archR + 0.03, z1 = S.axleF - S.archR - 0.03, yb = t => S.botF(lerp(z0, z1, t)) + 0.035;
@@ -4350,7 +4869,7 @@ function kitGeometry(g, V, hi) {
   if(hi && typeof M.plate==='string'){
     for(const [sd,y,front] of [['F',d.plateF,true],['B',d.plateR,false]]) {
       const uv = (u,v)=>[.5+(front?u:-u)*.49,.25+v*.245];
-      if (d.merpatiStock) merpatiPlate(g,S,sd,y,mat(100,.4),d.plateOff+.003,8,uv);
+      if (d.cabin) merpatiPlate(g,S,sd,y,mat(100,.4),d.plateOff+.003,8,uv);
       else lens(g,S,sd,0,y,.262,.057,12,(d.plateOff||.012)+.002,C_WHITE,mat(100,.4),1,24,uv);
     }
   }
@@ -4388,7 +4907,7 @@ const glassAlpha = S => isSaucer(S) ? 0.42 : S.tint === undefined ? 0.86 : 0.5 +
 /* ---------- meshes for a variant (built on demand, freed when nobody uses the car any more) ---------- */
 const WHEEL_CACHE = {};
 function cachedWheel(V, hi) {
-  const k = [V.d.wheel, (V.rimC || []).join(','), V.wheelR, V.tireW, (V.neonC || []).join(','), hi ? 1 : 0].join('|');
+  const k = [V.d.wheel, !!V.d.datukStock, (V.rimC || []).join(','), V.wheelR, V.tireW, (V.neonC || []).join(','), hi ? 1 : 0].join('|');
   return WHEEL_CACHE[k] || (WHEEL_CACHE[k] = hi ? makeMesh(buildWheel(V, true)) : buildWheel(V, false));
 }
 function buildModMeshes(V) {
@@ -4396,11 +4915,12 @@ function buildModMeshes(V) {
   makeTextTex(V);
   const B = BASE_GEO[V.base.id];
   let body,glass;
-  const bonnet = V.base.d.merpatiStock && (V.mod.carbon
+  const bonnet = V.base.d.cabin && (V.mod.carbon
     ? {c:[.045,.045,.05], m:mat(NOTEX,.22,.25)}
     : V.mod.bonnetC && {c:V.mod.bonnetC, m:mat(NOTEX,.3,.12)});
-  if(V.meetTrim || bonnet){
-    const B2=buildHiBody(V.base,V.mod.carbon,!!V.meetTrim,bonnet);
+  const shell = V.base.d.evo && V.mod.wing ? {...V.base,omitWing:true} : V.base;
+  if(V.meetTrim || bonnet || shell!==V.base){
+    const B2=buildHiBody(shell,V.mod.carbon,!!V.meetTrim,bonnet);
     body=B2.body;glass=B2.glass;
   }else{
     body=geoClone(B.body,24000);glass=geoClone(B.glass,256);
@@ -4409,9 +4929,13 @@ function buildModMeshes(V) {
   geoShiftY(body, 0, body.n, -V.lower); geoShiftY(glass, 0, glass.n, -V.lower);
   carMeshes[V.id] = { body: makeMesh(body), glass: makeMesh(glass), wheel: cachedWheel(V, true), hub: makeMesh(buildHub(V)), steer: carMeshes[V.base.id].steer, mod: true };
   for (const lod of [1, 2]) {
-    const L = V.meetTrim || bonnet ? buildLowCar(V.base,lod,false,V.meetTrim ? V.mod : null,bonnet) : LOW_GEO[V.base.id][lod];
+    const L = V.meetTrim || bonnet || shell!==V.base ? buildLowCar(shell,lod,false,V.meetTrim ? V.mod : null,bonnet) : LOW_GEO[V.base.id][lod];
     const g=geoClone(L,6000,L.bodyN,L.bodyNi);
     if (lod === 1 || isProject001(V)) kitGeometry(g, V, false);
+    else if(shell.omitWing) {
+      if(V.mod.wing==='gt') gtWing(g,V.base,false,C_TRIM,MAT_TRIM);
+      else duckTail(g,V.base,false,C_WHITE,MAT_PAINT);
+    }
     recolourLamps(g, V.mod); geoShiftY(g, 0, g.n, -V.lower);
     const w = cachedWheel(V, false);
     for (const az of [V.axleF, V.axleR]) for (const s of [-1, 1]) bakeWheel(g, w, s * V.trackH, V.wheelY, az, s < 0, V.camber);
@@ -16729,7 +17253,7 @@ function shopRow(r) {
       lab.appendChild(inp); ctl.appendChild(lab); lab._pick = inp;
     }
   } else if (r.t === 'seg') {
-    for (const [v, lab] of r.opts) { const b = document.createElement('button'); b.type = 'button'; b.className = 'opt'; b.textContent = lab; b._v = v; b.addEventListener('click', () => shopSet(r, v)); ctl.appendChild(b); }
+    for (const [v, lab] of r.opts) { const b = document.createElement('button'); b.type = 'button'; b.className = 'opt'; b.textContent = r.k==='wing' && V.base.d.evo && v===null ? 'Standard' : lab; b._v = v; b.addEventListener('click', () => shopSet(r, v)); ctl.appendChild(b); }
   } else if (r.t === 'range') {
     const inp = document.createElement('input'); inp.type = 'range'; inp.min = r.min(V); inp.max = r.max(V); inp.step = r.step; inp.setAttribute('aria-label', r.label);
     inp.addEventListener('input', () => shopSet(r, +inp.value)); ctl.appendChild(inp);
@@ -19696,9 +20220,9 @@ function driftBuildCar(turbo=false){
     V.snd={...DATUK.snd,rasp:.075,gain:.96};DA.turboSpec=V;HILL.turboBase=V;
   }else DA.spec=V;
   const ms=carMeshes[V.id]={steer:carMeshes.datuk.steer};makeTextTex(V);
-  const body=geoClone(BASE_GEO.datuk.body,12000),glass=geoClone(BASE_GEO.datuk.glass,8);
+  const {body,glass}=buildHiBody(DATUK,false,false,{c:V.mod.bonnetC,m:mat(NOTEX,.82,.02,0)});
   if(turbo){
-    // Black out the cloned Datuk's chrome trim without touching its original mesh or lamps.
+    // Black out the turbo Datuk's chrome trim without touching its original mesh or lamps.
     const q=body.u;
     for(let i=0;i<body.n;i++){const o=i*32;
       if(q[o+31]===0&&q[o+30]>200&&Math.abs(q[o+16]-219)<3&&Math.abs(q[o+17]-222)<3&&Math.abs(q[o+18]-227)<3){
