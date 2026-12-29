@@ -3396,7 +3396,7 @@ r.debug.onShaderError=(gl,program,v,f)=>{throw Error(gl.getProgramInfoLog(progra
 const tex={},loader=new T.TextureLoader()
 await Promise.all(Object.entries(assets).map(async ([key,url])=>{
 let t=await loader.loadAsync(url);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=key==='leaf'?2:8;tex[key]=t}))
-const blocks=[[.745,-4.224,Math.cos(-.354),Math.sin(-.354),2.365,1.17],[-12.98,2.235,-1,-.008,2.705,1.22],[-18.62,-12.8,0,-1,2.48,1.147],[5.126,24.221,0,-1,2.47,1.151],[5.36,8.95,0,-1,2.36,1.08],[-5.815,2.105,-1,-.01,2.28,1.04],[-13.655,-4.40,1,0,2.41,1.15],[36.4,2.38,-1,.012,2.36,1.08],[42.7,2.34,-1,-.01,2.28,1.04],[48.9,2.42,-1,.008,2.36,1.08],[51.2,-2.62,1,.02,2.36,1.08],[69.4,2.55,-1,.02,2.705,1.22],[75.8,2.42,-1,0,2.28,1.04],[82.2,2.4,-1,0,2.36,1.08],[19.86,3.30,-1,.012,1.95,.98],[10.37,13.94,.018,1,2.60,1.13]]
+const blocks=[[.745,-4.224,Math.cos(-.354),Math.sin(-.354),2.365,1.17],[-12.98,2.235,-1,-.008,2.705,1.22],[-18.62,-12.8,0,-1,2.38,1.055],[5.126,24.221,0,-1,2.47,1.151],[5.36,8.95,0,-1,2.36,1.08],[-5.815,2.105,-1,-.01,2.28,1.04],[-13.655,-4.40,1,0,2.41,1.15],[36.4,2.38,-1,.012,2.36,1.08],[42.7,2.34,-1,-.01,2.28,1.04],[48.9,2.42,-1,.008,2.36,1.08],[51.2,-2.62,1,.02,2.36,1.08],[69.4,2.55,-1,.02,2.705,1.22],[75.8,2.42,-1,0,2.28,1.04],[82.2,2.4,-1,0,2.36,1.08],[19.86,3.30,-1,.012,1.95,.98],[10.37,13.94,.018,1,2.60,1.13]]
 for(let [i,z] of [8.691,13.871,19.16,33.19,39].entries())if(i!==1)blocks.push([10.497,z,i%2?.029:-.034,1,2.47,1.15])
 const materials={}
 const raw=unpackBase64(stream)
@@ -3597,10 +3597,215 @@ function prepareStreet(mesh) {
 }
 
 
+// The two street batches contain untextured pink quads. Use their original
+// placement and tint for small blossoms in the same opaque draw and shadow pass.
+function flowerBeds(g) {
+  const {position,normal,color,uv}=g.attributes, src=g.index.array
+  // Restrict the conversion to the six authored blossom tints (linear RGB).
+  const tints=new Set([0x8a0b52,0xa40d6f,0xab1b6f,0xbe228a,0x951041,0xab0f33])
+  const cards=[]
+  for(let i=0;i+5<src.length;i+=3){
+    const a=src[i], r=color.getX(a), green=color.getY(a), b=color.getZ(a)
+    const tint=(Math.round(r*255)<<16)|(Math.round(green*255)<<8)|Math.round(b*255)
+    if(!tints.has(tint))continue
+    if(src[i+1]!==a+1 || src[i+2]!==a+2 || src[i+3]!==a || src[i+4]!==a+2 || src[i+5]!==a+3)continue
+    cards.push(i)
+    i+=3
+  }
+  if(!cards.length)return
+  // Five six-vertex petals, a domed centre, stem and a small pointed leaf.
+  const vertices=position.count+cards.length*43
+  const ix=new Uint32Array(src.length+cards.length*(29-2)*3)
+  function extend(attr){
+    const arr=new Float32Array(vertices*attr.itemSize)
+    arr.set(attr.array)
+    return arr
+  }
+  const pos=extend(position),norm=extend(normal),rgb=extend(color)
+  const origin=new T.Vector3(),axis=new T.Vector3(),side=new T.Vector3(),up=new T.Vector3()
+  const ray=new T.Vector3(),across=new T.Vector3(),tmp=new T.Vector3()
+  let v=position.count, j=0, read=0
+  const gold=new T.Color(1,.55,.08), cream=new T.Color(1,.94,.60)
+  const leaf=new T.Color(.05,.135,.012), green=new T.Color(.14,.245,.024)
+  const blush=new T.Color(1,.43,.53)
+  for(const offset of cards){
+    ix.set(src.subarray(read,offset),j); j+=offset-read; read=offset+6
+    const a=src[offset]
+    axis.fromBufferAttribute(normal,a).normalize()
+    origin.set(0,0,0)
+    for(let k=0;k<4;k++)origin.add(tmp.fromBufferAttribute(position,a+k))
+    origin.multiplyScalar(.25)
+    side.fromBufferAttribute(position,a+1).sub(tmp.fromBufferAttribute(position,a))
+    const radius=side.length()*.34
+    up.crossVectors(axis,side).normalize()
+    side.crossVectors(up,axis)
+    origin.addScaledVector(axis,-radius*1.45)
+    const pink=new T.Color().fromBufferAttribute(color,a)
+    const light=pink.clone().lerp(blush,.35+.14*Math.sin(a*3.6))
+    const dark=pink.clone().multiplyScalar(.58)
+    function face(angle){
+      const x=Math.cos(angle),y=Math.sin(angle)
+      ray.copy(side).multiplyScalar(x).addScaledVector(up,y)
+      across.crossVectors(axis,ray)
+    }
+    function point(x,y,z,c,nx=0,ny=0,nz=1){
+      tmp.copy(origin).addScaledVector(ray,x*radius).addScaledVector(across,y*radius).addScaledVector(axis,z*radius).toArray(pos,3*v)
+      tmp.copy(axis).multiplyScalar(nz).addScaledVector(ray,nx).addScaledVector(across,ny).normalize().toArray(norm,3*v)
+      c.toArray(rgb,3*v++)
+    }
+    const spin=a*2.39996
+    for(let k=0;k<5;k++){
+      face(spin+k*Math.PI*2/5)
+      const f=v, h=.29+.13*Math.sin(a+4*k)
+      point(.04,0,0,dark,-.52)
+      point(.56,-.36,h*.8,pink,-.38,.32)
+      point(.90,-.26,h+.03,light,-.16,.28)
+      point(1,0,h,light,-.08)
+      point(.89,.28,h+.09,light,-.19,-.32)
+      point(.54,.35,h*.7,pink,-.36,-.29)
+      ix.set([f,f+1,f+2, f,f+2,f+3, f,f+3,f+4, f,f+4,f+5],j);j+=12
+    }
+    const core=v
+    point(0,0,.29,cream)
+    for(let k=0;k<5;k++){
+      face(spin+k*Math.PI*2/5)
+      point(.20,0,.095,gold,.6)
+      ix.set([core,core+1+k,core+1+(k+1)%5],j);j+=3
+    }
+    const stem=v
+    // Recess the stem into the foliage, even on the outermost branches.
+    point(-.055,0,0,leaf,0,1,0);point(.055,0,0,leaf,0,1,0)
+    point(.075,0,-13,leaf,0,1,0);point(-.075,0,-13,leaf,0,1,0)
+    point(.22,-.37,-1.35,leaf,1,0,.2);point(.48,.32,-1.35,green,1,0,.2)
+    point(.84,.05,-3.5,leaf,1,0,.2)
+    ix.set([stem,stem+1,stem+2,stem,stem+2,stem+3,
+            stem,stem+4,stem+5,stem+4,stem+6,stem+5],j); j+=12
+  }
+  ix.set(src.subarray(read),j);j+=src.length-read
+  g.setIndex(new T.BufferAttribute(ix.subarray(0,j),1))
+  g.setAttribute('position',new T.BufferAttribute(pos,3))
+  g.setAttribute('normal',new T.BufferAttribute(norm,3))
+  g.setAttribute('color',new T.BufferAttribute(rgb,3))
+  g.setAttribute('uv',new T.BufferAttribute(extend(uv),2))
+}
+
+
+// The generic car in the 1374 lane is the last island of six shared
+// street batches. Trim the local views, leaving the deflate stream intact.
+function dropAlleyCar(g){
+  const p=g.attributes.position, idx=g.index.array
+  let end=p.count
+  while(end && Math.abs(p.getX(end-1)+18.62)<1.1 && Math.abs(p.getZ(end-1)+12.8)<2.3)end--
+  if(end===p.count)return
+  let count=idx.length
+  while(count && idx[count-3]>=end)count-=3
+  for(const [key,attr] of Object.entries(g.attributes)){
+    const size=attr.itemSize
+    g.setAttribute(key,new T.BufferAttribute(attr.array.subarray(0,end*size),size))
+  }
+  g.setIndex(new T.BufferAttribute(idx.subarray(0,count),1))
+}
+
+// Reuse the Wira's buffers. Its vertices are in street coordinates on a
+// sloping driveway. Rebuild the wheelbase frame and park nose-in on flat tarmac.
+const alleyWira=new T.Group()
+alleyWira.name='1374 lane • Proton Wira'
+const laneX=-18.62, laneZ=-12.8
+const axleCentre=V3(-13.59982,.41116,-4.37291)
+const nose=V3(1,0,-.006).normalize(), axle=V3(.006,-.0943,1).normalize()
+const levelWira=new T.Matrix4().makeBasis(nose,V3(0,0,0).crossVectors(axle,nose),axle)
+  .setPosition(axleCentre).invert()
+alleyWira.matrix.makeRotationY(Math.PI/2).setPosition(laneX,.400,laneZ).multiply(levelWira)
+alleyWira.matrixAutoUpdate=false
+s.add(alleyWira)
+
+// Triangle intervals [start,end) in the original packed Wira. The door
+// lettering belongs to the red paint atlas, so the door mesh stays intact.
+// Retain the fuel door's base (0..69), stripping the aftermarket hardware.
+const wiraOverlays={
+  Wira_lamp_lens:  [[2612,2660]], // Special scripts
+  Wira_black_trim: [[9754,9756],[10852,11046]], // hatch sticker, script backing, fuel graphic
+  Wira_gold_alloy: [[70,228]] // bolts and raised fuel emblem
+}
+function plainPanels(id,source){
+  // A separate geometry keeps the street culler's draw ranges independent.
+  const g=new T.BufferGeometry()
+  for(const [name,attr] of Object.entries(source.attributes))g.setAttribute(name,attr)
+  const remove=wiraOverlays[id]
+  if(!remove)g.setIndex(source.index)
+  else{
+    const index=source.index.array
+    const keep=new Uint32Array(index.length-3*remove.reduce((n,[a,b])=>n+b-a,0))
+    let from=0,to=0
+    for(const [a,b] of remove){
+      keep.set(index.subarray(from,3*a),to)
+      to+=3*a-from
+      from=3*b
+    }
+    keep.set(index.subarray(from),to)
+    g.setIndex(new T.BufferAttribute(keep,1))
+  }
+  return g
+}
+
+function weatheredWira(rims){
+  const m=new T.MeshStandardMaterial({
+    color:rims ? 0xffffff : 0xe4e4e1, vertexColors:true, roughness:rims ? .50 : .405,
+    metalness:rims ? .44 : .04,side:T.DoubleSide,shadowSide:T.DoubleSide,
+    envMap:cube.texture,envMapIntensity:rims ? .68 : .54
+  })
+  m.name=rims?'Silver alloy • brake dust':'Chalk white • road film'
+  m.onBeforeCompile=shader=>{
+    shader.uniforms.carFrame={value:levelWira}
+    shader.uniforms.dustMap={value:tex.cement}
+    shader.vertexShader='uniform mat4 carFrame; varying vec3 panel;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\npanel=(carFrame*vec4(position,1.)).xyz;')
+    shader.fragmentShader='uniform sampler2D dustMap; varying vec3 panel;\n'+shader.fragmentShader.replace(
+      '#include <color_fragment>',`#include <color_fragment>
+      // Panel-space weathering follows the metal across the atlas seams.
+      vec2 uvD=vec2(panel.x+.83*panel.z,panel.y+.51*panel.z-.22*panel.x);
+      float grain=texture2D(dustMap,uvD*1.57).r;
+      float patina=texture2D(dustMap,uvD*.34+.23).r;
+      vec2 wheel=vec2(abs(panel.x)-1.25,panel.y);
+      `+(rims?`
+      // Neutralise the gold, retaining the baked occlusion inside the spokes.
+      float silver=diffuseColor.r*1.27;
+      float grit=texture2D(dustMap,uvD*5.).r;
+      float dust=.13+.37*(1.-smoothstep(.03,.17,length(wheel)))+.39*grain+.13*patina+.24*smoothstep(.28,.52,grit);
+      diffuseColor.rgb=silver*mix(vec3(.98,1.,1.025),vec3(.25,.195,.149),min(dust,.89));
+      // The fuel flap shares this material. Give it painted metal and a dark lip.
+      if(panel.y>.3){
+        diffuseColor.rgb=vec3(.66,.65,.62)*smoothstep(.095,.168,vColor.r)*(.92-.20*patina-.10*grain);
+      }
+      `:`
+      float runs=texture2D(dustMap,vec2(uvD.x*2.3,panel.y*.154+.41)).r;
+      float splash=texture2D(dustMap,uvD*4.3).r;
+      float low=1.-smoothstep(-.11,.43,panel.y+.19*(patina-.32));
+      float arches=1.-smoothstep(.30,.56,length(wheel));
+      float trail=smoothstep(1.57,2.1,-panel.x);
+      float mud=clamp(.67*low+.48*arches+.21*trail,0.,1.);
+      float rain=(1.-smoothstep(.43,.76,panel.y))*smoothstep(.28,.65,runs);
+      float spots=smoothstep(.40,.56,splash+.23*(patina-.3));
+      float film=.025+.21*patina+.19*rain+mud*(.10+.58*patina+.65*grain+.45*spots);
+      film+=.22*spots*low+.065*smoothstep(.37,.56,grain);
+      diffuseColor.rgb*=mix(vec3(1.),vec3(.19,.139,.085),clamp(film,0.,.91));
+      `))
+  }
+  lit(m,rims?'WiraSilver':'WiraWhite')
+  return m
+}
+
+
+const wiraParts=[]
 for(let [key,mat,vertices,indices] of layout){
 let id=mat.slice(2),g=new T.BufferGeometry()
 for(let [name,n] of [['position',3],['normal',3],['uv',2],['color',3]])g.setAttribute(name,new T.BufferAttribute(take(vertices*n),n))
 g.setIndex(new T.BufferAttribute(take(indices,true),1))
+if(key==='Cars'){
+  if(['paint','rubber','glass','solid','chrome','lens'].includes(id))dropAlleyCar(g)
+  if(id.startsWith('Wira_'))wiraParts.push([id,g])
+}
+if(id==='solid' && (key==='EastRoad'||key==='Jiran2'))flowerBeds(g)
 let mesh=new T.Mesh(g,mats[id]);mesh.castShadow=!['glass','Smoked_safety_glass','Kelisa_lamp_cover','wear','mesh'].includes(id);mesh.receiveShadow=true
 if(/^(Iswara|Vitara|Wira|Camry|Kelisa|W124|Vios_silver)/.test(id))mesh.customDepthMaterial=settled    // the gently curved bonnet and roof otherwise pick up shadow stripes
 if(key==='Suzuki'){hidden.push(mesh);mesh.visible=false}
@@ -3609,8 +3814,8 @@ prepareStreet(mesh)
 s.add(mesh)
 }
 // Approximate the contact occlusion of the offline renders along the sloped driveways.
-function shade(x,y,z,w,l,yaw,strength,sloped){
-const geo=new T.PlaneGeometry(w,l,32,24),attr=geo.attributes.position
+function shade(x,y,z,w,l,yaw,strength,sloped,flat=false){
+const geo=new T.PlaneGeometry(w,l,flat?1:32,flat?1:24),attr=geo.attributes.position
 for(let i=0;i<attr.count;i++){
  const u=attr.getX(i),v=attr.getY(i),X=x+u*Math.cos(yaw)+v*Math.sin(yaw),Z=z-u*Math.sin(yaw)+v*Math.cos(yaw);
  const ramp=sloped===2&&X> -16.36&&X< -12.12&&Z< -3.19,drive=X<2.832&&X>-3.11&&Z< -3.228&&(X<1.035||Z> -5.15)
@@ -3621,7 +3826,7 @@ let o=new T.Mesh(geo,m);o.renderOrder=1;s.add(o)
 }
 for(let x of [3.223,5.179,16.065])shade(x,.02,x===5.179?-3.571:-3.82,1.26,1.35,0,.66,false)
 for(let [x,z] of [[-25.04,2.562],[-41.362,2.581],[-52.665,-2.604],[-56.817,2.019]])shade(x,0,z,5.87,3.231,0,.78,false)
-for(let [x,z,cs,sn,w,h] of blocks)if(x!==-13.655)shade(x,x===-18.62?.116:.025,z,2.51*w,2.92*h,Math.atan2(sn,cs),.8,x===.745)
+for(let [x,z,cs,sn,w,h] of blocks)if(x!==-13.655&&x!==laneX)shade(x,.025,z,2.51*w,2.92*h,Math.atan2(sn,cs),.8,x===.745)
 for(let j of [-1,1])for(let k of [-1,1])shade(.745+j*1.107*Math.cos(.354)-k*.759*Math.sin(.354),.026,-4.224+j*1.107*Math.sin(.354)+k*.759*Math.cos(.354),.884,.544,-.354,.957,true)
 for(let x of [-15.83,-10.16,-9.12,-3.569,2.87])shade(x,.029,x===-9.12?-3.94:-4.531,1.687,1.217,0,.65,false)
 // Under the Vios in the 1373 porch
@@ -3638,6 +3843,10 @@ for(let x of [-.74,1.98])for(let z of [14.10,15.60])shade(x,.177,z,1.05,.72,0,.9
 // Under the gold Camry: darkest between the wheels
 for(let [w,l,a] of [[4.9,2.15,.8],[4.3,1.7,.75]])shade(-12.98,.027,2.235,w,l,0,a,false)
 for(let x of [-14.34,-11.62])for(let y of [1.49,2.98])shade(x,.028,y,.74,.46,0,.95,false)
+// Ground contact under the lane car at road height .105 m.
+shade(laneX,.108,laneZ+.05,2.63,5.20,0,.90,false,true)
+for(const side of [-.71,.71])for(const offset of [-1.25,1.25])
+  shade(laneX+side,.109,laneZ+offset,.53,.71,0,.96,false,true)
 // Under the Wira on the sloping driveway of 1374
 for(let [w,l,a] of [[6.05,3.36,.85],[4.6,2.1,.8]])shade(-13.655,0,-4.40,w,l,0,a,2)
 for(let x of [-14.85,-12.35])for(let y of [3.70,5.10])shade(x,0,-y,.66,.42,0,.95,2)
@@ -3647,6 +3856,19 @@ let probe=new T.CubeCamera(.1,191,cube);probe.position.set(.41,1.45,-4.15)
 for(let obj of hidden)obj.visible=true
 for(let id of ['glass','paint','blackglass','chrome','lens','iron','road','Smoked_safety_glass','Polished_alloy','Satin_aluminium','Vitara_blue_coat','Vitara_faded_roof','Vitara_black_trim','Vitara_brightwork','Vitara_lamp_lens','Vitara_rim_lip','Vitara_red_centre','Vitara_step_alloy','Vitara_yellow_lens','Vios_white_coat','Vios_silver_coat','Vios_tinted_glass','Vios_black_trim','Vios_brightwork','Vios_lamp_lens','Vios_alloy','Iswara_red_coat','Iswara_green_coat','Iswara_tinted_glass','Iswara_black_trim','Iswara_brightwork','Iswara_lamp_lens','Iswara_alloy','Wira_red_coat','Wira_faded_roof','Wira_tinted_glass','Wira_black_trim','Wira_brightwork','Wira_lamp_lens','Wira_gold_alloy','Camry_gold_coat','Camry_white_coat','Camry_tinted_glass','Camry_black_trim','Camry_brightwork','Camry_lamp_lens','Camry_alloy','Kelisa_purple_coat','Kelisa_tinted_glass','Kelisa_black_trim','Kelisa_brightwork','Kelisa_lamp_lens','Kelisa_alloy','Kelisa_lamp_cover','W124_silver_coat','W124_tinted_glass','W124_black_trim','W124_brightwork','W124_lamp_lens','W124_alloy']){
 let mat=mats[id];mat.envMap=cube.texture;mat.envMapIntensity=({Smoked_safety_glass:1.67,Vitara_blue_coat:1.25,Vitara_faded_roof:.8,Vitara_black_trim:.45,Vitara_brightwork:1.25,Vitara_lamp_lens:.8,Vitara_rim_lip:1.25,Vitara_red_centre:.8,Vitara_step_alloy:1.,Vitara_yellow_lens:.8,Vios_silver_coat:1.1,Vios_white_coat:.8,Vios_tinted_glass:1.9,Vios_black_trim:.5,Vios_brightwork:1.2,Vios_lamp_lens:.8,Vios_alloy:1.15,Iswara_red_coat:1.15,Iswara_green_coat:1.1,Iswara_tinted_glass:1.9,Iswara_black_trim:.45,Iswara_brightwork:1.1,Iswara_lamp_lens:.8,Iswara_alloy:1.15,Wira_red_coat:.85,Wira_faded_roof:.45,Wira_tinted_glass:1.9,Wira_black_trim:.45,Wira_brightwork:1.,Wira_lamp_lens:.32,Wira_gold_alloy:.75,Camry_white_coat:.8,W124_silver_coat:.95,W124_tinted_glass:1.9,W124_black_trim:.45,W124_brightwork:1.1,W124_lamp_lens:.6,W124_alloy:1.,Kelisa_purple_coat:.8,Kelisa_tinted_glass:1.9,Kelisa_black_trim:.45,Kelisa_brightwork:1.1,Kelisa_lamp_lens:.6,Kelisa_alloy:1.,Kelisa_lamp_cover:1.3,Camry_gold_coat:.95,Camry_tinted_glass:1.9,Camry_black_trim:.45,Camry_brightwork:1.1,Camry_lamp_lens:.5,Camry_alloy:1.,glass:3.59,paint:1.58,chrome:1.8,blackglass:1.74,iron:.58,road:.32})[id]||1.36;mat.needsUpdate=true}
+const alleyWhite=weatheredWira(false), alleySilver=weatheredWira(true)
+for(const [id,src] of wiraParts){
+  const mat=id==='Wira_red_coat'||id==='Wira_faded_roof'?alleyWhite:id==='Wira_gold_alloy'?alleySilver:mats[id]
+  const panel=new T.Mesh(plainPanels(id,src),mat)
+  panel.name=id
+  // The street culler expects fixed world-space bounds, including in shadow passes.
+  prepareStreet(panel)
+  for(const box of panel.streetBounds)box.applyMatrix4(alleyWira.matrix)
+  panel.castShadow=panel.receiveShadow=true
+  panel.customDepthMaterial=settled
+  alleyWira.add(panel)
+}
+
 // Depth-aware occlusion, soft highlight bleed and colour grading
 const sceneSamples=()=>r.capabilities.isWebGL2?(eco?2:4):0
 const target=new T.WebGLRenderTarget(1,1,{samples:sceneSamples(),depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType),type:r.extensions.has('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType})
