@@ -3410,7 +3410,7 @@ const hud=document.getElementById('hud'),help=document.getElementById('help'),lo
 document.body.appendChild(r.domElement)
 r.debug.onShaderError=(gl,program,v,f)=>{throw Error(gl.getProgramInfoLog(program)+gl.getShaderInfoLog(f)+gl.getShaderInfoLog(v))}
 const tex={}
-const [buffer,dogBytes,frankBytes,bikerBytes,guardBytes,jazzBytes,bulldogBytes,rockBytes,corollaBytes]=await Promise.all([
+const [buffer,dogBytes,frankBytes,bikerBytes,guardBytes,jazzBytes,bulldogBytes,rockBytes,corollaBytes,myviBytes]=await Promise.all([
   loadGeometry(),
   binaryAsset('assets/characters/dog.glb.deflate'),
   optionalModel('assets/characters/frank.glb.deflate'),
@@ -3420,6 +3420,7 @@ const [buffer,dogBytes,frankBytes,bikerBytes,guardBytes,jazzBytes,bulldogBytes,r
   optionalModel('assets/characters/bulldog.glb.deflate'),
   optionalModel('assets/vehicles/Rockrider.glb.deflate'),
   optionalModel('assets/vehicles/corolla.glb.deflate'),
+  optionalModel('assets/vehicles/myvi.glb.deflate'),
   loadTextures(T,tex)
 ])
 const blocks=[[.745,-4.224,Math.cos(-.354),Math.sin(-.354),2.365,1.17],[-12.98,2.235,-1,-.008,2.705,1.22],[-18.62,-12.8,0,-1,2.38,1.055],[5.126,24.221,0,-1,2.47,1.151],[5.36,8.95,0,-1,2.36,1.08],[-5.815,2.105,-1,-.01,2.28,1.04],[-13.655,-4.40,1,0,2.41,1.15],[36.4,2.38,-1,.012,2.36,1.08],[42.7,2.34,-1,-.01,2.28,1.04],[48.9,2.42,-1,.008,2.36,1.08],[51.2,-2.62,1,.02,2.36,1.08],[69.4,2.55,-1,.02,2.705,1.22],[75.8,2.42,-1,0,2.28,1.04],[82.2,2.4,-1,0,2.36,1.08],[19.86,3.30,-1,.012,1.95,.98],[10.37,13.94,.018,1,2.60,1.13]]
@@ -3884,6 +3885,7 @@ function clearCornerSite(key,id,g){
       if(x> -16&&x<4.6&&z>43.565&&z<51.5)continue
       if(x>11.2&&x<29.6&&z>42.40&&z<51.7)continue      // now House 1389
       if(x>9.4&&x<11.52&&z>17.3&&z<21.2&&['paint','chrome','lens','rubber','blackglass','solid'].includes(id))continue      // the orange car, now the blue Corolla
+      if(x>4.1&&x<6.4&&z>21.9&&z<26.7&&(['paint','chrome','lens','blackglass'].includes(id)||(id==='rubber'||id==='solid')&&x>4.3&&p.getY(a)<1.6))continue      // the grey car, now the silver Myvi
     }
     keep[n++]=a;keep[n++]=b;keep[n++]=c
   }
@@ -7223,6 +7225,9 @@ async function parkCar(bytes,{name,tag,x,z,yaw,y=.014,coat,half,wide,axle}){
 // Dark blue 1996 Toyota Corolla 1.6 SEG in front of the Mercedes. Its collision block is the one of the orange car it replaced.
 await parkCar(corollaBytes,{name:'Toyota Corolla SEG 1996 • Jalan Jiran 2',tag:'Corolla',x:10.497,z:19.16,yaw:-Math.PI/2-.034,half:2.15,wide:1.70,axle:1.2325,
  coat:['blue_coat',.29,.25,.42,.95]}).catch(err=>console.error('Corolla',err))
+// Silver 2012 Perodua Myvi "Lagi Best" opposite the Corolla. Its collision block is the one of the grey car it replaced.
+await parkCar(myviBytes,{name:'Perodua Myvi 2012 • Jalan Jiran 2',tag:'Myvi',x:5.15,z:24.22,yaw:-Math.PI/2+.02,half:1.83,wide:1.665,axle:1.22,
+ coat:['silver_coat',.60,.27,.50,1.1]}).catch(err=>console.error('Myvi',err))
 /* The security guard at the Jalan Jiran 2 checkpoint.
    guardMind holds his movements only (no three.js), so verifyGuard.cjs can run days of it. */
 const GUARD = {
