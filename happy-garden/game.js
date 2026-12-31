@@ -3963,7 +3963,8 @@ s.add(mesh)
 const lowerLamps=[27.57,53.94,67.12],kitchenLights=[]
 function buildBackLane(){
   const {right:R,left:L,end:E}=backLane
-  const buckets=new Map(), palette=new Map()
+  let buckets=new Map()
+  const house1403Parts=new Map(), palette=new Map()
   const scales={road:2.48,grass:2.1,cement:2.28,plaster:3.1,tile:2.1,sheet:2.2,stucco:1.7}
   let seed=1364
   const rand=()=>((seed=seed*16807%2147483647)/2147483647)
@@ -4501,7 +4502,7 @@ function buildBackLane(){
     for(const x of [4.06,11.19])slab('road',tar,x,51.72,x+.36,54.94,.025)
     strip('grass',lawn,-70,4.4,58.275,69)
     strip('grass',lawn,-70,-20.3,49.46,E,-.035)
-    strip('grass',lawn,-16.63,4.4,49.5,E,-.009)
+    strip('grass',lawn,-16.63,-.6,50.7,E,-.009);strip('grass',lawn,-.6,4.4,49.3,E,-.009)
     for(let x=-68;x< -1;x+=3.6)strip('solid',0xf5eed7,x,x+1.86,54.95,55.05,.009)
     for(const x of [-9,-12,-15,-18,-25,-29,-33,-37,-41,-45])
       strip('solid',yellow,x,x+.29,55.15,58.14,.012)
@@ -4550,8 +4551,7 @@ function buildBackLane(){
       herb(-16.9,passageHeight(z+5),z+5,.94)
     }
     for(const z of [35.8,37,40.3,42.4,46.4])herb(-19.99,passageHeight(z),z,.63+rand()*.55)
-    // Last lot. A hipped roof over the living rooms and two open laundry bays at the back.
-    const terra=roofs[1], fascia=0x653e2c
+    const fascia=0x653e2c
     function hip(x,X,z,Z,y,rise,col){
       const a=[x,y,z],b=[X,y,z],c=[X,y,Z],d=[x,y,Z],u=[x+2.3,y+rise,(z+Z)/2],v=[X-2.3,y+rise,(z+Z)/2]
       face('tile',col,b,a,u,v);face('tile',col,d,c,v,u)
@@ -4559,72 +4559,315 @@ function buildBackLane(){
       for(const [p,q] of [[a,u],[b,v],[c,v],[d,u],[u,v]])beam('solid',0x99543a,p,q,.084)
       box('solid',fascia,x,y-.13,z,X,y,Z)
     }
-    box('cement',0xcac6b6,-16.62,-.1,43.56,3.34,.68,50.25)
-    box('plaster',cream,-11.05,.65,43.56,-1.96,4.03,49.56)
-    hip(-11.52,-1.51,43.24,50.06,4.04,1.41,terra)
-    const flank=facade(0,49.56,0,1)
-    for(const u of [3.55,6.87,9.84])flank.windowBars(u,1.49,1.57,1.39,trim,0x262222)
-    flank.ac(5.28,2.88);flank.ac(8.44,2.88)
-    const front=facade(-1.96,0,1,0)
-    front.windowBars(45.89,1.37,2.14,1.36)
-    front.windowBars(48.16,1.4,1.46,1.34)
-    box('solid',0x433022,-1.96,.69,43.78,-1.88,3.12,44.79)
-    const rear=facade(-11.05,0,-1,0)
-    facade(-11.05,0,-1,0,.54).door(-46.76,0x463831)
-    rear.windowBars(-45.2,1.5,1.95,1.2);rear.windowBars(-48.06,1.5,1.4,1.2)
-    for(const x of [-15.93,2.79]){
-      const l=Math.min(x,x<0?-10.85:-2.23),r=Math.max(x,x<0?-10.85:-2.23)
-      const h=x<0?3.46:3.49
-      if(x<0)face('tile',terra,[l,h,49.77],[r,h,49.77],[r,h+.8,43.54],[l,h+.8,43.54])
-      else{
-        face('tile',terra,[r+.23,h,49.77],[r+.23,h,43.54],[l,h+.87,43.54],[l,h+.87,49.77])
-        face('plaster',cream,[l,h,49.63],[r,h,49.63],[l,h+.87,49.63])
-        beam('solid',fascia,[l,h+.87,49.77],[r+.23,h,49.77],.066)
+    // ==================================================================
+    // HOUSE 1403 (Jalan Jiran 2, corner lot, first house after the guardhouse)
+    // Everything of this house is in house1403(). In the scene its meshes
+    // are named "House 1403 / <material>". Metres. +x is the Jalan Jiran 2
+    // front with the gate, +z is the flank along the guardhouse road.
+    // Layout from the Street View references: ridge parallel to Jalan
+    // Jiran 2, party copings, hipped end over the side wing, arched car
+    // porch, two flank windows and a vent, laundry porch at the back.
+    // ==================================================================
+    function house1403(){
+      const shared=buckets
+      buckets=house1403Parts
+      scales.rubble=3.5
+      const cream=[1.31,1.18,.83], mould=[1.36,1.28,1.03], grey=[.78,.815,.865], greyTop=[1.0,1.02,1.03]
+      const white=0xf4f4f1, tiles=[1.9,1.06,.87], brown=0x5a3022, black=0x171c26, wood=0x35231d, moss=[.27,.30,.17]
+      const Z0=43.56, ZW=49.5, XB=-11.05, XF=-1.96      // party wall, flank wall, back and front of the main house
+      const XP=2.76, ZP=48.2                             // front edge and open side of the car porch
+      const FL=.56, EAVE=3.95, RIDGE=5.74, XR=-6.5, ZH=46.95
+      const X0=3.31, ZG=43.95, ZN=46.97, ZC=49.3, XC=1.1, ZS=50.64   // gate line, gate, number pier, corners of the wall
+      const WB=.64, WT=1.56                              // underside and top of the grey wall
+      const YD=.5                                        // side yard and porch floor at the house
+      // polygon turned to face n
+      function poly(id,c,n,...p){
+        const a=V3().fromArray(p[1]).sub(V3().fromArray(p[0])),b=V3().fromArray(p[2]).sub(V3().fromArray(p[0]))
+        if(a.cross(b).dot(V3().fromArray(n))<0)p.reverse()
+        if(p.length===4)face(id,c,...p)
+        else for(let i=2;i<p.length;i++)face(id,c,p[0],p[i-1],p[i])
       }
-      box('solid',fascia,l-.08,h-.12,49.69,r+.08,h+.01,49.83)
-      box('plaster',cream,l,.68,43.53,r,x<0?4.27:3.49,43.7)
-      box('plaster',cream,l,3.23,49.37,r,3.49,49.66)
-      for(const p of [l,(l+r)/2,r])box('plaster',cream,p-.116,.65,49.38,p+.116,3.34,49.62)
+      const pipe=(c,r,...p)=>{for(let i=1;i<p.length;i++)beam('solid',c,p[i-1],p[i],r,7)}
+
+      // ---------------------------------------------------------------- floors
+      box('cement',0xc4bfae,-16.6,-.1,Z0,XF,FL,ZS)
+      poly('cement',0xc4bfae,[0,1,0],[XF,YD,ZP],[X0,YD,ZP],[X0,YD,ZC],[XC,YD,ZS],[XF,YD,ZS])
+      const drive=x=>.50-.16*Math.max(0,x-XF)/(X0-XF)
+      poly('porch1403',0xffffff,[0,1,0],[XF,drive(XF),Z0],[X0+.04,.34,Z0],[X0+.04,.34,ZP],[XF,drive(XF),ZP])
+      poly('cement',0xaaa594,[0,0,-1],[XF,.3,ZP],[X0,.3,ZP],[X0,YD,ZP],[XF,YD,ZP])
+      poly('apron1403',0xffffff,[0,1,0],[X0+.04,.34,Z0+.05],[4.6,.03,Z0+.05],[4.6,.03,ZN+.03],[X0+.04,.34,ZN+.03])
+      for(const z of [Z0+.05,ZN+.03])poly('cement',0xa99b85,[0,0,z<45?-1:1],[X0+.04,0,z],[4.6,0,z],[4.6,.03,z],[X0+.04,.34,z])
+
+      // ---------------------------------------------------------------- main house
+      box('plaster',cream,XB,FL-.1,Z0,XF,EAVE,ZW)
+      box('cement',0x8f8b80,XB-.01,FL-.08,ZW,XF+.012,FL+.1,ZW+.014)
+      const e=[XB-.45,XF+.46], ez=ZW+.5, up=[0,1,0]
+      const F=[e[1],EAVE,Z0],F1=[e[1],EAVE,ZH],FC=[e[1],EAVE,ez],B=[e[0],EAVE,Z0],B1=[e[0],EAVE,ZH],BC=[e[0],EAVE,ez],R0=[XR,RIDGE,Z0],R1=[XR,RIDGE,ZH]
+      poly('tile',tiles,up,F,F1,R1,R0)
+      poly('tile',tiles,up,B,R0,R1,B1)
+      poly('tile',tiles.map(a=>a*.95),up,F1,FC,R1)
+      poly('tile',tiles.map(a=>a*.95),up,B1,R1,BC)
+      poly('tile',tiles.map(a=>a*1.04),up,FC,BC,R1)
+      for(const p of [FC,BC])beam('solid',0x80402e,[p[0],p[1]+.03,p[2]],[XR,RIDGE+.03,ZH],.085,7)
+      beam('solid',0x80402e,[XR,RIDGE+.02,Z0],[XR,RIDGE+.02,ZH],.1,7)
+      // soffit, brown fascia, and the grey gutter on the rear half of the flank
+      poly('plaster',mould,[0,-1,0],[e[0],EAVE-.05,Z0],[e[1],EAVE-.05,Z0],[e[1],EAVE-.05,ez],[e[0],EAVE-.05,ez])
+      box('solid',brown,e[1]-.03,EAVE-.17,Z0,e[1]+.02,EAVE+.03,ez+.02)
+      box('solid',brown,e[0]-.02,EAVE-.17,Z0,e[0]+.03,EAVE+.03,ez+.02)
+      box('solid',brown,e[0],EAVE-.17,ez-.03,e[1],EAVE+.03,ez+.02)
+      box('iron',0x6f7478,e[0]-.05,EAVE-.09,ez+.02,-6.6,EAVE+.045,ez+.14)
+      // raised party copings on both slopes
+      for(const [z,t] of [[Z0+.02,.2],[ZH-.09,.19]])for(const x of e){
+        const s=x<XR?-1:1,k=Math.hypot(x-XR,RIDGE-EAVE)
+        const lo=[x-.12*s,EAVE+.02],hi=[XR,RIDGE]
+        for(const [q,n] of [[z,-1],[z+t,1]])poly('cement',[.86,.85,.80],[0,0,n],[lo[0],lo[1]-.04,q],[hi[0],hi[1]-.04,q],[hi[0],hi[1]+.23,q],[lo[0],lo[1]+.23,q])
+        poly('plaster',greyTop,up,[lo[0],lo[1]+.23,z-.02],[hi[0],hi[1]+.23,z-.02],[hi[0],hi[1]+.23,z+t+.02],[lo[0],lo[1]+.23,z+t+.02])
+        poly('cement',greyTop,[s,0,0],[lo[0],lo[1]-.06,z-.02],[lo[0],lo[1]+.23,z-.02],[lo[0],lo[1]+.23,z+t+.02],[lo[0],lo[1]-.06,z+t+.02])
+      }
+      // ---------------------------------------------------------------- windows
+      // Dark timber louvres behind a grille, with the raised cream surround of the outer walls.
+      function louvres(f,u,y,w,h,panels,surround=true,grille=true){
+        if(surround){
+          for(const s of [-1,1])f.rect('plaster',mould,u+s*(w/2+.06),y-.12,.12,h+.24,0,.065)
+          f.rect('plaster',mould,u,y+h,w,.12,0,.065);f.rect('plaster',mould,u,y-.12,w,.12,0,.09)
+        }
+        f.rect('solid',0x1b1613,u,y,w,h,0,.02)
+        const n=Math.round(h/.105)
+        for(let j=0;j<n;j++)f.rect('solid',j%2?0x30241f:0x2a1f1b,u,y+j*h/n+.012,w-.02,h/n-.022,.02,.018)
+        for(let i=0;i<=panels;i++)f.rail(wood,u-w/2+i*w/panels,y,.055,h,.02,.04)
+        for(const Y of [y,y+h-.045])f.rail(wood,u,Y,w,.045,.02,.04)
+        if(grille){
+          const m=Math.round(h/.2)
+          for(let j=1;j<m;j++)f.rail(0x77746c,u,y+j*h/m,w,.012,.07,.012)
+          for(let i=1;i<Math.round(w/.3);i++)f.rail(0x77746c,u-w/2+i*w/Math.round(w/.3),y,.012,h,.075,.012)
+        }
+      }
+      const flank=facade(0,ZW,0,1), front=facade(XF,0,1,0)       // flank: u=-x, front: u=z
+      louvres(flank,4.05,1.42,1.75,1.28,3)
+      louvres(flank,8.95,1.42,1.5,1.28,2)
+      flank.rect('plaster',mould,6.3,2.28,.62,.74,0,.045)
+      flank.rect('solid',0x211c1a,6.3,2.34,.48,.62,.02,.03)
+      for(let j=0;j<6;j++)flank.rail(0x54504a,6.3,2.37+j*.1,.47,.03,.05,.03)
+      flank.ac(5.45,2.28);flank.ac(8.95,2.88)
+      flank.rail(0xe6e4da,6.0,3.22,1.15,.055,.02,.07)            // tube light
+      louvres(front,48.86,1.42,.82,1.28,2)
+      louvres(front,46.99,1.42,1.2,1.3,3,false,false)
+      louvres(front,45.42,1.42,1.06,1.3,2,false)
+      // carved double door
+      front.rect('solid',0x1f1310,44.38,YD-.02,1.0,2.24,0,.03)
+      for(const s of [-1,1]){
+        front.rect('solid',0x4a2219,44.38+s*.235,YD,.44,2.17,.03,.03)
+        for(let j=0;j<4;j++){
+          front.rect('solid',0x331610,44.38+s*.235,YD+.12+j*.51,.31,.41,.055,.012)
+          front.rect('solid',0x5c2c1f,44.38+s*.235,YD+.2+j*.51,.19,.25,.064,.012)
+        }
+      }
+      front.rail(0xb59a5a,44.41,YD+1.02,.03,.16,.07,.03)
+      // meter board, conduit, tube light and the step ladder
+      front.rect('solid',0x1c1615,46.17,1.95,.27,.62,0,.05)
+      front.rect('solid',0xd5d3ca,46.17,2.12,.1,.14,.05,.05)
+      for(const s of [-1,0,1])front.rect('solid',0x2f3134,46.17+s*.075,2.36,.05,.1,.05,.05)
+      front.rail(0xe9e3d2,46.17,2.57,.035,.38,.01,.03);front.rail(0xe9e3d2,45.98,YD+.5,.03,2.2,.01,.025)
+      front.rail(0xeeeadf,45.2,2.8,.9,.05,.02,.06)
+      for(const s of [-1,1]){
+        beam('iron',0xb9bdc0,[XF+.52,YD,47.92+s*.2],[XF+.16,YD+1.72,47.92+s*.13],.02,5)
+        beam('iron',0x9ca1a5,[XF+.06,YD,47.92+s*.2],[XF+.12,YD+1.66,47.92+s*.13],.014,5)
+      }
+      for(let j=1;j<6;j++){const t=j/6;box('iron',0xc4c8ca,XF+.52-.36*t-.04,YD+1.72*t-.012,47.92-.2+.07*t,XF+.52-.36*t+.04,YD+1.72*t+.012,47.92+.2-.07*t)}
+      // downpipes with their swan necks under the eave
+      for(const [x,z] of [[XF+.09,ZW+.09],[-6.72,ZW+.09],[XB-.04,ZW+.09]])
+        pipe(0xe3dcc4,.045,[x,FL,z],[x,3.45,z],[x,3.62,z+.12],[x,3.72,z+.33],[x,3.86,z+.36])
+
+      // ---------------------------------------------------------------- car porch
+      const BB=2.9,BT=3.3                                       // underside and top of the front beam
+      box('plaster',cream,XP-.32,BB,Z0,XP,BT,ZP)
+      box('plaster',mould,XP-.36,BT,Z0-.02,XP+.07,BT+.08,ZP+.05)
+      box('plaster',mould,XP-.36,BT+.08,Z0-.04,XP+.14,BT+.17,ZP+.11)
+      box('plaster',mould,XP-.33,BB+.02,Z0,XP+.03,BB+.07,ZP+.02)
+      const lean=x=>EAVE-.02+(BT+.12-EAVE+.02)*(x-e[1])/(XP-.2-e[1])
+      poly('tile',tiles.map(a=>a*.93),up,[e[1]-.02,lean(e[1])-.03,Z0+.2],[XP-.2,lean(XP-.2),Z0+.2],[XP-.2,lean(XP-.2),ZP-.18],[e[1]-.02,lean(e[1])-.03,ZP-.18])
+      poly('plaster',mould,[0,-1,0],[XF,2.96,Z0],[XP-.3,2.96,Z0],[XP-.3,2.96,ZP-.1],[XF,2.96,ZP-.1])
+      // raking parapets at the two sides, solid down to the beam
+      for(const [z,t] of [[Z0,.18],[ZP-.2,.2]]){
+        const a=[XF,EAVE+.02],b=[XP-.05,BT+.14]
+        for(const [q,n] of [[z,-1],[z+t,1]])poly('plaster',cream,[0,0,n],[XF,BB,q],[XP-.02,BB,q],[b[0]+.03,b[1],q],[a[0],a[1],q])
+        poly('plaster',cream,[0,-1,0],[XF,BB,z],[XP,BB,z],[XP,BB,z+t],[XF,BB,z+t])
+        const w=.045
+        poly('plaster',greyTop,up,[a[0],a[1]+.07,z-w],[b[0]+.06,b[1]+.07,z-w],[b[0]+.06,b[1]+.07,z+t+w],[a[0],a[1]+.07,z+t+w])
+        for(const [q,n] of [[z-w,-1],[z+t+w,1]])poly('plaster',mould,[0,0,n],[a[0],a[1]-.02,q],[b[0]+.06,b[1]-.02,q],[b[0]+.06,b[1]+.07,q],[a[0],a[1]+.07,q])
+      }
+      // corner columns and the rounded shoulders of the front opening
+      for(const z of [Z0,ZP-.32])box('plaster',cream,XP-.32,.3,z,XP,BB,z+.32)
+      for(const [z,s] of [[Z0+.32,1],[ZP-.32,-1]])for(const [x,n] of [[XP,1],[XP-.32,-1]]){
+        const curve=i=>{const a=i*Math.PI/16;return [x,BB-.62*(1-Math.sin(a)),z+s*.55*(1-Math.cos(a))]}
+        for(let i=0;i<8;i++)poly('plaster',cream,[n,0,0],curve(i),curve(i+1),[x,BB,curve(i+1)[2]],[x,BB,curve(i)[2]])
+        if(n>0)for(let i=0;i<8;i++){const p=curve(i),q=curve(i+1);poly('plaster',cream,[0,-1,s*.6],p,q,[x-.32,q[1],q[2]],[x-.32,p[1],p[2]])}
+      }
+      // party wall of the porch with its breeze block screen
+      box('plaster',cream,XF,.2,Z0-.01,XP-.3,BB,Z0+.09)
+      const side=facade(0,Z0+.09,0,1)
+      side.rect('solid',0x4b4336,.55,1.6,2.0,1.2,0,.012)
+      for(let j=0;j<=6;j++)side.rect('plaster',cream,.55,1.585+j*.2,2.03,.045,.012,.05)
+      for(let i=0;i<=10;i++)side.rect('plaster',cream,1.55-i*.2,1.6,.045,1.2,.012,.05)
+      for(let j=0;j<6;j++)for(let i=0;i<10;i++)side.rect('plaster',cream,1.45-i*.2,1.67+j*.2,.07,.07,.012,.038)
+      // shoe rack against it
+      for(const x of [-1.35,-.55])box('solid',0x3a261d,x-.02,.44,Z0+.12,x+.02,1.85,Z0+.42)
+      for(let j=0;j<6;j++){
+        box('solid',0x4a3125,-1.35,.55+j*.25,Z0+.12,-.55,.57+j*.25,Z0+.42)
+        for(let i=0;i<3;i++)if((i*5+j*3)%4)box('solid',[0x23262b,0x6b4433,0x9b9a94,0x34465c][(i+j)%4],-1.29+i*.25,.57+j*.25,Z0+.17,-1.11+i*.25,.655+j*.25,Z0+.4)
+      }
+      // twin cameras on the beam and the insulator rack on the wing
+      for(const z of [ZP-.72,ZP-.9])beam('solid',0xf3f3ef,[XP+.02,BB+.17,z],[XP+.17,BB+.13,z+.02],.032,7)
+      front.rail(0x55524a,48.38,3.05,.035,.62,.01,.05)
+      for(let j=0;j<4;j++)beam('solid',0xcfc7b4,[XF+.04,3.1+j*.16,48.38],[XF+.15,3.1+j*.16,48.38],.028,7)
+
+      // ---------------------------------------------------------------- laundry porch at the back, two arches to the road
+      const l=-15.93,lr=XB,LY=3.2,LT=4.0,LZ=46.7
+      poly('tile',tiles,up,[l-.3,LY,ZW+.36],[lr,LY,ZW+.36],[lr,LT,LZ],[l+1.5,LT,LZ])
+      poly('tile',tiles.map(a=>a*.95),up,[l-.3,LY,ZW+.36],[l+1.5,LT,LZ],[l-.3,LY,Z0+.1])
+      poly('tile',tiles,up,[l-.3,LY,Z0+.1],[l+1.5,LT,LZ],[lr,LT,LZ],[lr,LY,Z0+.1])
+      beam('solid',0x80402e,[l-.3,LY+.03,ZW+.36],[l+1.5,LT+.03,LZ],.07,7);beam('solid',0x80402e,[l+1.5,LT+.02,LZ],[lr,LT+.02,LZ],.08,7)
+      box('solid',brown,l-.34,LY-.16,ZW+.32,lr,LY+.02,ZW+.38);box('iron',0x6f7478,l-.34,LY-.08,ZW+.38,lr,LY+.05,ZW+.49)
+      box('solid',brown,l-.34,LY-.16,Z0+.1,l-.28,LY+.02,ZW+.36)
+      poly('plaster',mould.map(a=>a*.62),[0,-1,0],[l-.3,LY-.04,Z0+.1],[lr,LY-.04,Z0+.1],[lr,LY-.04,ZW-.24],[l-.3,LY-.04,ZW-.24]);poly('plaster',mould,[0,-1,0],[l-.3,LY-.04,ZW-.24],[lr,LY-.04,ZW-.24],[lr,LY-.04,ZW+.36],[l-.3,LY-.04,ZW+.36])
+      box('plaster',cream.map(a=>a*.55),l,FL,Z0,lr,LY-.04,Z0+.17);poly('plaster',cream.map(a=>a*.6),[-1,0,0],[XB-.012,FL,Z0+.17],[XB-.012,LY-.05,Z0+.17],[XB-.012,LY-.05,ZW-.25],[XB-.012,FL,ZW-.25])
+      box('plaster',cream,l,2.95,ZW-.24,lr,LY-.04,ZW);box('plaster',cream,l,2.95,Z0,l+.24,LY-.04,ZW)
+      const bays=[l,(l+lr)/2,lr-.02]
+      for(const x of bays)box('plaster',cream,x-(x===l?0:.13),FL,ZW-.24,x+(x===l?.26:.13),2.95,ZW)
+      box('plaster',cream,l,FL,46.5,l+.24,2.95,46.74)
       for(let j=0;j<2;j++){
-        const step=(r-l)/16
-        const arch=i=>[l+(8*j+i)*step,2.87+.36*Math.sin(i*Math.PI/8),49.61]
-        for(let i=0;i<8;i++)face('plaster',cream,arch(i),arch(i+1),[arch(i+1)[0],3.24,49.61],[arch(i)[0],3.24,49.61])
+        const a=bays[j]+(j?.13:.26),b=bays[j+1]-.13,c=i=>[a+(b-a)*i/14,2.95-.62+.62*Math.sin(i*Math.PI/14)]
+        for(let i=0;i<14;i++)for(const [z,n] of [[ZW,1],[ZW-.24,-1]])poly('plaster',cream,[0,0,n],[...c(i),z],[...c(i+1),z],[c(i+1)[0],2.96,z],[c(i)[0],2.96,z])
+        for(let i=0;i<14;i++)poly('plaster',cream,[0,-1,0],[...c(i),ZW],[...c(i+1),ZW],[...c(i+1),ZW-.24],[...c(i),ZW-.24])
       }
-      const post=x<0?x+.11:x-.11
-      for(const z of [43.83,49.31])box('plaster',cream,post-.125,.65,z-.125,post+.125,3.46,z+.125)
-      box('plaster',cream,post-.15,3.17,43.52,post+.15,3.49,49.69)
-      box('solid',ivory,post-.17,3.46,43.52,post+.17,3.56,49.69)
-      if(x<0)face('plaster',cream,[post,3.49,43.54],[post,4.29,43.54],[post,3.49,49.77])
-    }
-    for(const x of [-10.94,-2.13])beam('iron',trim,[x,.68,49.78],[x,3.99,49.78],.058)
-    for(const x of [-15.32,-11.9])beam('iron',zinc,[x,.68,48.8],[x,2.18,48.8],.024)
-    beam('iron',zinc,[-15.32,2.14,48.8],[-11.9,2.14,48.8],.023)
-    ;[0xb3b4ae,0x405263,0xebe1d5,0xba6864,0x8198a9].forEach((c,i)=>{
-      const x=-15.16+i*.62
-      face('solid',c,[x,2.14,48.8],[x+.5,2.14,48.8],[x+.56,1.3+i*.052,48.9],[x+.025,1.27+i*.05,48.92])
-    })
-    function railing(x,z,X,Z){
-      const len=Math.hypot(X-x,Z-z),count=Math.ceil(len/3.6), point=(u,y)=>[x+u*(X-x),y,z+u*(Z-z)]
-      const dx=x===X?.085:0,dz=z===Z?.085:0
-      box('cement',0x746e68,x-dx,-.02,z-dz,X+dx,.85,Z+dz)
-      box('plaster',ivory,x-dx,.85,z-dz,X+dx,1.5,Z+dz)
-      for(const h of [1.53,1.96])beam('iron',ivory,point(0,h),point(1,h),.026)
-      for(let j=0;j<len/.143;j++)beam('iron',ivory,point(j*.143/len,1.5),point(j*.143/len,2.07),.016,4)
-      for(let j=0;j<=count;j++){
-        const [a,,b]=point(j/count,0)
-        box('plaster',ivory,a-.105,.8,b-.105,a+.105,2.17,b+.105)
+      facade(XB,0,-1,0,FL-.14).door(-46.76,0x463831)
+      const rear=facade(XB,0,-1,0)
+      louvres(rear,-45.1,1.42,1.5,1.2,2,false);louvres(rear,-48.3,1.42,1.2,1.2,2,false)
+      // rack of washing seen over the wall
+      for(const x of [-15.3,-11.7])beam('iron',zinc,[x,FL,48.75],[x,2.12,48.75],.022)
+      beam('iron',zinc,[-15.3,2.08,48.75],[-11.7,2.08,48.75],.02)
+      ;[0xc9b9c4,0x405263,0xebe1d5,0xc4696e,0x8fa3b2,0x333a45,0xd7cba9].forEach((c,i)=>{
+        const x=-15.12+i*.47
+        for(const n of [1,-1])poly('solid',c,[0,0,n],[x,2.07,48.75+n*.012],[x+.39,2.07,48.75+n*.012],[x+.42,1.22+i%3*.09,48.79+n*.012],[x+.02,1.2+i%2*.11,48.8+n*.012])
+      })
+
+      // ---------------------------------------------------------------- roof furniture
+      beam('iron',0x8c8f90,[-4.9,5.1,47.02],[-4.9,6.75,47.02],.02,5)
+      beam('iron',0x9da0a0,[-5.75,6.62,47.3],[-4.1,6.72,46.75],.012,4)
+      for(let i=0;i<9;i++){const t=i/8,x=-5.75+1.65*t,z=47.3-.55*t,y=6.62+.1*t,w=.3-.14*t;beam('iron',0x9da0a0,[x-.32*w,y,z-w],[x+.32*w,y,z+w],.007,3)}
+      {
+        const c=[-2.55,5.2,Z0+.22],n=V3(.55,.42,.72).normalize(),u=V3(0,1,0).cross(n).normalize(),v=n.clone().cross(u)
+        beam('iron',0x85898b,[-2.55,4.3,Z0+.12],[-2.55,5.12,Z0+.14],.024,6)
+        const pt=(r,a)=>{const d=.36*r*r*.42;return [c[0]+.4*r*(u.x*Math.cos(a)+v.x*Math.sin(a))+n.x*d,c[1]+.4*r*(u.y*Math.cos(a)+v.y*Math.sin(a))+n.y*d,c[2]+.4*r*(u.z*Math.cos(a)+v.z*Math.sin(a))+n.z*d]}
+        for(let k=0;k<3;k++)for(let i=0;i<18;i++){const a=i*Math.PI/9,b=(i+1)*Math.PI/9;poly('solid',0xdcdcd8,[n.x,n.y,n.z],pt((k+.001)/3,a),pt((k+1)/3,a),pt((k+1)/3,b),pt((k+.001)/3,b))}
+        beam('iron',0x85898b,pt(1,-Math.PI/2),[c[0]+n.x*.42,c[1]+n.y*.42,c[2]+n.z*.42],.012,4)
       }
+
+      // ---------------------------------------------------------------- the wall: rubble base, grey plaster, white spiked fence
+      const post=(x,z,y0)=>{box('plaster',grey,x-.15,y0,z-.15,x+.15,WT+.6,z+.15);box('plaster',greyTop,x-.17,WT+.6,z-.17,x+.17,WT+.66,z+.17)}
+      function wall(x,z,X,Z,stone=true){
+        const dx=X-x,dz=Z-z,len=Math.hypot(dx,dz),tx=dx/len,tz=dz/len,nx=-tz,nz=tx        // n points to the street
+        const p=(u,y,d)=>[x+tx*u+nx*d,y,z+tz*u+nz*d]
+        const slabOf=(id,c,y,Y,d,D,shade)=>{
+          for(const [q,s] of [[D,1],[d,-1]]){const a=[p(0,y,q),p(len,y,q),p(len,Y,q),p(0,Y,q)];poly(id,c,[nx*s,0,nz*s],...a)}
+          poly(id,c,up,p(0,Y,d),p(len,Y,d),p(len,Y,D),p(0,Y,D))
+          for(const [u,s] of [[0,-1],[len,1]])poly(id,c,[tx*s,0,tz*s],p(u,y,d),p(u,y,D),p(u,Y,D),p(u,Y,d))
+        }
+        if(stone){
+          poly('rubble',[1.35,1.33,1.26],[nx,0,nz],p(0,-.05,.14),p(len,-.05,.14),p(len,WB,.10),p(0,WB,.10))
+          slabOf('cement',moss,WB-.035,WB+.025,.02,.15)
+        }
+        slabOf('plaster',grey,WB-.1,WT,-.06,.06)
+        slabOf('plaster',greyTop,WT,WT+.03,-.075,.075)
+        // flat rails, round bars and diamond points
+        const rail=(y,h)=>slabOf('solid',white,y,y+h,-.012,.012)
+        rail(WT+.16,.045);rail(WT+.47,.045)
+        const n=Math.round(len/.128)
+        for(let i=0;i<n;i++){
+          const u=(i+.5)*len/n,a=p(u,WT+.03,.022),b=p(u,WT+.62,.022)
+          beam('solid',white,a,b,.0085,4)
+          beam('solid',white,b,[b[0],b[1]+.028,b[2]],.017,4)
+          const tip=[b[0],b[1]+.075,b[2]]
+          for(let k=0;k<4;k++){const q=t=>[b[0]+.017*Math.cos(t),b[1]+.028,b[2]+.017*Math.sin(t)];face('solid',white,q((k+1)*Math.PI/2),q(k*Math.PI/2),tip)}
+        }
+        for(let i=1,m=Math.round(len/2.3);i<m;i++){const a=p(i*len/m,WT,.0);box('solid',white,a[0]-.022,WT,a[2]-.022,a[0]+.022,WT+.5,a[2]+.022)}
+      }
+      wall(XC,ZS,X0,ZC);wall(X0,ZC,X0,ZN+.32)                                 // angled corner, then the front
+      const posts=[XC,-6.2,-12.4,-16.45]
+      for(let i=1;i<posts.length;i++)wall(posts[i],ZS,posts[i-1],ZS,i===1)    // flank
+      wall(-16.45,Z0+.1,-16.45,ZS,false)
+      for(const x of posts)post(x,ZS,.1)
+      post(X0,ZC,.05)
+      // ---------------------------------------------------------------- gate piers and the number
+      function pier(z,Z){
+        const c=(z+Z)/2,w=(Z-z)/2
+        box('plaster',grey,X0-w,.05,z,X0+w,1.95,Z)
+        box('plaster',grey,X0-w+.045,1.95,z+.045,X0+w-.045,2.01,Z-.045)
+        box('plaster',greyTop,X0-w-.015,2.01,z-.015,X0+w+.015,2.09,Z+.015)
+        box('plaster',greyTop,X0-w-.055,2.09,z-.055,X0+w+.055,2.2,Z+.055)
+        // sunk panel with a pointed head
+        const x=X0+w+.004,h=w*.68,pts=[[c-h,.42],[c-h,1.36],[c,1.53],[c+h,1.36],[c+h,.42]].map(([a,y])=>[x,y,a])
+        poly('plaster',grey.map(a=>a*.83),[1,0,0],...pts)
+        for(let i=1;i<4;i++)beam('solid',0x59616c,pts[i-1],pts[i],.007,4)
+        beam('solid',0xdfe5ea,pts[3],pts[4],.007,4)
+        return x
+      }
+      const face1403=pier(ZN,ZN+.37);pier(Z0+.04,Z0+.38)
+      {
+        const c=ZN+.185,k=.115,y=1.66,x=face1403+.004,ink=0x2d2622,r=.0095
+        const stroke=(o,...p)=>{for(let i=1;i<p.length;i++)beam('solid',ink,[x,y+p[i-1][1]*k,c-(o+p[i-1][0])*k],[x,y+p[i][1]*k,c-(o+p[i][0])*k],r,5)}
+        const arcOf=(cx,cy,rx,ry,a,b,n)=>Array.from({length:n+1},(_,i)=>{const t=a+(b-a)*i/n;return [cx+rx*Math.cos(t),cy+ry*Math.sin(t)]})
+        stroke(-1.18,[-.13,.82],[.03,1],[.03,0]);stroke(-1.18,[-.13,0],[.19,0])
+        stroke(-.42,[.16,0],[.16,1],[-.24,.3],[.3,.3])
+        stroke(.38,...arcOf(0,.5,.24,.5,0,6.2832,14))
+        stroke(1.13,...arcOf(-.03,.75,.22,.25,2.5,-1.4,8));stroke(1.13,...arcOf(-.03,.26,.25,.26,1.5,-2.6,9))
+        for(const [a,b,s] of [[-.06,1.18,.05],[-.045,1.07,.035],[.05,1.14,.06],[.07,1.02,.04],[-.08,.93,.03]])   // flaked paint
+          poly('solid',0xd9d0ae,[1,0,0],[x,b-s*1.4,c+a-s*.3],[x,b-s*.4,c+a+s*.45],[x,b+s*1.3,c+a+s*.2],[x,b+s*.5,c+a-s*.42])
+      }
+      box('solid',0x7d858f,X0+.17,1.12,Z0+.13,X0+.2,1.18,Z0+.29)             // letter slot in the other pier
+      // ---------------------------------------------------------------- double swing gate, highest where the leaves meet
+      {
+        const a=ZG,b=ZN-.03,m=(a+b)/2,y0=.41,mid=1.08
+        const top=z=>1.78+.5*(.5+.5*Math.cos(Math.PI*Math.min(1,Math.abs(z-m)/(m-a))))
+        for(const [z,Z] of [[a,m-.012],[m+.012,b]]){
+          const n=9,w=Z-z
+          for(const q of [z+.025,Z-.025])box('iron',black,X0-.028,y0,q-.025,X0+.028,top(q),q+.025)
+          for(const [y,h] of [[y0,.045],[mid,.045]])box('iron',black,X0-.022,y,z,X0+.022,y+h,Z)
+          for(let i=0;i<10;i++)beam('iron',black,[X0,top(z+w*i/10)-.012,z+w*i/10],[X0,top(z+w*(i+1)/10)-.012,z+w*(i+1)/10],.03,6)
+          for(let i=1;i<n;i++){const q=z+w*i/n;box('iron',black,X0-.011,mid,q-.011,X0+.011,top(q)-.02,q+.011)}
+          for(let i=1;i<n*2;i++){const q=z+w*i/(n*2);box('iron',black,X0-.009,y0,q-.009,X0+.009,mid,q+.009)}
+        }
+        box('iron',0x44484e,X0+.03,1.06,m-.09,X0+.06,1.14,m+.09)
+      }
+      // tiled steps beside the piers, water meter, bin
+      box('apron1403',[.86,.80,.72],X0+.2,0,ZN+.05,X0+.66,.36,ZN+.4);box('apron1403',[.86,.80,.72],X0+.2,0,Z0+.06,X0+.62,.34,Z0+.34)
+      const wx=X0+.19
+      pipe(0x7fa6b8,.018,[wx,.1,47.72],[wx,.93,47.72],[wx,.93,48.08],[wx,.1,48.08])
+      for(const z of [47.72,48.08])beam('iron',0x6b3e2c,[wx,.88,z],[wx,.96,z],.028,6)
+      beam('iron',0x93a5bb,[wx,.93,47.84],[wx,.93,47.96],.05,8);beam('iron',0xaebccd,[wx,.93,47.9],[wx,1.02,47.9],.04,8)
+      {
+        const x=X0+.72,z=48.12,p=(s,y,t)=>[x+s*(.2+.05*(y>.2)),y,z+t*(.2+.06*(y>.2))],b=0x54706b,c=[[-1,-1],[1,-1],[1,1],[-1,1]]
+        for(let i=0;i<4;i++){const [a,d]=c[i],[e2,g]=c[(i+1)%4];poly('solid',b,[a+e2,0,d+g],p(a,.07,d),p(e2,.07,g),p(e2,.94,g),p(a,.94,d))}
+        box('solid',0xc3cbc3,x-.28,.94,z-.29,x+.29,1.0,z+.29);box('solid',b,x-.31,.9,z-.22,x-.25,.97,z+.22)
+        for(const t of [-1,1])beam('solid',0x191a1b,[x-.2,.1,z+t*.17],[x-.2,.1,z+t*.24],.1,10)
+      }
+      // ---------------------------------------------------------------- grass corner in front of the angled wall
+      const lawnAt=(x,z)=>[x,H(Math.min(4.4,x))+.03,z]
+      poly('grass',[1.10,1.24,1.02],up,lawnAt(-.6,ZS+.1),lawnAt(-.6,50.79),lawnAt(3.0,50.79),lawnAt(XC,ZS+.1))
+      poly('grass',[1.10,1.24,1.02],up,lawnAt(XC,ZS+.1),lawnAt(3.0,50.79),lawnAt(4.45,50.4),lawnAt(X0+.1,ZC))
+      poly('grass',[1.10,1.24,1.02],up,lawnAt(X0+.1,ZC),lawnAt(4.45,50.4),lawnAt(4.5,ZN+.06),lawnAt(X0+.1,ZN+.06))
+      // stop sign for the guardhouse road, red post beside the hydrant
+      beam('solid',0xa8392c,[2.42,0,51.22],[2.42,2.72,51.22],.034,8)
+      {
+        const o=(k,r)=>[2.42,2.32+r*Math.sin((k+.5)*Math.PI/4),51.22+r*Math.cos((k+.5)*Math.PI/4)]
+        for(const [d,r,c,n] of [[-.045,.37,0xf3f1ea,-1],[-.05,.345,0xb3231d,-1],[-.036,.37,0x9b9a8f,1]])
+          poly('solid',c,[n,0,0],...Array.from({length:8},(_,k)=>{const q=o(k,r);q[0]+=d;return q}))
+        sign(2.42-.057,2.32,51.22,-Math.PI/2,.54,.14,'#b3231d','#f6f4ee',['BERHENTI'])
+        for(const y of [2.12,2.5])box('iron',0x8d8c84,2.385,y,51.05,2.43,y+.03,51.39)
+      }
+      buckets=shared
     }
-    railing(-16.49,50.26,3.32,50.26);railing(-16.49,43.57,-16.49,50.26);railing(3.32,47.32,3.32,50.26)
-    face('cement',0xe3cfaf,[3.35,.69,47.32],[4.59,.029,47.32],[4.59,.029,43.57],[3.35,.69,43.57])
-    const gate=t=>[3.31,2.07+.54*Math.sin(t*Math.PI),43.6+3.72*t]
-    for(let i=0;i<33;i++){
-      const p=gate(i/32)
-      beam('iron',charcoal,[3.31,.72,p[2]],p,.027,4)
-      if(i)beam('iron',charcoal,gate((i-1)/32),p,.047)
-    }
-    for(const y of [.77,1.18])beam('iron',charcoal,[3.31,y,43.6],[3.31,y,47.32],.05)
-    for(const z of [43.61,47.32])box('plaster',ivory,3.13,.34,z-.17,3.48,2.41,z+.17)
+    house1403()
     // An exposed end elevation closes the taller terrace, set back across the passage.
     box('plaster',ivory,-30.51,0,48.17,-20.47,10.79,48.35)
     // The export only has the alley-facing roof slope. Close the opposite
@@ -4718,7 +4961,7 @@ function buildBackLane(){
         }
       }
     }
-    streetName(3.91,49.09,Math.PI/2,true)
+    streetName(2.8,50.27,.549,true) // on the grass before House 1403, facing the junction
     streetName(1.92,59.72,Math.PI,false)
     const floor=H(-21.75),top=floor+2.45
     box('cement',0xb5afa2,-23.81,floor-.23,51.88,-20.44,floor+.11,54.63)
@@ -4744,10 +4987,10 @@ function buildBackLane(){
       box('iron',0xc63824,-20.93,floor-.1,z-.09,-20.69,floor+1.15,z+.09)
       for(let i=0;i<12;i++)box('solid',i%2?ivory:0xd43925,-20.79,floor+.94,z+(Z-z)*i/12,-20.71,floor+1.07,z+(Z-z)*(i+1)/12)
     }
-    for(const [x,z] of [[3.81,51.02],[-16.9,47.4],[-16.9,33.55],[-16.9,19.92]]){
+    for(const [x,z] of [[1.3,51.24],[3.86,48.72],[-16.9,47.4],[-16.9,33.55],[-16.9,19.92]]){
       beam('cement',0x878176,[x,0,z],[x,7.34,z],.083,8)
     }
-    for(const [x,z,X,Z] of [[3.81,51.02,3.82,43.13],[3.81,51.02,-16.9,47.4],[-16.9,47.4,-16.9,33.55],[-16.9,33.55,-16.9,19.92]]){
+    for(const [x,z,X,Z] of [[3.86,48.72,3.82,43.13],[3.86,48.72,1.3,51.24],[1.3,51.24,-16.9,47.4],[-16.9,47.4,-16.9,33.55],[-16.9,33.55,-16.9,19.92]]){
       for(const h of [6.52,7.12]){
         const wire=t=>[x+t*(X-x),h-2.64*t*(1-t),z+t*(Z-z)]
         for(let i=0;i<9;i++)beam('solid',0x241f19,wire(i/9),wire((i+1)/9),.015,3)
@@ -4777,8 +5020,6 @@ function buildBackLane(){
     stoneMap.wrapS=stoneMap.wrapT=T.RepeatWrapping;stoneMap.colorSpace=T.SRGBColorSpace
     mats.rubble=new T.MeshStandardMaterial({map:stoneMap,vertexColors:true,side:T.DoubleSide,roughness:1,bumpMap:stoneMap,bumpScale:.048})
     lit(mats.rubble,'rubble');scales.rubble=3.05
-    face('rubble',ivory,[3.422,.02,50.36],[-16.6,.02,50.36],[-16.6,.88,50.36],[3.422,.88,50.36])
-    face('rubble',ivory,[3.421,0,47.32],[3.422,0,50.36],[3.422,.88,50.36],[3.421,.88,47.32])
     for(const x of [-70,4.4]){
       const X=x<0?4.4:90
       face('rubble',0xdfdccb,road(X,68,-.26),road(x,68,-.26),road(x,68,2.46),road(X,68,2.46),[.37,.37,.89,.89])
@@ -4849,15 +5090,12 @@ function buildBackLane(){
       }
     }
     const red=0xbb3828
-    beam('iron',red,[3.06,.14,51.2],[3.06,.83,51.2],.091,10)
-    beam('iron',red,[2.89,.67,51.2],[3.23,.67,51.2],.071,10)
-    for(const h of [.22,.49,.83])beam('iron',red,[3.06,h,51.2],[3.06,h+.05,51.2],.118,10)
-    box('iron',zinc,3.03,.88,51.17,3.09,.94,51.23)
-    for(const z of [43.57,47.32]){
-      face('cement',0xa99b85,[3.35,.01,z],[4.59,.01,z],[4.59,.029,z],[3.35,.69,z])
-    }
+    beam('iron',red,[2.2,.14,51.2],[2.2,.93,51.2],.091,10)
+    beam('iron',red,[2.03,.77,51.2],[2.37,.77,51.2],.071,10)
+    for(const h of [.22,.49,.83])beam('iron',red,[2.2,h+.1,51.2],[2.2,h+.15,51.2],.118,10)
+    box('iron',zinc,2.17,.98,51.17,2.23,1.04,51.23)
     beam('stucco',0x735a3d,[-23,H(-23),49.94],[-23,H(-23)+2.14,49.94],.106)
-    for(const [x,y,z] of [[-20.68,top-.15,53.37],[-15.87,3.06,49.2],[2.56,3.05,45.66]]){
+    for(const [x,y,z] of [[-20.68,top-.15,53.37],[-15.87,3.06,49.2],[.5,2.93,45.8]]){
       box('iron',zinc,x-.067,y-.045,z-.18,x+.067,y+.045,z+.18)
       kitchenLights.push([x,y-.058,z])
     }
@@ -4884,12 +5122,45 @@ function buildBackLane(){
       diffuseColor.rgb*=mix(vec3(1.),vec3(.21,.17,.099),min(.86,dirt));`)
   }
   lit(wash,'backLaneWall')
-  for(const [id,data] of buckets){
+  // House 1403 keeps its paint: only light grime, and its own two tiled floors.
+  const wash1403=mats.plaster.clone()
+  wash1403.onBeforeCompile=shader=>{
+    shader.uniforms.weather={value:tex.cement}
+    shader.fragmentShader='uniform sampler2D weather;\n'+shader.fragmentShader.replace(
+      '#include <color_fragment>',`#include <color_fragment>
+      vec2 uvWall=vec2(nW.x+nW.z,nW.y);
+      float spots=texture2D(weather,uvWall*.9).r;
+      float runs=texture2D(weather,uvWall*vec2(2.9,.13)).r;
+      float low=1.-smoothstep(.3,1.15,nW.y-.35*runs);
+      diffuseColor.rgb*=mix(vec3(1.),vec3(.40,.37,.29),clamp(low*(.12+.5*runs)+.16*runs*runs+.07*spots,0.,.6));`)
+  }
+  lit(wash1403,'house1403')
+  function tiles1403(id,size,draw){
+    const cv=document.createElement('canvas');cv.width=cv.height=512;draw(cv.getContext('2d'))
+    const map=new T.CanvasTexture(cv);map.wrapS=map.wrapT=T.RepeatWrapping;map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
+    mats[id]=new T.MeshStandardMaterial({map,vertexColors:true,side:T.DoubleSide,roughness:.5})
+    lit(mats[id],id)
+    // lay the pattern straight from above
+    const d=house1403Parts.get(id)
+    for(let i=0;i<d.uv.length/2;i++){d.uv[2*i]=d.position[3*i]/size;d.uv[2*i+1]=(d.position[3*i+2]-43.61)/size-d.position[3*i+1]*.6}
+  }
+  const grid=(c,n,base,grout)=>{
+    const w=512/n
+    for(let j=0;j<n;j++)for(let i=0;i<n;i++){const k=(i*37+j*61)%11-5;c.fillStyle=`rgb(${base.map(a=>a+k).join()})`;c.fillRect(i*w,j*w,w,w);c.strokeStyle=grout;c.lineWidth=2.4;c.strokeRect(i*w,j*w,w,w)}
+  }
+  tiles1403('porch1403',2.6,c=>{
+    grid(c,8,[205,192,168],'#8f836f')
+    c.fillStyle='#6f5442';for(const [x,y] of [[256,256]]){c.beginPath();c.moveTo(x-128,y);c.lineTo(x,y-64);c.lineTo(x+128,y);c.lineTo(x,y+64);c.fill()}
+    c.fillStyle='#cbbda3';c.beginPath();c.moveTo(192,256);c.lineTo(256,224);c.lineTo(320,256);c.lineTo(256,288);c.fill()
+    c.fillStyle='#8a6e58';for(const x of [0,448])for(const y of [0,448])c.fillRect(x,y,64,64)
+  })
+  tiles1403('apron1403',1.2,c=>grid(c,4,[214,203,176],'#9a8d74'))
+  for(const [label,parts] of [['Back lane',buckets],['House 1403',house1403Parts]])for(const [id,data] of parts){
     const g=new T.BufferGeometry()
     for(const name of ['position','normal','color','uv'])g.setAttribute(name,new T.Float32BufferAttribute(data[name],name==='uv'?2:3))
     g.setIndex(data.index)
-    const mesh=new T.Mesh(g,id==='plaster'?wash:mats[id])
-    mesh.name='Back lane / '+id
+    const mesh=new T.Mesh(g,id==='plaster'?(parts===buckets?wash:wash1403):mats[id])
+    mesh.name=label+' / '+id
     mesh.castShadow=id!=='laneWire'&&id!=='road'
     mesh.receiveShadow=true
     prepareStreet(mesh)
