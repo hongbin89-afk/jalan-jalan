@@ -3861,11 +3861,26 @@ function laneSurface(x,z){
 // The new uphill road and the opposite 1374 passage meet before the boom.
 const hillHeight=x=>.012+Math.max(0,4.4-x)*.044
 const passageHeight=z=>.017+Math.max(0,Math.min(1,(z-32.31)/19.415))*(hillHeight(-18.48)-.017)
+// The road bump across Jalan Jiran 6: centre, half its length along the road, half its width, height (metres).
+const roadBump={x:-8,half:.98,wide:3.26,high:.100}
+function hump(x,z){
+  const u=Math.abs(x-roadBump.x)/roadBump.half,v=roadBump.wide-Math.abs(z)
+  if(u>=1||v<=0)return 0
+  const e=Math.min(1,v/.42)
+  return roadBump.high*(.5+.5*Math.cos(Math.PI*u))**.82*e*e*(3-2*e)
+}
 function clearCornerSite(key,id,g){
   const p=g.attributes.position,ix=g.index.array
   if(key==='Surroundings'&&id==='road'){
     // Shorten the flat road at the foot of the incline.
     for(const i of new Set(ix.subarray(124*3,136*3)))if(p.getX(i)<0)p.setX(i,4.4)
+  }
+  if(key==='Street'&&id==='wear'){                       // the flat yellow blocks: now painted on the bump
+    const left=[];for(let i=0;i<ix.length;i+=3){
+      let out=true;for(const k of [ix[i],ix[i+1],ix[i+2]])if(p.getX(k)< -8.72||p.getX(k)> -7.28||Math.abs(p.getZ(k))>3.3||p.getY(k)>.03||g.attributes.color.getZ(k)>.2||g.attributes.color.getX(k)<.4)out=false
+      if(!out)left.push(ix[i],ix[i+1],ix[i+2])
+    }
+    g.setIndex(new T.BufferAttribute(new Uint32Array(left),1))
   }
   if(key!=='Surroundings'&&key!=='Jiran2')return
   const keep=new Uint32Array(ix.length)
@@ -7228,6 +7243,36 @@ await parkCar(corollaBytes,{name:'Toyota Corolla SEG 1996 • Jalan Jiran 2',tag
 // Silver 2012 Perodua Myvi "Lagi Best" opposite the Corolla. Its collision block is the one of the grey car it replaced.
 await parkCar(myviBytes,{name:'Perodua Myvi 2012 • Jalan Jiran 2',tag:'Myvi',x:5.15,z:24.22,yaw:-Math.PI/2+.02,half:1.83,wide:1.665,axle:1.22,
  coat:['silver_coat',.60,.27,.50,1.1]}).catch(err=>console.error('Myvi',err))
+/* The road bump in front of the red Iswara: a rounded tarmac hump across Jalan Jiran 6 with the yellow blocks painted over it.
+   raised() uses the same hump(), so the walker, dog, Frank and the kapcai all rise over it. */
+{
+ const {x:X0,half:L,wide:W}=roadBump,tar={p:[],n:[],c:[],u:[],i:[]},ink={p:[],n:[],c:[],u:[],i:[]}
+ let seed=77;const rnd=()=>((seed=seed*16807%2147483647)/2147483647)
+ const slope=(x,z)=>{const e=.01,a=(hump(x+e,z)-hump(x-e,z))/(2*e),b=(hump(x,z+e)-hump(x,z-e))/(2*e),k=1/Math.hypot(a,1,b);return [-a*k,k,-b*k]}
+ function sheet(g,nx,nz,at,lift,col,own){
+  const o=g.p.length/3
+  for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
+   const [x,z]=at(i/nx,j/nz);g.p.push(x,hump(x,z)+lift,z);g.n.push(...slope(x,z));g.c.push(...col(x,z,i/nx,j/nz));g.u.push(...own?[i/nx,1-j/nz]:[(x+20.3)/2.48,(3.3-z)/2.48])
+  }
+  for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const a=o+j*(nx+1)+i,b=a+1,d=a+nx+1,e=d+1;g.i.push(a,d,b,b,d,e)}
+ }
+ // wheels keep two bands of the crown darker and polished
+ const track=z=>Math.exp(-(((Math.abs(z-1.55)-.72)/.24)**2))+Math.exp(-(((Math.abs(z+1.55)-.72)/.24)**2))
+ // fresh tarmac, a little darker than the road, with a ragged edge where it was laid
+ const rag=[...Array(45)].map(()=>rnd()*.05)
+ sheet(tar,30,44,(u,v)=>{const j=Math.round(v*44),s=2*u-1;return [X0+s*(L+(Math.abs(s)>.96?rag[s>0?j:44-j]:0)),-W+2*W*v]},.0085,(x,z)=>{
+  const h=hump(x,z)/roadBump.high,f=.27+.07*h-.05*track(z)*h+.02*rnd();return [f,f*.985,f*.975]})
+ // seven slanting blocks, as on the flat road before, following the hump
+ for(let k=0;k<7;k++){
+  const z0=-3.28+k*.93
+  sheet(ink,20,5,(u,v)=>[X0-.48+u*1.17-v*.21,z0+u*.49+v*.49],.0125,(x,z,u,v)=>{
+   const h=hump(x,z)/roadBump.high,f=(1-.20*track(z)*(.35+.65*h))*(.93+.09*rnd());return [.716*f,.462*f,.093*f*.95]},true)
+ }
+ for(const [g,m,name] of [[tar,mats.road,'Road bump / tarmac'],[ink,mats.wear,'Road bump / yellow blocks']]){
+  const b=new T.BufferGeometry();for(const [k,a,n] of [['position',g.p,3],['normal',g.n,3],['uv',g.u,2],['color',g.c,3]])b.setAttribute(k,new T.BufferAttribute(new Float32Array(a),n));b.setIndex(g.i)
+  const o=new T.Mesh(b,m);o.name=name;o.receiveShadow=true;o.castShadow=false;prepareStreet(o);s.add(o)
+ }
+}
 /* The security guard at the Jalan Jiran 2 checkpoint.
    guardMind holds his movements only (no three.js), so verifyGuard.cjs can run days of it. */
 const GUARD = {
@@ -7619,6 +7664,7 @@ function raised(x,y){
  if(x< -16.6&&z>32.31)return passageHeight(z)
  if(z>=backLane.end||z>backLane.street&&x>57)return .012
  if(y< -3.3 && (Math.abs(x-7.8)<3.4 || Math.abs(x+18.48)<1.835))return .017
+ if(Math.abs(x-roadBump.x)<roadBump.half&&Math.abs(z)<roadBump.wide)return hump(x,z)
  if(x>-19.52&&x< -16.76)return Math.min(.105,Math.max(0,.056+(y-4.452)*.043))
  if(y>5.8)return .252
  if(Math.abs(x-7.668)<1.854||Math.abs(x-13.056)<1.216)return Math.min(.244,Math.max(0,.129+(y-4.53)*.0943))
