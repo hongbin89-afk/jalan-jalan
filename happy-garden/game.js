@@ -4007,6 +4007,27 @@ function clearCornerSite(key,id,g){
   if(n!==ix.length)g.setIndex(new T.BufferAttribute(keep.slice(0,n),1))
 }
 night.win=night.win.filter(([x,y,z])=>!(x> -32&&x<32&&(z>58||x< -20&&z>48.2||x> -16&&x<4.6&&z>43.56||x>11.2&&x<29.6&&z>42.4)))
+// The flats behind Jalan Jiran 6 stood against the back walls of House 1374 and its row. They move back so that a real back alley runs in between.
+const LANE_GATE=-15.72          // the locked green gate across the lane beside House 1374
+const BACK_ALLEY={flats:-24,row:-19.4,shift:-4}
+function setFlatsBack(g){
+  const p=g.attributes.position,ix=g.index.array
+  if(p.count<3)return
+  const up=new Int32Array(p.count);for(let i=0;i<up.length;i++)up[i]=i
+  const root=i=>{while(up[i]!==i)i=up[i]=up[up[i]];return i}
+  for(let i=0;i<ix.length;i+=3){const a=root(ix[i]);up[root(ix[i+1])]=a;up[root(ix[i+2])]=root(a)}
+  const part=new Map()
+  for(let i=0;i<p.count;i++){
+   const r=root(i),x=p.getX(i),y=p.getY(i),z=p.getZ(i);let q=part.get(r)
+   if(!q)part.set(r,q=[x,x,y,z,z])
+   if(x<q[0])q[0]=x;if(x>q[1])q[1]=x;if(y>q[2])q[2]=y;if(z<q[3])q[3]=z;if(z>q[4])q[4]=z
+  }
+  for(let i=0;i<p.count;i++){
+   const [x,X,y,z,Z]=part.get(root(i))
+   if(x> -19.42&&X<130&&z> -34&&Z< -18.95&&(y>3.7||z< -19.7))p.setZ(i,p.getZ(i)+BACK_ALLEY.shift)
+  }
+}
+for(const w of night.win)if(w[0]> -19.4&&w[0]<130&&w[2]< -18.6&&w[2]> -21)w[2]+=BACK_ALLEY.shift
 function prepareLaneSite(key,id,g){
   const p=g.attributes.position, ix=g.index.array
   function stretch(first,end,pivot,factor,offset=0){
@@ -4073,6 +4094,7 @@ if(key==='Cars'){
 if(key==='Signs')signSources.set(id,g)
 prepareLaneSite(key,id,g)
 clearCornerSite(key,id,g)
+setFlatsBack(g)
 if(id==='solid' && (key==='EastRoad'||key==='Jiran2'))flowerBeds(g)
 let mesh=new T.Mesh(g,mats[id]);mesh.castShadow=!['glass','Smoked_safety_glass','Kelisa_lamp_cover','wear','mesh'].includes(id);mesh.receiveShadow=true
 if(/^(Iswara|Vitara|Wira|Camry|Kelisa|W124|Vios_silver)/.test(id))mesh.customDepthMaterial=settled    // the gently curved bonnet and roof otherwise pick up shadow stripes
@@ -4087,7 +4109,7 @@ const lowerLamps=[27.57,53.94,67.12],kitchenLights=[],sideLamps=[[72.6,6.40,33.3
 function buildBackLane(){
   const {right:R,left:L,end:E}=backLane
   let buckets=new Map()
-  const house1403Parts=new Map(), house1389Parts=new Map(), house1375Parts=new Map(), jiran3Parts=new Map(), palette=new Map()
+  const house1403Parts=new Map(), house1389Parts=new Map(), house1375Parts=new Map(), jiran3Parts=new Map(), alleyParts=new Map(), palette=new Map()
   const scales={road:2.48,grass:2.1,cement:2.28,plaster:3.1,tile:2.1,sheet:2.2,stucco:1.7}
   let seed=1364
   const rand=()=>((seed=seed*16807%2147483647)/2147483647)
@@ -5705,6 +5727,74 @@ function buildBackLane(){
       streetName(64.75,35.75,-1.30,5)                                          // Jalan Jiran 5, in front of the slotted wall
     }
     jiran3East()
+    // ==================================================================
+    // THE BACK ALLEY BEHIND HOUSE 1374, seen through a locked green gate across the lane.
+    // Meshes "Back alley 1374 / <material>".
+    // ==================================================================
+    function backAlley1374(){
+      const shared=buckets;buckets=alleyParts
+      const F=BACK_ALLEY.flats,R=BACK_ALLEY.row,old=[.80,.78,.74],damp=[.52,.51,.47],terra=[2.2,1.35,1.05],chalky=[1.12,1.11,1.07],white=[1.26,1.24,1.18]
+      const lay=(id,c,x,z,X,Z,y)=>{poly(id,c,UP,[x,y,z],[X,y,z],[X,y,Z],[x,y,Z]);const g=batch(id),u=scales[id]||1;for(let i=g.uv.length/2-4;i<g.uv.length/2;i++){g.uv[2*i]=g.position[3*i]/u;g.uv[2*i+1]=g.position[3*i+2]/u}}
+      // floor: patched tarmac, a cement apron along the houses, the open drain behind the row
+      lay('road',old,-34,F-.02,58,R-.62,.085);lay('cement',[.80,.78,.72],-34,F-.02,58,F+.62,.10)
+      box('cement',0x8d887a,-16.5,-.05,R-.62,58,.13,R-.50);lay('solid',0x23241f,-16.5,R-.50,58,R-.16,.02);box('cement',0x8d887a,-16.5,-.05,R-.16,58,.13,R+.12)
+      lay('road',old.map(a=>a*.94),-34,R-.62,-16.5,R+.12,.086)
+      for(let k=0;k<26;k++){const x=-33+lotRand()*26,z=F+.7+lotRand()*2.6,w=.2+lotRand()*.7;poly('road',old.map(a=>a*(.62+lotRand()*.25)),UP,[x-w,.089,z-.12],[x+w*.6,.089,z-.2],[x+w,.089,z+.16],[x-w*.5,.089,z+.22])}
+      // back doors, kitchen windows and pipes of the flats
+      const seen=f=>({at:(u,y,d)=>f.at(-u,y,d),rect:(id,c,u,...a)=>f.rect(id,c,-u,...a),rail:(c,u,...a)=>f.rail(c,-u,...a),ac:(u,y)=>f.ac(-u,y),hood:(u,...a)=>f.hood(-u,...a)})      // u runs along +x here
+      const back=seen(facade(0,F,0,1)),leafy=[0x4c5a55,0x6a4a38,0x39444a,0x7a6a4c]
+      for(let k=0;k<4;k++){
+        const x=-18.55+7.51*k
+        back.rect('cement',[.78,.75,.66],x+3.75,.0,7.4,.32,0,.03)
+        back.rect('solid',leafy[k%4],x+1.45,.12,.95,2.05,0,.045);for(let j=-2;j<=2;j++)back.rail(0xa9a79c,x+1.45+j*.18,.14,.016,2.0,.06,.012)
+        grille(back,x+3.25,1.2,1.35,1.05,0xdcdad0,2);grille(back,x+5.75,1.75,.62,.55,0xdcdad0,1);night.east.win.push([x+3.25,1.72,F+.1,1.35,1.05,2,1,1])
+        back.hood(x+1.45,2.62,1.5,[[1.35,.45,.36],[.62,.70,.76],[1.15,1.10,1.0],[.55,.72,.60]][k]);back.ac(x+4.55,2.35)
+        pipe(0xc9c6ba,.05,[x+6.85,8.6,F+.09],[x+6.85,.15,F+.09]);pipe(0x9a968a,.03,[x+5.2,1.7,F+.06],[x+5.2,.25,F+.06])
+        back.rect('solid',0x8b8f90,x+2.35,1.45,.26,.36,0,.12)
+      }
+      wheelieBin(-15.0,F+.42);wheelieBin(-6.9,F+.45,0x3b6a86)
+      for(const [x,h] of [[-14.1,.62],[-13.8,.62]]){beam('solid',0x2f6f9a,[x,.1,F+.26],[x,.1+h,F+.26],.15,10);beam('solid',0x8d9192,[x,.1+h,F+.26],[x,.16+h,F+.26],.06,8)}        // cooking gas
+      pot(-18.2,F+.42,.22);pot(-11.9,F+.40,.20);pot(-11.5,F+.46,.16,false)
+      // two terraced houses close off the west side: plain backs, tiled roofs, water tank
+      const house=(x,X,w,tile,H,i)=>{
+        const z=F-.02,Z=F-9.2,m=(z+Z)/2,T=H+1.55,o=.42,f=seen(facade(0,z,0,1))
+        box('plaster',w,x,-.05,Z,X,H,z);box('plaster',white,x,3.30,z-.02,X,3.46,z+.07);f.rect('cement',[.74,.71,.62],(x+X)/2,0,X-x,.36,0,.03)
+        for(const [a,s] of [[z+o,1],[Z-o,-1]])poly('tile',tile,UP,[x-.12,H-.08,a],[X+.12,H-.08,a],[X+.12,T,m],[x-.12,T,m])
+        for(const q of [x,X])poly('plaster',w,[q===x?-1:1,0,0],[q,H,Z],[q,H,z],[q,T-.05,m])
+        beam('solid',tint(tile,.2),[x-.12,T+.03,m],[X+.12,T+.03,m],.08,6);box('solid',0x7d7466,x-.12,H-.24,z+o-.05,X+.12,H-.06,z+o+.02);poly('plaster',chalky.map(k=>k*.7),[0,-1,0],[x,H-.10,z],[X,H-.10,z],[X,H-.10,z+o],[x,H-.10,z+o])
+        const r=X-1.35,l=x+2.3
+        f.rect('solid',leafy[(i+1)%4],r,.12,.95,2.05,0,.045);for(let j=-2;j<=2;j++)f.rail(0xc2bfb2,r+j*.18,.14,.016,2.0,.06,.012);f.hood(r,2.64,1.7,i?[.60,.68,.74]:[1.35,.45,.36])
+        grille(f,X-3.25,1.2,1.4,1.1,0xe4e2d8,2);grille(f,l-.3,1.7,.6,.6,0xe4e2d8,1)
+        grille(f,X-1.7,4.35,1.7,1.25,0xe4e2d8,3);grille(f,x+1.75,4.35,1.5,1.25,0xe4e2d8,2);f.rect('plaster',white,X-1.7,5.68,2.0,.09,0,.34);f.rect('plaster',white,x+1.75,5.68,1.8,.09,0,.34)
+        night.east.win.push([X-1.7,4.98,z+.1,1.7,1.25,2,1,1],[X-3.25,1.75,z+.1,1.4,1.1,2,1,1])
+        f.ac(X-3.75,3.75);pipe(0xd2cfc3,.05,[x+.35,H-.2,z+.09],[x+.35,.15,z+.09]);pipe(0xb9b5a6,.032,[X-2.2,3.6,z+.06],[X-2.2,.3,z+.06])
+        for(const q of [[.0,.35],[.55,.2],[1.15,.45]])poly('plaster',w.map(k=>k*.72),[0,0,1],[l+q[0]+1.2,3.0,z+.004],[l+q[0]+1.34,3.0,z+.004],[l+q[0]+1.30,3.0-q[1]*2.4,z+.004],[l+q[0]+1.24,3.0-q[1]*2.4,z+.004])      // rain stains
+      }
+      house(-25.35,-18.95,[1.26,1.10,.84],terra,7.05,0);house(-32.0,-25.35,[1.02,1.14,1.16],[1.5,1.32,1.15],6.9,1)
+      box('plaster',chalky,-25.45,-.05,F-.1,-25.25,7.6,F+.16)
+      beam('iron',0x9da0a0,[-20.4,8.0,F-3.6],[-20.4,9.9,F-3.6],.018,5);beam('iron',0x9da0a0,[-21.1,9.8,F-3.6],[-19.7,9.82,F-3.6],.01,4);for(let i=0;i<7;i++)beam('iron',0x9da0a0,[-21.05+i*.21,9.81,F-3.9+i*.02],[-21.05+i*.21,9.81,F-3.3-i*.02],.006,3)
+      wheelieBin(-21.9,F+.45,0x2f6b42);pot(-19.4,F+.40,.2)
+      // washing on a line under the first floor
+      beam('iron',0x8f9496,[-24.6,2.75,F+.62],[-22.9,2.75,F+.62],.012,4);for(const [x,w,h,c] of [[-24.4,.42,.62,0x3a5a86],[-23.85,.36,.5,0xd8d4c6],[-23.35,.40,.66,0x9a4a3c]]){poly('solid',c,[0,0,1],[x,2.74,F+.62],[x+w,2.74,F+.62],[x+w-.03,2.74-h,F+.66],[x+.03,2.74-h,F+.66]);poly('solid',tint(c,.7),[0,0,-1],[x,2.74,F+.615],[x+w,2.74,F+.615],[x+w-.03,2.74-h,F+.655],[x+.03,2.74-h,F+.655])}
+      for(const x of [-24.6,-22.9])beam('iron',0x8f9496,[x,2.75,F],[x,2.75,F+.64],.014,4)
+      // ---------------------------------------------------------------- the green gate across the lane, chained shut
+      const G=LANE_GATE,Y=.105,green=0x2c7147,deep=0x1f5535,x0=-19.60,x1=-16.56,mid=(x0+x1)/2,TOP=2.12
+      for(const x of [x0+.045,x1-.045]){box('iron',deep,x-.045,Y-.05,G-.045,x+.045,TOP+.16,G+.045);box('iron',deep,x-.06,TOP+.16,G-.06,x+.06,TOP+.19,G+.06)}
+      for(const [a,b,h] of [[x0+.115,mid-.012,-1],[mid+.012,x1-.115,1]]){
+        const lo=Y+.07,hi=TOP
+        for(const x of [a,b])beam('iron',green,[x+(x===a?.022:-.022),lo,G],[x+(x===a?.022:-.022),hi,G],.026,8)
+        for(const y of [lo+.02,lo+.62,hi-.42,hi-.02])beam('iron',green,[a+.02,y,G],[b-.02,y,G],.021,7)
+        box('iron',green,a+.03,lo+.03,G-.006,b-.03,lo+.61,G+.004);for(const [p,q] of [[a+.04,b-.04],[b-.04,a+.04]])beam('iron',deep,[p,lo+.05,G+.010],[q,lo+.59,G+.010],.011,5)
+        const n=Math.round((b-a)/.115);for(let i=1;i<n;i++){const x=a+(b-a)*i/n;beam('iron',green,[x,lo+.62,G],[x,hi+.09,G],.0095,6);poly('iron',green,[0,0,1],[x-.020,hi+.085,G],[x+.020,hi+.085,G],[x,hi+.155,G]);poly('iron',green,[0,0,-1],[x-.020,hi+.085,G],[x+.020,hi+.085,G],[x,hi+.155,G])}
+        for(const y of [lo+.28,hi-.22]){const x=h<0?a-.035:b+.035;beam('iron',0x55452f,[x,y-.06,G],[x,y+.06,G],.022,7)}                       // hinges, rusty
+        for(let i=0;i<9;i++){const x=a+.06+lotRand()*(b-a-.2),w=.02+lotRand()*.05,t=lo+.032+lotRand()*.05;poly('iron',lotRand()<.5?0x5a3a26:0x4d4a33,[0,0,1],[x,lo+.03,G+.0055],[x+w,lo+.03,G+.0055],[x+w*.8,t,G+.0055],[x+w*.3,t+.02,G+.0055])}
+        for(const e of [1])beam('iron',0x6f6a5c,[(h<0?b:a)+h*.05*-1,Y-.02,G+.035],[(h<0?b:a)+h*.05*-1,lo+.42,G+.035],.010,6)                      // drop bolts
+      }
+      for(const z of [G+.036,G-.036])for(let i=0;i<8;i++){const q=k=>[mid-.072+.018*k,1.20-.085*Math.sin(Math.PI*k/8),z];beam('iron',i%2?0x8c8f8d:0x74777a,q(i-.12),q(i+1.12),i%2?.0075:.0095,5)}
+      box('solid',0xb08d3a,mid-.028,1.035,G+.030,mid+.028,1.095,G+.056);beam('iron',0xb9bcbc,[mid-.016,1.09,G+.043],[mid+.016,1.13,G+.043],.0055,5)
+      buckets=shared
+    }
+    backAlley1374()
     // Poles and cables along the lower road, from the corner of House 1403 to Jalan Jiran 3.
     {
       const line=[[3.86,48.72],[20.4,51.0],[34.35,50.93],[54.0,51.25],[56.55,46.75]]
@@ -6084,7 +6174,7 @@ function buildBackLane(){
   const crown1389=mats.leaf.clone();crown1389.roughness=1;crown1389.envMapIntensity=.25      // no glare on the clipped crowns
   crown1389.onBeforeCompile=q=>{q.fragmentShader=q.fragmentShader.replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\nmaterial.specularColor*=.12;material.specularF90=.12;')}
   lit(crown1389,'crown1389')
-  for(const [label,parts] of [['Back lane',buckets],['House 1403',house1403Parts],['House 1389',house1389Parts],['House 1375',house1375Parts],['Jalan Jiran 3 east',jiran3Parts]])for(const [id,data] of parts){
+  for(const [label,parts] of [['Back lane',buckets],['House 1403',house1403Parts],['House 1389',house1389Parts],['House 1375',house1375Parts],['Jalan Jiran 3 east',jiran3Parts],['Back alley 1374',alleyParts]])for(const [id,data] of parts){
     const g=new T.BufferGeometry()
     for(const name of ['position','normal','color','uv'])g.setAttribute(name,new T.Float32BufferAttribute(data[name],name==='uv'?2:3))
     g.setIndex(data.index)
@@ -8530,7 +8620,7 @@ function clear(x,z){
   if(x>1.02&&y>8.751)return false
   return true
  }
- const lane=x> -19.405&&x< -16.872&&y<19.52
+ const lane=x> -19.405&&x< -16.872&&y< -LANE_GATE-.36
  const drive=Math.abs(x+1.04)<1.76||Math.abs(x+5.28)<1.609||Math.abs(x+14.24)<1.777||Math.abs(x-7.668)<1.566||Math.abs(x-13.056)<.94
  // Both junctions and the rear lane join the lower road at the end of the terraces.
  const branch=Math.abs(x-7.8)<3.16&&z<57.42
