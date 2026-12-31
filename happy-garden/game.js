@@ -3410,7 +3410,7 @@ const hud=document.getElementById('hud'),help=document.getElementById('help'),lo
 document.body.appendChild(r.domElement)
 r.debug.onShaderError=(gl,program,v,f)=>{throw Error(gl.getProgramInfoLog(program)+gl.getShaderInfoLog(f)+gl.getShaderInfoLog(v))}
 const tex={}
-const [buffer,dogBytes,frankBytes,bikerBytes,guardBytes,jazzBytes,bulldogBytes,rockBytes,corollaBytes,myviBytes]=await Promise.all([
+const [buffer,dogBytes,frankBytes,bikerBytes,guardBytes,jazzBytes,bulldogBytes,[rockBytes,armBytes],corollaBytes,myviBytes]=await Promise.all([
   loadGeometry(),
   binaryAsset('assets/characters/dog.glb.deflate'),
   optionalModel('assets/characters/frank.glb.deflate'),
@@ -3418,7 +3418,7 @@ const [buffer,dogBytes,frankBytes,bikerBytes,guardBytes,jazzBytes,bulldogBytes,r
   optionalModel('assets/characters/guard.glb.deflate'),
   optionalModel('assets/vehicles/jazz.glb.deflate'),
   optionalModel('assets/characters/bulldog.glb.deflate'),
-  optionalModel('assets/vehicles/Rockrider.glb.deflate'),
+  Promise.all([optionalModel('assets/vehicles/Rockrider.glb.deflate'),optionalModel('assets/characters/rider-arms.glb.deflate')]),
   optionalModel('assets/vehicles/corolla.glb.deflate'),
   optionalModel('assets/vehicles/myvi.glb.deflate'),
   loadTextures(T,tex)
@@ -3441,7 +3441,7 @@ if(id==='Kelisa_purple_coat')materials[id].color.multiplyScalar(.5)    // midnig
 // ---- time of day: shared light, sky and clouds ----------------------------------------------
 const phone=matchMedia('(pointer:coarse)').matches,V3=(x,y,z)=>new T.Vector3(x,y,z)
 const LAMPS=phone?7:12,SPOTS=phone?1:3
-const U={nL:{value:Array.from({length:LAMPS},()=>new T.Vector4(0,-99,0,1))},nC:{value:Array.from({length:LAMPS},()=>new T.Vector4())},nOn:{value:0},nSun:{value:V3(0,1,0)},nGlow:{value:V3(0,0,0)},frankOn:{value:0},frankMap:{value:null},frankM:{value:new T.Matrix4()},dogOn:{value:0},dogMap:{value:null},dogM:{value:new T.Matrix4()}}
+const U={nL:{value:Array.from({length:LAMPS},()=>new T.Vector4(0,-99,0,1))},nC:{value:Array.from({length:LAMPS},()=>new T.Vector4())},nOn:{value:0},nSun:{value:V3(0,1,0)},nGlow:{value:V3(0,0,0)},frankOn:{value:0},frankMap:{value:null},frankM:{value:new T.Matrix4()},dogOn:{value:0},dogMap:{value:null},dogM:{value:new T.Matrix4()},bikeOn:{value:0},bikeMap:{value:null},bikeM:{value:new T.Matrix4()}}
 s.fog=new T.FogExp2(0xbfc0bc,.0108)
 let key=new T.DirectionalLight(0xffe4b6,2.915);key.position.set(25,57,28);key.target.position.set(-11,0,7)
 key.castShadow=true
@@ -3456,7 +3456,10 @@ float sum=0.;for(int i=-1;i<2;i++)for(int j=-1;j<2;j++)sum+=step(q.z-.00085,unpa
 uniform float dogOn;uniform sampler2D dogMap;uniform mat4 dogM;
 float dogShade(){if(dogOn<.5)return 1.;vec3 q=(dogM*vec4(nW,1.)).xyz;if(q.x<.01||q.y<.01||q.z<.01||q.x>.99||q.y>.99||q.z>.99)return 1.;
 float sum=0.;for(int i=-1;i<2;i++)for(int j=-1;j<2;j++)sum+=step(q.z-.0006,unpackRGBAToDepth(texture2D(dogMap,q.xy+vec2(i,j)*.0031)));return sum/9.;}
-`+T.ShaderChunk.lights_pars_begin.replace('light.color = directionalLight.color;','light.color = directionalLight.color*dogShade()*frankShade();')
+uniform float bikeOn;uniform sampler2D bikeMap;uniform mat4 bikeM;
+float bikeShade(){if(bikeOn<.5)return 1.;vec3 q=(bikeM*vec4(nW,1.)).xyz;if(q.x<.01||q.y<.01||q.z<.01||q.x>.99||q.y>.99||q.z>.99)return 1.;
+float sum=0.;for(int i=-1;i<2;i++)for(int j=-1;j<2;j++)sum+=step(q.z-.00065,unpackRGBAToDepth(texture2D(bikeMap,q.xy+vec2(i,j)*.0014)));return sum/9.;}
+`+T.ShaderChunk.lights_pars_begin.replace('light.color = directionalLight.color;','light.color = directionalLight.color*dogShade()*frankShade()*bikeShade();')
 if(!DOGLIGHT.includes('*dogShade()'))throw Error('dog shadow')
 function lit(m,tag){
 const prev=m.onBeforeCompile;m.customProgramCacheKey=()=>'day'+tag
@@ -6427,7 +6430,7 @@ function route(x0,y0,x1,y1,ok=()=>true){
  return out}
 // ---- what he is doing now. The body (dog-body.js) reads this every frame
 const M={x:HOME.x,y:HOME.y,h:HOME.h,v:0,w:0,clip:'Rest',n:1,down:true,look:0,barks:0,visits:0,roll:'',doing:'rest',CLIP,HOME,SPOTS,free,route}
-let dt=0,px=99,py=0,away=99,cool=3,shy=0,crowd=0,script,next=null,locked=false,visit=null,bag=[],gone=9,here=false,lx=1e9,ly=0,wait=0,last=[]
+let dt=0,px=99,py=0,away=99,cool=3,shy=0,crowd=0,script,next=null,locked=false,visit=null,bag=[],gone=9,here=false,lx=1e9,ly=0,wait=0,last=[],moved=0
 const play=c=>{M.clip=c;M.n++},toYou=()=>Math.atan2(py-M.y,px-M.x),around=()=>visit&&here
 function* hold(t){for(;t>0;t-=dt)yield}
 function* once(c){play(c);yield* hold(CLIP[c]-.03)}
@@ -6444,7 +6447,7 @@ function* go(x,y,{speed=.53,ok=(a,b)=>Math.hypot(a-px,b-py)>1.05,until=()=>false
  yield* up()
  let path=route(M.x,M.y,x,y,ok)||(ok(M.x,M.y)?null:route(M.x,M.y,x,y));if(!path)return false
  const end=path.at(-1);if(Math.hypot(end[0]-M.x,end[1]-M.y)<.08)return true
- let leg=1;const ahead=()=>{                                          // the point 38 cm further along the route
+ let leg=1,seen=moved;const ahead=()=>{                                          // the point 38 cm further along the route
   let a=[M.x,M.y],need=.38;while(leg<path.length-1&&Math.hypot(path[leg][0]-M.x,path[leg][1]-M.y)<.16)leg++
   for(let i=leg;i<path.length;i++){const d=Math.hypot(path[i][0]-a[0],path[i][1]-a[1]);if(d>=need)return [a[0]+(path[i][0]-a[0])*need/d,a[1]+(path[i][1]-a[1])*need/d];need-=d;a=path[i]}return a}
  const left=()=>{let d=0,a=[M.x,M.y];for(let i=leg;i<path.length;i++){d+=Math.hypot(path[i][0]-a[0],path[i][1]-a[1]);a=path[i]}return d}
@@ -6452,6 +6455,7 @@ function* go(x,y,{speed=.53,ok=(a,b)=>Math.hypot(a-px,b-py)>1.05,until=()=>false
  if(Math.abs(wrap(aim()-M.h))>.75){const a=aim();yield* face(()=>a)}
  play('Walk');let arrived=false,t=0,stuck=0
  for(;t<60;t+=dt){
+  if(seen!==moved){seen=moved;const w=route(M.x,M.y,x,y,ok);if(w){path=w;leg=1}}                       // a bicycle was parked or taken away: look for the way again
   const d=left(),e=wrap(aim()-M.h);if(d<.035){arrived=true;break}
   let stop=until();const front=Math.abs(wrap(toYou()-M.h))<1.1&&away<.95;if(front)stuck+=dt;else stuck=0
   let want=stop||front||Math.abs(e)>1.2?0:Math.min(speed,Math.sqrt(2*.5*d)+.03)*Math.max(.42,Math.cos(e))
@@ -6515,7 +6519,7 @@ function step(d,x,y){
  script.next()}
 let wasJunction=true
 start(rnd()<.62?'rest':'wander')
-return Object.assign(M,{away,step,start,force(q){bag.push(q)}})}
+return Object.assign(M,{away,step,start,force(q){bag.push(q)},refresh(){moved++;for(let i=0;i<open.length;i++)open[i]=free(gx(i),gy(i))?1:0}})}
 // ---- end of his mind
 // ---- Taman's body: his model, skeleton, clips, planted paws, shadow and voice ------------------
 async function dogBody(bytes,mind,raised,{size:K=1,sink=0,wide=1,sound='assets/audio/bark.wav.deflate',takes=1,gain=1.5,near:hearNear=2.6,guest=false}={}){
@@ -6621,8 +6625,8 @@ function pose(dt,p){
  place(dt);look(dt,p);paws(dt);fresh=false
  lying+=((mind.down||mind.clip==='LieDown'?1:0)-lying)*(1-Math.exp(-dt*(mind.clip==='Rise'?5:2.6)));if(mind.clip==='Rise')lying+=(0-lying)*(1-Math.exp(-dt*4))}
 function tick(dt,p){                                                      // true when the picture should be drawn again for him
- tune();mind.step(dt,p.x,-p.z)
- const dx=p.x-mind.x,dz=p.z+mind.y,d=Math.hypot(dx,dz);if(d<.46){const k=.46/Math.max(d,.02),X=mind.x+dx*k,Z=-mind.y+dz*k;if(clear(X,Z)){p.x=X;p.z=Z}}      // he is solid: you slide round him
+ tune();const q=solid(p,mind.x,-mind.y);mind.step(dt,q.x,-q.z)
+ const dx=q.x-mind.x,dz=q.z+mind.y,d=Math.hypot(dx,dz);if(d<.46){const k=.46/Math.max(d,.02),X=mind.x+dx*k,Z=-mind.y+dz*k;if(clear(X,Z)){q.x=X;q.z=Z;nudge(q)}}      // he is solid: you slide round him
  near=mind.away<58;if(!near){fresh=true;return false}
  pose(dt,p);if(ringing>0){ringing-=dt;hearFrom(p)}
  const busy=!['Idle','Rest'].includes(mind.clip)||mind.w||LEGS.some(l=>l.step>=0)||(mind.look&&gaze<.97)||(!mind.look&&gaze>.03)
@@ -6846,7 +6850,7 @@ function frankRoute(clear, choose = Math.random) {
     }
     return false;
   }
-  function step(dt,p,dog) {
+  function step(dt,p,dog,bike=null) {
     if(route.done || dt<=0) return;
     if(route.watching>1e-7) {
       route.state='WatchDog';
@@ -6857,15 +6861,23 @@ function frankRoute(clear, choose = Math.random) {
       if(route.watching<1e-7) route.watching=0;
       return;
     }
+    // A bicycle left in his way: he simply walks round it. One with you on it gets the same ten seconds as you on foot.
+    if(bike&&!stops[0].way&&(bike.parked||bike.on&&route.wait>10)){
+      const way=bike.round(route.x,route.z,stops[0].x,stops[0].z);
+      if(way){
+        const end=way[way.length-1];if(end.last){stops[0]={...stops[0],x:end.x,z:end.z};way.pop()}
+        stops.unshift(...way);route.wait=0;route.sidesteps++;
+      }else if(way===false&&bike.parked){route.speed=0;route.state='Blocked';return}
+    }
     let target=stops[0],angle=heading(route,target);
     const dx=Math.sin(angle),dz=Math.cos(angle);
     if(avoid && (dist(p,avoid)>.29 || dist(route,p)>2.3)) avoid=null;
-    if(!avoid && blockedBy(p,dx,dz)) {
+    if(!avoid && !(stops[0].way&&bike?.on) && blockedBy(p,dx,dz)) {
       route.wait+=dt;
       route.speed=0;
       route.state='Blocked';
       turnTo(heading(route,p),dt);
-      if(route.wait<=10+1e-7 || !sidestep(p,dx,dz))return;
+      if(route.wait<=10+1e-7 || bike?.on || !sidestep(p,dx,dz))return;
       target=stops[0];
       angle=heading(route,target);
     }
@@ -6984,21 +6996,21 @@ async function createFrank({T,scene,loader,bytes,dog,clear,raised,shade,light,hi
       b.z+=.061;b.y=.014;
     }
   }
-  function tick(dt,p) {
-
+  function tick(dt,eye) {
+    const p=solid(eye,mind.x,mind.z)
     const dx=p.x-mind.x,dz=p.z-mind.z,d=Math.hypot(dx,dz);
     if(d<.56){
       const X=mind.x+.56*(d>.0001?dx/d:Math.sin(mind.yaw));
       const Z=mind.z+.56*(d>.0001?dz/d:Math.cos(mind.yaw));
-      if(clear(X,Z)){p.x=X;p.z=Z}
+      if(clear(X,Z)){p.x=X;p.z=Z;nudge(p)}
     }
     // Substep long frames so the timer stays in seconds and the turn stays continuous.
     let t=dt;
-    while(t>0){const sub=Math.min(t,1/60);mind.step(sub,p,animal());t-=sub}
+    while(t>0){const sub=Math.min(t,1/60);mind.step(sub,p,animal(),bicycle);t-=sub}
     waited+=dt;frameDistance=d;
     volume.center.set(mind.x,.95,mind.z);
     const moved=(visible || frustum.intersectsSphere(volume)) && waited>=(d>25?.065:d>12?.032:0);
-    if(moved){pose(waited,p);waited=0}
+    if(moved){pose(waited,eye);waited=0}
     return moved;
   }
   function show(){
@@ -7079,7 +7091,24 @@ const bikerPath = (() => {
 function bikerTrip() {
   const path=bikerPath
   const state={...path.at(0),distance:0,speed:4.45,turn:0,foot:0,blocked:false,horns:0,done:false,step}
-  let beepIn=0
+  let beepIn=0,side=0
+  // He swings out round a bicycle left on his line. Returns the wanted offset, and how far along it stands
+  const pass={side:0,at:Infinity}
+  function parked(bike){
+    pass.side=0;pass.at=Infinity
+    if(!bike?.parked)return pass
+    const near=bike.mid();if(Math.hypot(near.x-state.x,near.z-state.z)>9)return pass
+    let lo=9,hi=-9
+    for(let d=-1.7;d<=7;d+=.15){
+      const q=path.at(state.distance+d),s=Math.sin(q.yaw),c=Math.cos(q.yaw)
+      for(let i=0;i<9;i++){const b=bike.mid(-.72+.2075*i),x=b.x-q.x,z=b.z-q.z;if(Math.abs(x*s+z*c)<.13){const l=x*c-z*s;lo=Math.min(lo,l);hi=Math.max(hi,l);if(l<.8&&l>-.8)pass.at=Math.min(pass.at,Math.max(.11,d))}}
+    }
+    if(lo>.82||hi<-.82||lo>hi){pass.at=Infinity;return pass}
+    const free=o=>{for(let d=-1.4;d<=1.4;d+=.35){const q=path.at(state.distance+Math.max(0,pass.at)+d);if(!clear(q.x+o*Math.cos(q.yaw),q.z-o*Math.sin(q.yaw)))return false}return true}
+    const a=hi+.84,b=lo-.84,first=Math.abs(a)<Math.abs(b)?a:b,other=first===a?b:a
+    pass.side=free(first)?first:free(other)?other:NaN
+    return pass
+  }
   function obstacle(p) {
     if(!p || Math.hypot(p.x-state.x,p.z-state.z)>6)return Infinity
     // Look along the upcoming bend, including the front tyre's overhang.
@@ -7091,10 +7120,12 @@ function bikerTrip() {
     }
     return best<(state.blocked?.81:.695) && along>.1 ? along : Infinity
   }
-  function step(dt,player,walker) {
+  function step(dt,player,walker,bike=null) {
     if(state.done)return
-    const gap=obstacle(player)
-    const nearest=Math.min(gap,obstacle(walker))
+    const way=parked(bike),shut=Number.isNaN(way.side),goal=shut?0:way.side
+    let gap=bike?.on?bike.gap(obstacle):obstacle(player)
+    if(shut)gap=Math.min(gap,way.at)
+    const nearest=Math.min(gap,obstacle(walker),!shut&&Math.abs(goal-side)>.3?way.at+.5:Infinity)
     const room=Math.max(0,nearest-1.87)
     const bend=Math.max(0,path.approach-state.distance,state.distance-path.exit)
     const cruising=Math.min(4.45,2.36+.72*bend)
@@ -7111,6 +7142,8 @@ function bikerTrip() {
     state.foot+=((state.speed<.48?1:0)-state.foot)*(1-Math.exp(-9*dt))
     state.distance+=Math.min(room,dt*state.speed)
     Object.assign(state,path.at(state.distance))
+    const over=Math.max(-1,Math.min(1,(goal-side)*2.2))*Math.max(.22,Math.min(1.25,state.speed*.34));side+=over*dt
+    if(side||over){const c=Math.cos(state.yaw),s=Math.sin(state.yaw);state.x+=side*c;state.z-=side*s;state.yaw+=Math.atan2(over,Math.max(1.2,state.speed))}
     state.done=state.distance>=path.end
   }
   return state
@@ -7426,10 +7459,11 @@ async function installBiker({T,bytes,loader,scene,camera,day,raised,clear,hidden
     if(!trip)return false
     elapsed+=dt
     const walker=frank?.body.visible?frank.group.position:null
-    for(let t=dt;t>0;t-=1/60)trip.step(Math.min(t,1/60),player,walker)
+    for(let t=dt;t>0;t-=1/60)trip.step(Math.min(t,1/60),player,walker,bicycle)
     if(trip.done)return end()
     pose(dt,player)
-    separate(player)
+    const point=solid(player,trip.x,trip.z)
+    separate(point);nudge(point)
     return true
   }
   function show(){
@@ -7491,7 +7525,7 @@ await (async()=>{
    ================================================================== */
 const ROCKRIDER={x:-19.23,z:-7.35,y:.105,yaw:-Math.PI/2+.035,steer:.17}
 let rockrider=null
-blocks.push([ROCKRIDER.x-.05,ROCKRIDER.z+.09,0,1,1.14,.60])
+const rockBlock=[ROCKRIDER.x-.05,ROCKRIDER.z+.09,0,1,1.14,.60];blocks.push(rockBlock)
 await (async()=>{
  if(!rockBytes)return
  const {scene}=await new DogLoader().parseAsync(rockBytes,'')
@@ -7582,6 +7616,391 @@ await parkCar(myviBytes,{name:'Perodua Myvi 2012 • Jalan Jiran 2',tag:'Myvi',x
   const o=new T.Mesh(b,m);o.name=name;o.receiveShadow=true;o.castShadow=false;prepareStreet(o);s.add(o)
  }
 }
+/* ==================================================================
+   RIDING - you can ride Rockrider. Seen through your own eyes: bar, hands and front wheel in view.
+     Y (or the button)   get on, get off. He brakes first if you are still rolling
+     W / Up              pedal          S / Down   brake, then push back with the foot
+     A D / Left Right    steer          Space      brake            drag          look round
+   Nothing is stored: after a refresh the bicycle stands in its own spot again.
+   Bicycle frame: x forward, y up, z to its right. yaw 0 points along world +x, as for the parked model.
+   ================================================================== */
+const RIDE={
+ top:15/3.6,                                              // 15 km/h
+ base:1.05,rear:-.432,front:.618,                         // wheelbase, and the axles measured from the bottom bracket
+ nose:.90,tail:-.70,                                      // what other people bump into
+ eye:[-.06,1.535],look:-.38,                               // your eyes, and how far down you look to begin with
+ foot:.096,                                               // leaning on the left foot when standing, 5.5 degrees
+ bar:.53,grip:2.3}                                        // most the bar turns (30 degrees); most sideways push in a bend, m/s2
+let bicycle=null
+
+// Where you are solid for somebody at (x,z): on foot your own spot, on the bicycle the nearest point of its length.
+const solidSpot=V3(0,0,0),solidWas=V3(0,0,0)
+function solid(p,x,z){
+ if(!bicycle?.on)return p
+ bicycle.nearest(x,z,solidSpot);solidSpot.y=p.y;return solidWas.copy(solidSpot),solidSpot
+}
+// They moved that point: carry the bicycle along if there is room
+function nudge(q){if(q===solidSpot)bicycle.shove(q.x-solidWas.x,q.z-solidWas.z)}
+
+await (async()=>{
+ if(!rockrider)return
+ const {root,bike}=rockrider,part=n=>bike.getObjectByName('Rockrider_'+n),lim=(v,a,b)=>Math.max(a,Math.min(b,v)),wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
+ const ease=t=>{t=lim(t,0,1);return t*t*(3-2*t)},near=(dt,k)=>1-Math.exp(-dt*k)
+ const {crown,steerAxis,pullAxis,pull}=bike.userData
+ const levers=pullAxis?[[part('lever_left'),V3(...pullAxis)],[part('lever_right'),V3(-pullAxis[0],-pullAxis[1],pullAxis[2])]]:[]
+ const cables=part('cables');if(cables.isSkinnedMesh||cables.children.length)cables.traverse(o=>{o.frustumCulled=false})
+ // the kickstand folds back along the chainstay
+ const leg=part('kickstand'),down0=V3(...bike.userData.kickstandFoot).sub(leg.position).normalize(),fold=new T.Quaternion().setFromUnitVectors(down0,V3(-.94,-.10,-.24).normalize())
+ rockrider.stand=on=>{on?leg.quaternion.identity():leg.quaternion.copy(fold)}
+ const B={on:false,mode:'parked',x:ROCKRIDER.x,z:ROCKRIDER.z,yaw:ROCKRIDER.yaw,v:0,steer:ROCKRIDER.steer,lean:rockrider.rest,rest:rockrider.rest,pitch:0,squeeze:0,parked:true,get kmh(){return B.v*3.6}}
+ // ---------------------------------------------------------------- your arms
+ const arms=new T.Group();arms.name='Rider / arms';arms.visible=false
+ let A=null
+ await (async()=>{
+  if(!armBytes)return
+  const {scene}=await new DogLoader().parseAsync(armBytes,''),info=scene.getObjectByName('Arms').userData,get=n=>scene.getObjectByName(n)
+  const seen=new Set(),mats=[]
+  scene.traverse(o=>{
+   if(!o.isMesh)return
+   const m=o.material;if(seen.has(m))return;seen.add(m);mats.push(m)
+   if(m.roughnessMap){m.bumpMap=m.roughnessMap;m.bumpScale=1.1;m.roughnessMap=m.metalnessMap=null;m.roughness=.60;for(const q of [m.map,m.bumpMap])q.anisotropy=8}
+   m.envMap=cube.texture;m.envMapIntensity=/watch|nails/.test(m.name)?.9:.5;m.shadowSide=T.DoubleSide
+   lit(m,'')
+  })
+  const names=['Skin','Nails','Watch','Hour','Minute'],pts=[info.shoulder,info.elbow,info.wrist].map(a=>V3(...a))
+  const side=[]
+  for(const right of [false,true]){
+   const m=right?-1:1,rest=pts.map(q=>V3(q.x,q.y,q.z*m)),bones=rest.map((q,i)=>{const b=new T.Bone();b.position.copy(q);arms.add(b);return b})
+   const skeleton=new T.Skeleton(bones,rest.map(q=>new T.Matrix4().makeTranslation(-q.x,-q.y,-q.z)))
+   const meshes=[]
+   for(const n of names){
+    if(right&&/Watch|Hour|Minute/.test(n))continue
+    const src=get(n);if(!src)continue
+    if(n==='Hour'||n==='Minute'){src.position.sub(rest[1]);bones[1].add(src);src.receiveShadow=true;meshes.push(src);continue}
+    const g=right?flip(src.geometry.clone()):src.geometry,o=new T.SkinnedMesh(g,src.material)
+    o.name='Rider / '+(right?'right ':'left ')+n.toLowerCase();o.bind(skeleton,new T.Matrix4());o.frustumCulled=false;o.receiveShadow=true;o.castShadow=false;arms.add(o);meshes.push(o)
+   }
+   side.push({m,rest,bones,morph:meshes.filter(o=>o.morphTargetInfluences&&o.isSkinnedMesh),lu:rest[0].distanceTo(rest[1]),lf:rest[1].distanceTo(rest[2]),pole:V3(info.pole[0],info.pole[1],info.pole[2]*m),d0:rest[1].clone().sub(rest[0]).normalize(),d1:rest[2].clone().sub(rest[1]).normalize()})
+  }
+  const waist=V3(...info.waist),torso=new T.Bone(),shirt=get('Shirt');torso.position.copy(waist);arms.add(torso)
+  if(shirt){
+   const up=[side[0].rest[0],side[1].rest[0]],o=new T.SkinnedMesh(shirt.geometry,shirt.material)
+   o.name='Rider / shirt';o.bind(new T.Skeleton([torso,side[0].bones[0],side[1].bones[0]],[waist,...up].map(q=>new T.Matrix4().makeTranslation(-q.x,-q.y,-q.z))),new T.Matrix4());o.frustumCulled=false;o.receiveShadow=true;arms.add(o)
+  }
+  A={side,waist,torso,hour:get('Hour'),minute:get('Minute'),up:V3(...info.watchUp)}
+  // the right arm is the left one in the mirror
+  function flip(g){
+   const turn=a=>{const z=new T.BufferAttribute(new Float32Array(a.count*3),3);for(let i=0;i<a.count;i++)z.setXYZ(i,a.getX(i),a.getY(i),a.getZ(i));for(let i=0;i<z.count;i++)z.setZ(i,-z.getZ(i));return z}
+   for(const n of ['position','normal'])g.setAttribute(n,turn(g.attributes[n]))
+   for(const n in g.morphAttributes)g.morphAttributes[n]=g.morphAttributes[n].map(turn)
+   const ix=g.index;for(let i=0;i<ix.count;i+=3){const a=ix.getX(i);ix.setX(i,ix.getX(i+1));ix.setX(i+1,a)}
+   return g
+  }
+  bike.add(arms)
+ })().catch(err=>{A=null;console.error('Rider arms',err)})
+ hidden.push(root)                                                   // it moves now, so it is left out of the car reflections
+ // ---------------------------------------------------------------- scratch space: nothing is allocated while riding
+ const qS=new T.Quaternion(),qT=new T.Quaternion(),qR=new T.Quaternion(),axis=V3(...steerAxis).normalize(),C=V3(...(crown||[.44,.711,0])),S=V3(0,0,0),W=V3(0,0,0),E=V3(0,0,0),J=V3(0,0,0),N=V3(0,0,0),F=V3(0,0,0),O=V3(0,0,0),lean_=new T.Euler(),from=V3(0,0,0),to=V3(0,0,0),spot=V3(0,0,0)
+ const shades=root.children.filter(o=>o!==bike)
+ let hF=0,hR=0,bodyY=0,bodyV=0,leanV=0,foot=0,still=0,push=0,crank=.5,roll=.31,acc=0,dive=0,nod=0,effort=0,t=0,fromYaw=0,fromPitch=0,fromFov=58,hands=0,clock=0,wish=false,rides=0,gapAhead=9,fov=0,quiet=0,braking=0,folded=false,auto=0,glance=0,wedged=0,eased=0,loose=false,easy=false,beside_=false,warm=false
+ // ---------------------------------------------------------------- the ground, and what stands on it
+ const ground=(x,z)=>raised(x,-z)
+ const tyre=(d,c,q)=>(ground(B.x+(d+.08)*c,B.z-(d+.08)*q)+ground(B.x+(d-.08)*c,B.z-(d-.08)*q))/2
+ function nearest(x,z,out){const c=Math.cos(B.yaw),q=-Math.sin(B.yaw),d=lim((x-B.x)*c+(z-B.z)*q,RIDE.tail,RIDE.nose);out.x=B.x+d*c;out.z=B.z+d*q}
+ // how deep somebody standing at (a,b), r metres round, would be in a bicycle at (x,z,c,q)
+ const deep=(a,b,r,x,z,c,q)=>{const d=lim((a-x)*c+(b-z)*q,RIDE.tail,RIDE.nose);return Math.max(0,r-Math.hypot(a-x-d*c,b-z-d*q))}
+ function people(x,z,c,q){
+  let s=0,m
+  if(m=dog?.mind)s+=deep(m.x,-m.y,.48,x,z,c,q)
+  if(frank?.body.visible&&(m=frank.mind))s+=deep(m.x,m.z,.58,x,z,c,q)
+  if(m=guard?.mind)s+=deep(m.x,m.z,.58,x,z,c,q)
+  if(m=biker?.trip)for(let i=-1;i<2;i++)s+=deep(m.x+i*.63*Math.sin(m.yaw),m.z+i*.63*Math.cos(m.yaw),.64,x,z,c,q)
+  return s}
+ // 0 where the bicycle fits. Walls and cars already keep a shoulder's width from the walker, so the middle line of the bicycle is
+ // tested; its back end is narrower than your shoulders and may pass closer
+ function tight(x,z,yaw){const c=Math.cos(yaw),q=-Math.sin(yaw);let s=0;for(let d=-.46;d<.67;d+=.28)if((d<0||!easy)&&!clear(x+d*c,z+d*q)&&(d>0||!clear(x+d*c-.2*q,z+d*q+.2*c)&&!clear(x+d*c+.2*q,z+d*q-.2*c)))s+=1;return s+people(x,z,c,q)}
+ // Free road ahead along the bend, up to the distance needed to stop
+ function ahead(){
+  const far=B.v*B.v/11+.35,bend=Math.tan(B.steer)/RIDE.base,c=Math.cos(B.yaw),q=-Math.sin(B.yaw);let a=B.yaw+B.steer,x=B.x+.66*c,z=B.z+.66*q
+  for(let s=0;s<far;s+=.18){a+=bend*.18;x+=.18*Math.cos(a);z-=.18*Math.sin(a);if(!clear(x,z)||people(x-.66*Math.cos(a),z+.66*Math.sin(a),Math.cos(a),-Math.sin(a))>0)return s}
+  return 9}
+ function move(d,turn){                                              // d metres along the wheels, the rear axle leading the way
+  const y1=B.yaw+turn,m=B.yaw+turn/2,rx=B.x+RIDE.rear*Math.cos(B.yaw)+d*Math.cos(m),rz=B.z-RIDE.rear*Math.sin(B.yaw)-d*Math.sin(m)
+  to.set(rx-RIDE.rear*Math.cos(y1),0,rz+RIDE.rear*Math.sin(y1));return y1}
+ function shove(dx,dz){const l=Math.hypot(dx,dz);if(l<1e-6)return;const k=Math.min(1,.12/l);dx*=k;dz*=k
+  if(tight(B.x+dx,B.z+dz,B.yaw)<=tight(B.x,B.z,B.yaw)){B.x+=dx;B.z+=dz;cam.position.x+=dx;cam.position.z+=dz}}
+ // ---------------------------------------------------------------- one small step of the ride, never longer than 1/60 s
+ function step(h,f,d,brake){
+  const go=f>.12?Math.min(1,f):0,back=f<-.12?Math.min(1,-f):0,was=B.v
+  const stopping=brake||back&&B.v>.03||go&&B.v<-.03||wish&&Math.abs(B.v)>0
+  braking=stopping?1:0;if(auto>0)braking=Math.max(braking,auto)
+  if(!stopping&&!B.v&&brake)braking=1
+  B.squeeze+=(braking-B.squeeze)*near(h,braking>B.squeeze?15:10)
+  effort+=((go&&!stopping?go:0)-effort)*near(h,5)
+  let a=0
+  if(B.v>0||go&&!stopping&&B.v>-.03){
+   if(B.v<0)B.v=0
+   const slope=lim((tyre(RIDE.front,Math.cos(B.yaw),Math.sin(B.yaw))-tyre(RIDE.rear,Math.cos(B.yaw),Math.sin(B.yaw)))/RIDE.base,-.2,.2)
+   if(go&&!stopping)a=effort*1.18*(1-.70*B.v/RIDE.top);else a=-(.15+.018*B.v*B.v)
+   a-=8.6*slope;a-=3.5*B.squeeze
+   B.v=lim(B.v+a*h,0,RIDE.top);still=0
+   if(go&&!stopping&&B.v<.25)B.v=Math.max(B.v,.25*effort)            // the first push on the pedal always gets you going
+  }else if(back&&!brake&&!wish&&(B.v<0||still>.42)){                  // the foot pushes, once a second or so
+   push+=h/1.05;const s=Math.max(0,Math.sin(push*6.2832));B.v+=(-(.36+.80*s)*back-B.v)*near(h,7)
+  }else{
+   B.v+=(0-B.v)*near(h,stopping?9:4.5);if(Math.abs(B.v)<.03){B.v=0;still+=h}
+   if(!B.v&&!back)push=0
+  }
+  if(gapAhead<9&&B.v>0){const most=Math.sqrt(11*Math.max(0,gapAhead))+.22;if(B.v>most)B.v=most}
+  acc+=((B.v-was)/h-acc)*near(h,9)
+  // the bar: far over at walking pace, only a little at speed
+  const most=Math.min(RIDE.bar,Math.atan(RIDE.base*RIDE.grip/Math.max(.05,B.v*B.v)),loose&&back?.10:1)
+  B.steer+=(-d*Math.abs(d)**.25*most-B.steer)*near(h,d?(Math.abs(B.v)>1?6:4.2):Math.abs(B.v)>.1?6.5:2.2)
+  if(B.v){
+   easy=loose&&!!back;const m=B.v*h;let turn=m*Math.tan(B.steer)/RIDE.base,y1=move(m,turn),now=-1,bad=tight(to.x,to.z,y1)
+   if(bad&&!(bad<(now=tight(B.x,B.z,B.yaw))-1e-5)){
+    // touching something at a shallow angle: slide along it. Otherwise stop
+    let ok=false
+    for(const k of BENDS){for(let g=0;g<2&&!ok;g++){const w=(g?-1:1)*(B.steer<0?-1:1)*k;y1=move(m*.8,w);if(!tight(to.x,to.z,y1)){ok=true;turn=w;B.v*=1-Math.min(.35,k*3)}}if(ok)break}
+    // hardly moving, with a foot down, you can also shuffle it a little sideways
+    if(!ok&&Math.abs(B.v)<1.3)for(let g=0;g<6&&!ok;g++){
+     const e=(g%2?-1:1)*h*.36,w=g<2?0:(g<4?1:-1)*h*1.2;y1=move(m*.6,w);to.x+=e*Math.sin(B.yaw);to.z+=e*Math.cos(B.yaw);if(!tight(to.x,to.z,y1)){ok=true;turn=w;B.v*=.97}}
+    if(!ok&&back&&(wedged+=h)>.03)loose=true                          // wedged between two things: straight back, the way it came in, always works
+    if(!ok){nod=Math.max(nod,Math.min(1,Math.abs(B.v)/1.6));B.v=0;y1=B.yaw;to.set(B.x,0,B.z);turn=0;still=0}
+   }
+   const gone=Math.hypot(to.x-B.x,to.z-B.z)*Math.sign(B.v||m);yaw+=wrap(y1-B.yaw);B.x=to.x;B.z=to.z;B.yaw=wrap(y1);roll+=gone;B.dist+=Math.abs(gone)
+   if(effort>.05&&B.v>0)crank+=gone/RIDE.crank
+  }
+  easy=false;if(loose&&(!back||(eased+=Math.abs(B.v)*h)>.5)&&!tight(B.x,B.z,B.yaw)){loose=false;wedged=eased=0}     // it stands free again
+  // leaning: into the bend while rolling, on the left foot when standing
+  const down=Math.abs(B.v)<.42&&!(go&&!stopping)||B.v<0;foot+=((down?1:0)-foot)*near(h,down?6:5)
+  const want=foot*(RIDE.foot-(B.v<0?.030+.018*Math.sin(push*6.2832):0))+(B.v>0?Math.atan(B.v*B.v*Math.tan(B.steer)/RIDE.base/9.81):0)+effort*.011*Math.sin(crank)*(1-foot)
+  leanV+=(90*(want-B.lean)-19*leanV)*h;B.lean+=leanV*h
+  nod*=Math.exp(-h*7)
+ }
+ const BENDS=[.012,.03,.06];RIDE.crank=2.35/6.2832*1.0;B.dist=0
+ // ---------------------------------------------------------------- putting the picture together
+ function settle(dt,sharp){                                          // both wheels find their own ground
+  const c=Math.cos(B.yaw),q=Math.sin(B.yaw),k=sharp?1:near(dt,9+9*Math.abs(B.v));hF+=(tyre(RIDE.front,c,q)-hF)*k;hR+=(tyre(RIDE.rear,c,q)-hR)*k
+  B.pitch=Math.atan2(hF-hR,RIDE.base);B.y=hR+(hF-hR)*-RIDE.rear/RIDE.base
+  if(sharp){bodyY=B.y;bodyV=0}else for(let n=Math.ceil(dt*120),h=dt/n;n>0;n--){bodyV+=(230*(B.y-bodyY)-22*bodyV)*h;bodyY+=bodyV*h}
+ }
+ function draw(){
+  root.position.set(B.x,B.y,B.z);root.rotation.set(0,B.yaw,B.pitch,'YZX');rockrider.lean(B.lean);rockrider.steer(B.steer);rockrider.pedal(crank)
+  for(const w of wheels)w.rotation.z=-roll/rockrider.wheelRadius
+  for(const [o,a] of levers)o.quaternion.setFromAxisAngle(a,pull*B.squeeze)
+ }
+ const wheels=[part('front_wheel'),part('rear_wheel')]
+ // where the rider's eyes are, in the world
+ function eyes(out){
+  const push_=B.v<0?Math.sin(push*6.2832):0,x=RIDE.eye[0]-lim(acc,-4,2)*.012*(1-foot*.5)+.018*push_,y=RIDE.eye[1]-.010*Math.max(0,push_)+.005*effort*Math.sin(2*crank),z=.007*effort*Math.sin(crank)*(1-foot)
+  const c=Math.cos(B.yaw),q=Math.sin(B.yaw),l=Math.sin(B.lean),u=Math.cos(B.lean),side=z*u-y*l,p=Math.sin(B.pitch)*.45
+  out.set(B.x+(x-y*p)*c+side*q,bodyY+y*u+z*l+x*p,B.z-(x-y*p)*q+side*c);return out}
+ const rideFov=()=>{const a=cam.aspect;return lim(2*Math.atan(Math.max(.68,.50/Math.max(.4,a)))*57.2958,60,88)}
+ function reach(dt){
+  if(!A)return
+  arms.visible=hands>0;if(!arms.visible)return
+  const e=ease(hands),lift=bodyY-B.y,turn=B.steer
+  qS.setFromAxisAngle(axis,turn)
+  // your body: it turns a little with the bar, and until you sit it is wherever your eyes are
+  O.set(0,0,0);if(B.mode!=='on'){eyes(O);O.subVectors(cam.position,O);O.set(O.x*Math.cos(B.yaw)-O.z*Math.sin(B.yaw),O.y,O.x*Math.sin(B.yaw)+O.z*Math.cos(B.yaw))}
+  O.y+=lift*.9;O.z+=.010*effort*Math.sin(crank);A.torso.quaternion.setFromEuler(lean_.set(0,turn*.42,lim(acc,-4,2)*.012,'YXZ'));A.torso.position.addVectors(A.waist,O)
+  for(const s of A.side){
+   const {rest,bones,m}=s
+   W.copy(rest[2]).sub(C).applyQuaternion(qS).add(C)
+   S.subVectors(rest[0],A.waist).applyQuaternion(A.torso.quaternion).add(A.torso.position)
+   if(e<1){F.set(S.x+.20,S.y-.36,S.z+m*.02);W.lerp(F,1-e)}                  // hands on their way between you and the grips
+   J.subVectors(W,S);let d=J.length();J.divideScalar(d);const far=(s.lu+s.lf)*.992;if(d>far){S.addScaledVector(J,d-far);d=far}
+   const x=(s.lu*s.lu+d*d-s.lf*s.lf)/(2*d),y=Math.sqrt(Math.max(0,s.lu*s.lu-x*x));N.copy(s.pole).addScaledVector(J,-s.pole.dot(J)).normalize()
+   E.copy(S).addScaledVector(J,x).addScaledVector(N,y)
+   bones[0].position.copy(S);bones[0].quaternion.setFromUnitVectors(s.d0,F.subVectors(E,S).normalize())
+   bones[1].position.copy(E);bones[1].quaternion.setFromUnitVectors(s.d1,F.subVectors(W,E).normalize())
+   bones[2].position.copy(W);bones[2].quaternion.copy(qS)
+   for(const o of s.morph){o.morphTargetInfluences[0]=B.squeeze*e;o.morphTargetInfluences[1]=1-e}
+  }
+  if(A.hour){A.hour.quaternion.setFromAxisAngle(A.up,-(day.hour%12)/12*6.2832);A.minute.quaternion.setFromAxisAngle(A.up,-(day.hour%1)*6.2832)}
+ }
+ // Just before the picture is drawn: the view tips with the bicycle, a little less than the bicycle itself
+ function show(){
+  if(B.mode==='parked'){                                             // left somewhere: its shadow stays, and is drawn again only when the sun has moved
+   if(!B.moved)return
+   const by=(cam.position.x-B.x)**2+(cam.position.z-B.z)**2<900
+   if(by&&key.intensity>.02&&(!inked||F.subVectors(key.position,key.target.position).normalize().distanceToSquared(sunWas)>1e-5))shadow()
+   else U.bikeOn.value=by&&key.intensity>.02?1:0
+   return}
+  const k=B.mode==='on'?1:B.mode==='mount'?ease(t):1-ease(t),tip=(foot*.80+(1-foot)*.50)*B.lean*k,down=(B.pitch*.35+lim(acc,-4,2)*.0075-nod*.05+(B.v<0?.006*Math.sin(push*6.2832):0))*k
+  F.set(Math.cos(B.yaw),0,-Math.sin(B.yaw));cam.quaternion.premultiply(qT.setFromAxisAngle(F,-tip));F.set(Math.sin(B.yaw),0,Math.cos(B.yaw));cam.quaternion.premultiply(qT.setFromAxisAngle(F,down))
+  legwork();shadow()
+  const dark=day.dark;for(const o of shades)o.material.color.setHex(0x060709).multiplyScalar(1-.8*dark)
+ }
+ // ---------------------------------------------------------------- a moving sun shadow for bicycle and rider, like the dog's
+ // You are only seen in it: a plain figure that no camera draws, with legs that go round with the pedals
+ const figure=new T.Group(),limb=new T.CylinderGeometry(.052,.044,1,8),round_=new T.SphereGeometry(1,12,8),dull=new T.MeshBasicMaterial(),UP=V3(0,1,0);figure.name='Rider / shadow only'
+ const shape=(g,...p)=>{const o=new T.Mesh(g,dull);o.name='Rider shadow';o.position.set(...p);o.frustumCulled=false;figure.add(o);return o}
+ if(!A){const o=shape(round_,-.17,1.16,0);o.scale.set(.115,.27,.185);o.rotation.z=-.20}
+ shape(round_,-.05,1.545,0).scale.set(.095,.12,.08);shape(limb,-.10,1.40,0).scale.y=.12
+ const legs=[1,-1].map(m=>({m,thigh:shape(limb,0,0,0),shin:shape(limb,0,0,0),foot:shape(round_,0,0,0)}));for(const l of legs){l.thigh.scale.set(1.35,.43,1.35);l.shin.scale.set(1,.43,1);l.foot.scale.set(.125,.035,.045)}
+ bike.add(figure);figure.traverse(o=>o.layers.set(20));figure.visible=false
+ for(const o of [bike,arms])o.traverse(q=>{if(q.isMesh)q.layers.enable(20)})
+ const size=phone||eco?512:1024,sunMap=new T.WebGLRenderTarget(size,size,{magFilter:T.NearestFilter,minFilter:T.NearestFilter}),lens=new T.OrthographicCamera(-1.36,1.36,1.36,-1.36,.1,14),ink=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.BackSide}),oldColor=new T.Color(),half=new T.Matrix4().set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1)
+ const sunWas=V3(0,0,0);let inked=false
+ lens.layers.set(20);U.bikeMap.value=sunMap.texture
+ function legwork(){
+  for(const {m,thigh,shin,foot:shoe} of legs){
+   const a=crank+(m<0?Math.PI:0),g=m<0?ease(foot):0                    // right foot on its pedal, left one on the ground when you stand
+   W.set(.165*Math.cos(a)*(1-g)+.03*g-.02,(.292-.165*Math.sin(a)+.045)*(1-g)+.05*g,m*(.125*(1-g)+.27*g));S.set(-.17,.97,m*.085)
+   if(B.v<0&&m<0)W.x+=.10*Math.sin(push*6.2832)
+   J.subVectors(W,S);const d=Math.min(.855,J.length());J.normalize();const y=Math.sqrt(Math.max(0,.1849-d*d/4));N.set(J.y>0?1:-J.y,J.x,0).normalize()
+   E.copy(S).addScaledVector(J,d/2).addScaledVector(N,y)
+   thigh.position.addVectors(S,E).multiplyScalar(.5);thigh.quaternion.setFromUnitVectors(UP,F.subVectors(S,E).normalize())
+   W.copy(S).addScaledVector(J,d);shin.position.addVectors(E,W).multiplyScalar(.5);shin.quaternion.setFromUnitVectors(UP,F.subVectors(E,W).normalize());shoe.position.copy(W);shoe.position.x+=.06}}
+ function shadow(){
+  const on=key.intensity>.02;U.bikeOn.value=on?1:0;if(!on)return
+  F.subVectors(key.position,key.target.position).normalize();E.set(B.x+.08*Math.cos(B.yaw),B.y+.82,B.z-.08*Math.sin(B.yaw))
+  lens.position.copy(E).addScaledVector(F,2.6);lens.up.set(Math.abs(F.y)>.98?1:0,Math.abs(F.y)>.98?0:1,0);lens.lookAt(E);lens.updateMatrixWorld()
+  U.bikeM.value.copy(half).multiply(lens.projectionMatrix).multiply(lens.matrixWorldInverse)
+  sunWas.copy(F);inked=true
+  const back=r.getRenderTarget(),a=r.getClearAlpha(),prior=s.overrideMaterial;r.getClearColor(oldColor);s.overrideMaterial=ink;r.setRenderTarget(sunMap);r.setClearColor(0xffffff,1);r.clear();r.render(s,lens);s.overrideMaterial=prior;r.setRenderTarget(back);r.setClearColor(oldColor,a)}
+ // ---------------------------------------------------------------- quiet sounds: tyres, the tick of the freewheel, brake pads on the rim
+ let hum=null,made=null
+ function tune(){
+  const q=day.audio;if(!q||hum)return
+  const {c,out}=q
+  if(!made){
+   const n=c.sampleRate,noise=c.createBuffer(1,n*2,n),d=noise.getChannelData(0);let b=0;for(let i=0;i<d.length;i++){b=.86*b+.14*(Math.random()*2-1);d[i]=b*2.4}
+   for(let i=0;i<2000;i++)d[i]=d[i]*i/2000+d[d.length-2000+i]*(1-i/2000)
+   const ticks=c.createBuffer(1,n/2,n),e=ticks.getChannelData(0);for(let k=0;k<12;k++){const at=Math.round(k*n/24),g=.75+.25*Math.random();for(let i=0;i<n*.012;i++){const t=i/n;e[at+i]+=g*Math.exp(-t*620)*(Math.sin(t*6.2832*2900)+.5*Math.sin(t*6.2832*4700+1))}}
+   made={noise,ticks}}
+  const loop=(buffer,type,f,Q)=>{const o=c.createBufferSource(),w=c.createBiquadFilter(),g=c.createGain();o.buffer=buffer;o.loop=true;w.type=type;w.frequency.value=f;w.Q.value=Q;g.gain.value=0;o.connect(w).connect(g).connect(out);o.start();return {o,w,g}}
+  hum={c,tyre:loop(made.noise,'bandpass',620,.6),wheel:loop(made.ticks,'highpass',900,.5),pads:loop(made.noise,'bandpass',2300,1.8)}}
+ function hearRide(){
+  if(!hum){tune();if(!hum)return}
+  const t=hum.c.currentTime,v=Math.abs(B.v)/RIDE.top
+  hum.tyre.g.gain.setTargetAtTime(.075*v,t,.08);hum.tyre.w.frequency.setTargetAtTime(420+460*v,t,.1)
+  hum.wheel.g.gain.setTargetAtTime(B.v>.35&&effort<.06?.028:0,t,.05);hum.wheel.o.playbackRate.setTargetAtTime(Math.max(.4,1.65*v),t,.06)
+  hum.pads.g.gain.setTargetAtTime(B.squeeze>.1&&v>.02?.085*B.squeeze*Math.min(1,v*2.5):0,t,.05)}
+ function hush(){if(!hum)return;const t=hum.c.currentTime;for(const k of ['tyre','wheel','pads']){hum[k].g.gain.setTargetAtTime(0,t,.04);hum[k].o.stop(t+.3)}hum=null}
+ function clack(){                                                   // the kickstand
+  const q=day.audio;if(!q||day.muted||!made)return
+  const {c,out}=q,t=c.currentTime+.01;for(const [at,v] of [[0,.10],[.07,.06]]){const o=c.createBufferSource(),w=c.createBiquadFilter(),g=c.createGain();o.buffer=made.noise;w.type='bandpass';w.frequency.value=1500;w.Q.value=3;g.gain.setValueAtTime(0,t+at);g.gain.linearRampToValueAtTime(v,t+at+.003);g.gain.exponentialRampToValueAtTime(.0005,t+at+.06);o.connect(w).connect(g).connect(out);o.start(t+at,Math.random());o.stop(t+at+.08)}}
+ // ---------------------------------------------------------------- the block that keeps walkers and the dog out of a parked bicycle
+ function stand(){                                                   // put it down where it is
+  const c=Math.cos(B.yaw),q=Math.sin(B.yaw),l=-.05
+  rockBlock.splice(0,6,B.x+.093*c+l*q,B.z-.093*q+l*c,c,q,1.14,.60);B.parked=true
+  // the foot of the stand meets the ground on its own side
+  const x=B.x-.05*c,z=B.z+.05*q,side=ground(x-.21*q,z-.21*c)-ground(x,z);B.rest=lim(rockrider.rest-Math.atan2(side,.21),.05,.24)
+  dog?.mind?.refresh?.()}
+ const lift=()=>{rockBlock[4]=rockBlock[5]=-9;B.parked=false;dog?.mind?.refresh?.()}
+ function moving(on){                                                // once it has moved it has its own small shadow, and leaves the big, seldom drawn one
+  root.traverse(o=>{o.matrixAutoUpdate=on;o.updateMatrix();if(!B.moved)o.castShadow=false});root.updateMatrixWorld(true);if(!B.moved){B.moved=true;key.shadow.needsUpdate=true}}
+ // ---------------------------------------------------------------- getting on and off
+ const distance=p=>{const c=Math.cos(B.yaw),q=-Math.sin(B.yaw),d=lim((p.x-B.x)*c+(p.z-B.z)*q,-.60,.80);return Math.hypot(p.x-B.x-d*c,p.z-B.z-d*q)}
+ function mount(){
+  if(B.mode!=='parked'||distance(cam.position)>1.45||Math.abs(cam.position.y-B.y0-1.6)>.9)return false
+  B.mode='mount';B.on=true;t=0;wish=false;lift();moving(true);figure.visible=true;still=0;foot=1;B.v=0;wedged=eased=0;loose=false;leanV=0;push=0;effort=0;acc=0;nod=0;auto=0;gapAhead=9
+  from.copy(cam.position);fromYaw=wrap(yaw-(B.yaw-Math.PI/2));fromPitch=pitch;fromFov=cam.fov;current=-1;settle(0,true);return true}
+ // a free place beside it: left first, as you would, then right, then behind
+ function beside(){
+  const c=Math.cos(B.yaw),q=Math.sin(B.yaw)
+  for(const [f,l] of [[-.15,-.74],[-.15,.74],[-.5,-.74],[-.5,.74],[.3,-.76],[.3,.76],[-1.25,0],[1.45,0],[-.15,-1],[-.15,1],[-1.6,0],[1.8,0],[-1.4,-.5],[-1.4,.5]]){
+   const x=B.x+f*c+l*q,z=B.z-f*q+l*c;let ok=clear(x,z)
+   for(let k=1;k<5&&ok;k++){const w=k/5;ok=open(B.x+(f*w)*c+(l*w)*q,B.z-(f*w)*q+(l*w)*c)}      // no stepping through a wall
+   if(ok&&dog?.mind&&Math.hypot(x-dog.mind.x,z+dog.mind.y)<.5)ok=false
+   for(const m of [frank?.body.visible?frank.mind:null,guard?.mind,biker?.trip])if(ok&&m&&Math.hypot(x-m.x,z-m.z)<.62)ok=false
+   if(ok)return spot.set(x,1.676+ground(x,z),z)}
+  return null}
+ const open=(x,z)=>{const a=rockBlock[4],b=rockBlock[5];rockBlock[4]=rockBlock[5]=-9;const ok=clear(x,z);rockBlock[4]=a;rockBlock[5]=b;return ok}
+ function dismount(){
+  if(B.mode!=='on')return
+  if(B.v){wish=true;return}
+  wish=false;stand();if(!beside()){lift();return}
+  B.mode='off';t=0;from.copy(cam.position);fromPitch=pitch;fromFov=cam.fov;fromYaw=yaw
+  // looking ahead anyway? Then you glance at it as you step away
+  const side=(spot.x-B.x)*Math.sin(B.yaw)+(spot.z-B.z)*Math.cos(B.yaw);glance=Math.abs(wrap(yaw-B.yaw+Math.PI/2))<.6&&Math.abs(side)>.4?.62*Math.sign(side):0}
+ function finish(){B.mode='parked';B.on=false;B.v=0;hands=0;arms.visible=false;B.squeeze=0;foot=0;B.lean=B.rest;B.steer=ROCKRIDER.steer;rockrider.stand(true);folded=false;figure.visible=inked=false;hush();settle(0,true);B.y0=B.y;draw();moving(false)}
+ function leave(){                                                   // at once, for the viewpoints and Reset: it stays where you were
+  if(B.mode==='parked')return
+  if(!B.parked)stand();finish();pitch=Math.max(pitch,-.2);prompt(0)}
+ B.y0=ROCKRIDER.y
+ // ---------------------------------------------------------------- a quiet prompt, and a brake for the thumb
+ const css=document.createElement('style');css.textContent='#ride{position:absolute;z-index:2;left:50%;bottom:24px;transform:translateX(-50%);background:#111614b8;border:1px solid #ffffff48;border-radius:6px;padding:9px 14px;margin:0;font-size:12px;white-space:nowrap;transition:opacity .4s}#ride.up{bottom:158px}#ride.soft{opacity:.5}#ride.side,#ride.side.up{left:auto;right:20px;transform:none;bottom:48px}#rideHint{position:absolute;z-index:2;left:50%;top:22px;transform:translateX(-50%);font-size:12px;color:#fffd;background:#131512a0;border-radius:6px;padding:7px 12px;white-space:nowrap;pointer-events:none;transition:opacity .8s}#brake{position:absolute;z-index:2;right:10px;bottom:46px;width:78px;height:50px;margin:0;border:1px solid #ffffff48;border-radius:7px;background:#111614af;font-size:11px;letter-spacing:1px;color:#f6d8a3;touch-action:none}#brake.down{background:#c5934e;color:#000}@media(max-width:720px){#ride,#ride.up,#ride.side,#ride.side.up{bottom:50px;left:calc(50% + 28px);right:auto;transform:translateX(-50%)}#rideHint{top:16px;white-space:normal;width:88vw;text-align:center}}@media(max-height:490px){#ride,#ride.up,#ride.side,#ride.side.up{left:50%;right:auto;transform:translateX(-50%);bottom:12px}}'
+ document.head.append(css)
+ const make=(id,tag)=>{const o=document.createElement(tag);o.id=id;o.hidden=true;document.body.append(o);return o}
+ const ask=make('ride','button'),hint=make('rideHint','div'),brakeB=make('brake','button')
+ ask.innerHTML='<kbd>Y</kbd><span></span>';brakeB.textContent='BRAKE';brakeB.setAttribute('aria-label','Brake')
+ hint.textContent=phone?'↑ pedal　·　↓ brake, hold to push back　·　← → steer':'W pedal　·　S brake, hold to push back　·　A D steer　·　Space brake'
+ const act=()=>{if(B.mode==='parked')mount();else dismount()}
+ ask.onclick=()=>{act();focusGame()}
+ brakeB.onpointerdown=e=>{e.preventDefault();focusGame();brakeB.setPointerCapture(e.pointerId);brakeB.classList.add('down');press('Space')}
+ brakeB.onpointerup=brakeB.onpointercancel=brakeB.onlostpointercapture=()=>{release('Space');brakeB.classList.remove('down')}
+ window.addEventListener('keydown',e=>{
+  if(e.metaKey||e.ctrlKey||e.altKey)return
+  if(e.code==='KeyY'||e.key==='y'||e.key==='Y'){if(!e.repeat&&(B.on||beside_)){e.preventDefault();act();focusGame()}}
+  if(e.code==='Space'&&B.on){e.preventDefault();if(!e.repeat)press('Space')}
+ },true)
+ let said=-1
+ function prompt(n){                                                 // 0 nothing, 1 get on, 2 get off, 3 get off but rolling
+  const up=mode===1,code=mode===-1?0:n,now=code*2+(up?1:0);if(now===said)return;said=now
+  ask.hidden=!code;ask.lastChild.textContent=code>1?'　Get off':'　Ride bicycle';ask.classList.toggle('soft',code===3);ask.classList.toggle('up',up);ask.classList.toggle('side',code>1);brakeB.hidden=!(phone&&code>1);if(!code)hint.hidden=true}
+ // ---------------------------------------------------------------- every frame. Returns 0 on foot, 1 riding, 2 riding and the picture changes
+ function tick(dt,k,p){
+  if(B.mode==='parked'){
+   const l=distance(p);beside_=l<1.35&&Math.abs(p.y-B.y0-1.6)<.9
+   if(l<9&&!warm){warm=true;arms.visible=true;try{r.compile(root,cam,s)}catch(e){}arms.visible=false}       // the arms' materials are made ready before you get on
+   prompt(beside_?1:0);return 0}
+  clock+=dt;if(clock>7&&!hint.hidden){hint.style.opacity=0;if(clock>8){hint.hidden=true;hint.style.opacity=''}}
+  if(B.mode==='mount'){
+   t=Math.min(1,t+dt/1.0);const e=ease(t),s=ease((t-.15)/.7)
+   B.lean+=(RIDE.foot-B.lean)*near(dt,5);B.steer+=(0-B.steer)*near(dt,5);if(t>.5&&!folded){folded=true;rockrider.stand(false);clack()}
+   hands=lim((t-.52)/.48,0,1);settle(dt);eyes(to);p.lerpVectors(from,to,e);p.y+=.05*Math.sin(Math.PI*s)
+   yaw=B.yaw-Math.PI/2+fromYaw*(1-e);pitch=fromPitch+(RIDE.look-fromPitch)*e;cam.fov=fromFov+(rideFov()-fromFov)*e;adjust();fov=cam.fov
+   if(t>=1){B.mode='on';hands=1;foot=1;prompt(2);hint.hidden=++rides>2||mode===-1;hint.style.opacity='';clock=0}else prompt(0)
+   draw();reach(dt);return 2}
+  if(B.mode==='off'){
+   t=Math.min(1,t+dt/.85);const e=ease(t);hands=lim(1-t/.32,0,1);if(t>.12&&folded){folded=false;rockrider.stand(true);clack()}
+   B.lean+=(B.rest-B.lean)*near(dt,9);B.steer+=(ROCKRIDER.steer-B.steer)*near(dt,7);B.squeeze*=Math.exp(-dt*9);settle(dt)
+   p.lerpVectors(from,spot,e);p.y+=.07*Math.sin(Math.PI*e);yaw=fromYaw+glance*e;{const w=glance?-.30:Math.max(-.12,fromPitch);pitch=fromPitch+(w-fromPitch)*e}cam.fov=fromFov+(58-fromFov)*e;adjust()
+   draw();reach(dt);prompt(0);if(t>=1){finish();p.copy(spot);dist=0}
+   return 2}
+  const f=lim(k('KeyW')+k('ArrowUp')-k('KeyS')-k('ArrowDown')+(joystick?.[4]||0),-1,1),d=lim(k('KeyD')+k('ArrowRight')-k('KeyA')-k('ArrowLeft')+(joystick?.[3]||0),-1,1),brake=k('Space')
+  const busy=f||Math.abs(d)>.02||brake||B.v
+  gapAhead=B.v>.7?ahead():9;auto=gapAhead<9&&B.v*B.v>11*gapAhead*.7?.8:0
+  if(wish&&(f>.12))wish=false                                        // pedalling on: you changed your mind
+  if(dt>0)for(let n=Math.max(1,Math.ceil(dt*60-.01)),h=dt/n;n>0;n--)step(h,f,d,brake)
+  settle(dt);eyes(p);hearRide()
+  // the view stays yours, within what a neck can do; close to straight ahead it comes to rest there
+  const ahead_=B.yaw-Math.PI/2;let o=wrap(yaw-ahead_);if(!drag&&Math.abs(o)<.12&&B.v>.8)o*=Math.exp(-dt*1.6);yaw=ahead_+lim(o,-2.05,2.05);pitch=Math.max(-1.05+.16*Math.min(1,Math.abs(o)),pitch)
+  const want=rideFov();if(Math.abs(cam.fov-want)>.05){cam.fov=want;adjust()}
+  hands=1;draw();reach(dt);prompt(B.v?3:2)
+  if(wish&&!B.v)dismount()
+  quiet=busy||Math.abs(leanV)>.002||Math.abs(bodyV)>.002||Math.abs(acc)>.02||B.squeeze>.004||Math.abs(B.steer)>.004?0:quiet+dt
+  return quiet<.3?2:1}
+ // ---------------------------------------------------------------- what the others need to know
+ const mid=(l=.10)=>{J.set(B.x+l*Math.cos(B.yaw),0,B.z-l*Math.sin(B.yaw));return J}
+ // Corners to walk by when the straight way from a to b runs into it. null: nothing in the way yet; false: no way round
+ function round(ax,az,bx,bz){
+  const m=mid(),cx=m.x,cz=m.z,c=Math.cos(B.yaw),q=Math.sin(B.yaw),L=1.40,H=.68
+  const u0=(ax-cx)*c-(az-cz)*q,v0=(ax-cx)*q+(az-cz)*c,u1=(bx-cx)*c-(bz-cz)*q,v1=(bx-cx)*q+(bz-cz)*c,du=u1-u0,dv=v1-v0,len=Math.hypot(du,dv);if(len<.02)return null
+  let a=0,b=1;for(const [o,g,w] of [[u0,du,L-.06],[v0,dv,H-.06]]){if(Math.abs(g)<1e-9){if(Math.abs(o)>w)return null;continue}const x=(-w-o)/g,y=(w-o)/g;a=Math.max(a,Math.min(x,y));b=Math.min(b,Math.max(x,y))}
+  if(a>=b||a*len>2.2)return null
+  const ways=[1,-1].map(s=>{const list=[[L,H],[L,-H],[-L,H],[-L,-H]].map(([u,v])=>({u,v,s:((v-v0)*du-(u-u0)*dv)/len,k:((u-u0)*du+(v-v0)*dv)/len})).filter(o=>o.s*s>0).sort((x,y)=>x.k-y.k);return {list,far:Math.max(0,...list.map(o=>Math.abs(o.s)))}}).sort((x,y)=>x.far-y.far)
+  for(const {list} of ways){
+   if(!list.length)continue
+   const pts=list.filter(o=>o.k>-.3&&o.k<len+.3).map(o=>({x:cx+o.u*c+o.v*q,z:cz-o.u*q+o.v*c,way:true}));if(!pts.length)continue
+   let ok=true,p0={x:ax,z:az};for(const p of pts){for(let i=1;i<=6&&ok;i++)ok=i<3&&p0.x===ax||clear(p0.x+(p.x-p0.x)*i/6,p0.z+(p.z-p0.z)*i/6);p0=p}
+   if(ok){const end=pts.at(-1);if(Math.abs(u1)<L-.06&&Math.abs(v1)<H-.06)end.last=true;return pts}}
+  return false}
+ // does the straight line between two places cross the parked bicycle?
+ function cuts(ax,az,bx,bz){
+  if(!B.parked)return false
+  const n=Math.ceil(Math.hypot(bx-ax,bz-az)/.12)+1;for(let i=1;i<=n;i++)if(deep(ax+(bx-ax)*i/n,az+(bz-az)*i/n,.5,B.x,B.z,Math.cos(B.yaw),-Math.sin(B.yaw))>0)return true
+  return false}
+ // the same look along the motorcyclist's way for five points of the bicycle
+ function gap(look){let g=Infinity;for(let i=0;i<5;i++){const m=mid(RIDE.tail+(RIDE.nose-RIDE.tail)*i/4);g=Math.min(g,look(m))}return g}
+ bicycle=Object.assign(B,{tick,show,mount,dismount,leave,nearest,shove,round,cuts,gap,mid})
+ // for the tests
+ Object.assign(B,{arms,root,tight,beside,distance,ask,hint,brakeB});for(const [n,f] of Object.entries({hands:()=>hands,foot:()=>foot,loose:()=>loose,sounding:()=>!!hum}))Object.defineProperty(B,n,{get:f})
+})().catch(err=>{console.error('Riding',err)})
 /* The security guard at the Jalan Jiran 2 checkpoint.
    guardMind holds his movements only (no three.js), so verifyGuard.cjs can run days of it. */
 const GUARD = {
@@ -7601,7 +8020,7 @@ const GUARD = {
 }
 function guardMind(random=Math.random) {
   const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)), clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
-  const spots=GUARD.spots, near=(a,b)=>GUARD.paths.some(([p,q])=>p===a&&q===b||p===b&&q===a);
+  const spots=GUARD.spots, near=(a,b)=>GUARD.paths.some(([p,q])=>p===a&&q===b||p===b&&q===a)&&!m.bike?.cuts(...spots[a],...spots[b]);
   const SPEED=.94, FRONT=['door','front','road','lane'];
   const m={x:spots.front[0],z:spots.front[1],yaw:Math.PI/2,state:'AtEase',speed:0,distance:0,turning:0,
     alert:false,gaze:0,look:0,tilt:0,smile:0,waving:0,waves:0,quota:2+Math.floor(random()*2),spot:'front',route:[],step};
@@ -7631,7 +8050,7 @@ function guardMind(random=Math.random) {
     m.yaw=wrap(m.yaw+t);return Math.abs(t);
   }
   function newDay(){m.waves=0;m.quota=2+Math.floor(random()*2);today=0}
-  function step(dt,p,hour=12,view=null){
+  function step(dt,p,hour=12,view=null,body=p){
     if(dt<=0)return;
     if(last!==null&&hour<last-1)newDay();
     last=hour;
@@ -7666,10 +8085,17 @@ function guardMind(random=Math.random) {
 
     // ---- feet
     let turned=0;
+    if(m.route.length&&m.bike?.parked){                                           // a bicycle left across his path: back to where he came from
+      const [x,z]=spots[m.route[0]];
+      if(m.bike.cuts(m.x,m.z,x,z)){
+        const home=spots[m.spot];m.speed=0;
+        m.route=m.route[0]!==m.spot&&!m.bike.cuts(m.x,m.z,home[0],home[1])?[m.spot]:[];dwell=6+random()*8;face=outlook(m.spot);
+      }
+    }
     if(m.waving<=0&&m.route.length){
       const n=m.route[0],[x,z]=spots[n],ax=x-m.x,az=z-m.z,left=Math.hypot(ax,az),angle=Math.atan2(ax,az),end=m.route.length===1;
       const diff=Math.abs(wrap(angle-m.yaw));
-      const blocked=d<.98&&Math.abs(wrap(bearing-angle))<.95;                      // someone standing in his way: wait, politely
+      const blocked=Math.hypot(body.x-m.x,body.z-m.z)<.98&&Math.abs(wrap(Math.atan2(body.x-m.x,body.z-m.z)-angle))<.95;                      // someone standing in his way: wait, politely
       turned=turnTo(angle,dt,diff>1?3.1:2.5);
       const want=blocked?0:SPEED*clamp(1-(diff-.25)/.8,0,1)*(end?clamp(left/.45,.32,1):1);
       m.speed+=clamp(want-m.speed,-3.2*dt,1.9*dt);
@@ -7785,8 +8211,8 @@ async function createGuard({T,scene,loader,bytes,day,clear,shade,light,hidden,ca
     ambient.position.y=.012;
   }
   const looking=new T.Vector3();
-  function tick(dt,p){
-    const dx=p.x-mind.x,dz=p.z-mind.z,d=Math.hypot(dx,dz);
+  function tick(dt,eye){
+    const p=solid(eye,mind.x,mind.z),dx=p.x-mind.x,dz=p.z-mind.z,d=Math.hypot(dx,dz);
     if(d<.56){
       const X=mind.x+.56*(d>.0001?dx/d:Math.sin(mind.yaw)),Z=mind.z+.56*(d>.0001?dz/d:Math.cos(mind.yaw));
       if(clear(X,Z)){p.x=X;p.z=Z}
@@ -7796,15 +8222,15 @@ async function createGuard({T,scene,loader,bytes,day,clear,shade,light,hidden,ca
         if(clear(x,z)){p.x=x;p.z=z;break}
       }
     }
-    held={x:p.x,z:p.z};
-    camera.getWorldDirection(looking);
-    let t=dt;while(t>0){const sub=Math.min(t,1/60);mind.step(sub,p,day.hour,looking);t-=sub}
+    nudge(p);held={x:p.x,z:p.z};mind.bike=bicycle;
+    camera.getWorldDirection(looking);if(bicycle?.on){looking.y=0;looking.normalize()}      // a cyclist looks lower, and still sees him
+    let t=dt;while(t>0){const sub=Math.min(t,1/60);mind.step(sub,eye,day.hour,looking,p);t-=sub}
     waited+=dt;
     volume.center.set(mind.x,GUARD.ground(mind.x,mind.z)+.93,mind.z);
     // Far off and only standing about, he is refreshed gently to spare the battery.
     const busy=mind.state==='Walk'||mind.turning>.05,every=d>40?(busy?.1:.4):d>25?(busy?.065:.16):d>12?.032:0;
     const moved=visible&&waited>=every;
-    if(moved){pose(waited,p);waited=0}
+    if(moved){pose(waited,eye);waited=0}
     return moved;
   }
   function show(){
@@ -7868,7 +8294,7 @@ function safeSpot(x,z){
  return [0,0]
 }
 function adjust(){let t=Math.tan(cam.fov*Math.PI/360);uniforms.fov.value.set(t*cam.aspect,t);cam.updateProjectionMatrix();dirty=true}
-function view(i){let [x,y,z,a,b,f]=views[i];current=i;cam.fov=2*Math.atan(Math.tan(f*Math.PI/360)*Math.max(1,1.77778/Math.max(.95,cam.aspect)))*180/Math.PI;[x,z]=safeSpot(x,z);cam.position.set(x,y,z);yaw=a;if(typeof document!=='undefined')document.getElementById('outside').hidden=i!==11;pitch=b;adjust()}
+function view(i){bicycle?.leave();let [x,y,z,a,b,f]=views[i];current=i;cam.fov=2*Math.atan(Math.tan(f*Math.PI/360)*Math.max(1,1.77778/Math.max(.95,cam.aspect)))*180/Math.PI;[x,z]=safeSpot(x,z);cam.position.set(x,y,z);yaw=a;if(typeof document!=='undefined')document.getElementById('outside').hidden=i!==11;pitch=b;adjust()}
 // Eco targets a 30 Hz walking cadence and avoids rendering the whole
 // display at Retina density. Full uses the original desktop settings.
 const quality = document.getElementById('quality')
@@ -8031,12 +8457,13 @@ function frame(t){
 const frankDt=frankTime==null?0:Math.max(0,Math.min(.35,(t-frankTime)/1000))
 frankTime=t
 let dt=Math.min(.064,(t-last)/1000),k=a=>(keys[a]||held.has(a))?1:0,p=cam.position;last=t
-if(!clear(p.x,p.z)){const [x,z]=safeSpot(p.x,p.z);p.x=x;p.z=z;dirty=true}
-let spin=k('ArrowLeft')-k('ArrowRight');yaw+=spin*dt*1.59
-let f=k('KeyW')-k('KeyS')+k('ArrowUp')-k('ArrowDown')+(joystick?.[4]||0),d=k('KeyD')-k('KeyA')+(joystick?.[3]||0),v=dt*((k('ShiftLeft')||k('ShiftRight'))?4.84:2.32)/Math.max(1,Math.hypot(f,d))
+const riding=bicycle?.tick(dt,k,p)||0;if(riding>1)dirty=true
+if(!riding&&!clear(p.x,p.z)){const [x,z]=safeSpot(p.x,p.z);p.x=x;p.z=z;dirty=true}
+let spin=riding?0:k('ArrowLeft')-k('ArrowRight');yaw+=spin*dt*1.59
+let f=riding?0:k('KeyW')-k('KeyS')+k('ArrowUp')-k('ArrowDown')+(joystick?.[4]||0),d=riding?0:k('KeyD')-k('KeyA')+(joystick?.[3]||0),v=dt*((k('ShiftLeft')||k('ShiftRight'))?4.84:2.32)/Math.max(1,Math.hypot(f,d))
 if(f||d){dist+=v*Math.hypot(f,d);if(current>=0){cam.fov=58;adjust();current=-1}let x=p.x+v*(d*Math.cos(yaw)-f*Math.sin(yaw)),z=p.z-v*(f*Math.cos(yaw)+d*Math.sin(yaw));if(clear(x,p.z))p.x=x;if(clear(p.x,z))p.z=z;p.y=1.676+raised(p.x,-p.z)+.019*Math.sin(9*dist);dirty=true}
 for(let [code,remaining] of held){if(remaining<=dt)held.delete(code);else held.set(code,remaining-dt)}
-if(dirty||spin)dirty=true;if(dog.tick(dt,p))dirty=true;if(bulldog?.tick(dt,p))dirty=true;if(day.tick(dt,dirty,p))dirty=true;if(lunch?.tick(day.hour,frankDt,p))dirty=true;if(biker?.tick(frankDt,p))dirty=true;if(guard?.tick(frankDt,p))dirty=true;if(dirty){cam.rotation.set(pitch,yaw,0,'YXZ');sky.position.copy(cam.position);dog.show();bulldog?.show();lunch?.show();biker?.show();guard?.show();frankShadow();r.setRenderTarget(target);r.render(s,cam);r.setRenderTarget(null);r.render(post,ortho);if(photo){let a=document.createElement('a');a.download='Jiran6-'+Date.now()+'.jpg';a.href=r.domElement.toDataURL('image/jpeg',.96);a.click();photo=false}dirty=false}
+if(dirty||spin)dirty=true;if(dog.tick(dt,p))dirty=true;if(bulldog?.tick(dt,p))dirty=true;if(day.tick(dt,dirty,p))dirty=true;if(lunch?.tick(day.hour,frankDt,p))dirty=true;if(biker?.tick(frankDt,p))dirty=true;if(guard?.tick(frankDt,p))dirty=true;if(dirty){cam.rotation.set(pitch,yaw,0,'YXZ');bicycle?.show();sky.position.copy(cam.position);dog.show();bulldog?.show();lunch?.show();biker?.show();guard?.show();frankShadow();r.setRenderTarget(target);r.render(s,cam);r.setRenderTarget(null);r.render(post,ortho);if(photo){let a=document.createElement('a');a.download='Jiran6-'+Date.now()+'.jpg';a.href=r.domElement.toDataURL('image/jpeg',.96);a.click();photo=false}dirty=false}
 queueFrame()}
 day.resetClock();day.all(cam.position);frame(0);if(!eco)day.warm();loading.hidden=true;hud.hidden=false;pad.hidden=false;day.panel.hidden=false;focusGame();timer=setTimeout(()=>display(0),5900)
 }
