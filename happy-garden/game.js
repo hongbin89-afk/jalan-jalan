@@ -3410,11 +3410,12 @@ const hud=document.getElementById('hud'),help=document.getElementById('help'),lo
 document.body.appendChild(r.domElement)
 r.debug.onShaderError=(gl,program,v,f)=>{throw Error(gl.getProgramInfoLog(program)+gl.getShaderInfoLog(f)+gl.getShaderInfoLog(v))}
 const tex={}
-const [buffer,dogBytes,frankBytes,bikerBytes]=await Promise.all([
+const [buffer,dogBytes,frankBytes,bikerBytes,guardBytes]=await Promise.all([
   loadGeometry(),
   binaryAsset('assets/characters/dog.glb.deflate'),
   optionalModel('assets/characters/frank.glb.deflate'),
   optionalModel('assets/characters/biker.glb.deflate'),
+  optionalModel('assets/characters/guard.glb.deflate'),
   loadTextures(T,tex)
 ])
 const blocks=[[.745,-4.224,Math.cos(-.354),Math.sin(-.354),2.365,1.17],[-12.98,2.235,-1,-.008,2.705,1.22],[-18.62,-12.8,0,-1,2.38,1.055],[5.126,24.221,0,-1,2.47,1.151],[5.36,8.95,0,-1,2.36,1.08],[-5.815,2.105,-1,-.01,2.28,1.04],[-13.655,-4.40,1,0,2.41,1.15],[36.4,2.38,-1,.012,2.36,1.08],[42.7,2.34,-1,-.01,2.28,1.04],[48.9,2.42,-1,.008,2.36,1.08],[51.2,-2.62,1,.02,2.36,1.08],[69.4,2.55,-1,.02,2.705,1.22],[75.8,2.42,-1,0,2.28,1.04],[82.2,2.4,-1,0,2.36,1.08],[19.86,3.30,-1,.012,1.95,.98],[10.37,13.94,.018,1,2.60,1.13]]
@@ -6228,6 +6229,249 @@ const biker=await (async()=>{
    light:m=>{m.envMap=cube.texture;m.envMapIntensity=m.metalness>.5?1.07:.6;m.shadowSide=T.DoubleSide;lit(m,'')}
  })
 })().catch(err=>{console.error('Biker 01',err);return null})
+/* The security guard at the Jalan Jiran 2 checkpoint.
+   guardMind holds his movements only (no three.js), so verifyGuard.cjs can run days of it. */
+const GUARD = {
+  booth:{x:-20.7,z:55},          // the entrance he watches
+  // He never leaves this little network. The way behind goes round the tip of the red boom, over the kerb.
+  spots:{
+    door:[-19.72,52.95],front:[-19.62,54.1],road:[-18.95,53.6],lane:[-19.55,56.1],
+    tipA:[-19.75,57.95],kerbA:[-20.0,58.78],kerbB:[-21.6,58.78],tipB:[-21.95,57.95],
+    gate:[-22.15,55.75],corner:[-24.35,55.35],back:[-24.42,53.5],rear:[-24.4,52.45]
+  },
+  paths:[['door','front'],['door','road'],['front','road'],['front','lane'],['road','lane'],['lane','tipA'],['tipA','kerbA'],
+    ['kerbA','kerbB'],['kerbB','tipB'],['tipB','gate'],['gate','corner'],['corner','back'],['back','rear']],
+  ground:(x,z)=>{
+    const s=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)}
+    return hillHeight(x)+.12*s((z-58.26)/.22)*(1-s((z-59.02)/.2))
+  }
+}
+function guardMind(random=Math.random) {
+  const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)), clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+  const spots=GUARD.spots, near=(a,b)=>GUARD.paths.some(([p,q])=>p===a&&q===b||p===b&&q===a);
+  const SPEED=.94, FRONT=['door','front','road','lane'];
+  const m={x:spots.front[0],z:spots.front[1],yaw:Math.PI/2,state:'AtEase',speed:0,distance:0,turning:0,
+    alert:false,gaze:0,look:0,tilt:0,smile:0,waving:0,waves:0,quota:2+Math.floor(random()*2),spot:'front',route:[],step};
+  let dwell=12+random()*14, glance=1.5, face=Math.PI/2, watched=0, away=99, visit=false, willWave=false, ready=0, hello=0, last=null, today=0, pivot=false;
+  function path(from,to){
+    const queue=[[from]],seen=new Set([from]);
+    while(queue.length){
+      const p=queue.shift(),e=p[p.length-1];
+      if(e===to)return p.slice(1);
+      for(const n in spots)if(!seen.has(n)&&near(e,n)){seen.add(n);queue.push([...p,n])}
+    }
+    return [];
+  }
+  function go(to){m.route=path(m.spot,to);m.speed=0}
+  const outlook=n=>FRONT.includes(n)?Math.PI/2:n==='gate'?Math.PI/2:-Math.PI/2;
+  function wander(){
+    const r=random(), here=FRONT.includes(m.spot);
+    // Mostly in front. Now and then a look behind, and a pause at the boom on the way.
+    let to=here?(r<.52?FRONT[Math.floor(random()*4)]:r<.72?'gate':r<.9?'back':'rear')
+               :(r<.68?FRONT[Math.floor(random()*4)]:r<.84?'gate':m.spot==='back'?'rear':'back');
+    if(to===m.spot)to=here?(m.spot==='front'?'door':'front'):'gate';
+    go(to);
+  }
+  // Turn on the spot, or while walking. Standing still, small errors are left to the neck.
+  function turnTo(a,dt,rate){
+    const d=wrap(a-m.yaw),t=clamp(d,-rate*dt,rate*dt);
+    m.yaw=wrap(m.yaw+t);return Math.abs(t);
+  }
+  function newDay(){m.waves=0;m.quota=2+Math.floor(random()*2);today=0}
+  function step(dt,p,hour=12,view=null){
+    if(dt<=0)return;
+    if(last!==null&&hour<last-1)newDay();
+    last=hour;
+    const dx=p.x-m.x,dz=p.z-m.z,d=Math.hypot(dx,dz),gate=Math.min(d,Math.hypot(p.x-GUARD.booth.x,p.z-GUARD.booth.z));
+    const bearing=Math.atan2(dx,dz);
+    // ---- noticing someone come up to the entrance
+    if(gate<(m.alert?14:11.5)){
+      if(!m.alert){
+        m.alert=true;watched=0;
+        if(!visit){
+          visit=true;ready=.9+random()*1.6;
+          // Greets the first arrival of the day, then only sometimes, never more than two or three times.
+          willWave=m.waves<m.quota&&(today===0||random()<.45);today++;
+        }
+        if(!FRONT.includes(m.spot)&&m.spot!=='gate'&&!m.route.length)go('gate');  // steps out from behind to see who it is
+        else if(m.route.length){                                                  // finish at the next place he can see from
+          const i=m.route.findIndex(n=>FRONT.includes(n)||n==='gate');
+          if(i>=0)m.route.length=i+1;
+        }
+      }
+      watched+=dt;
+    }else m.alert=false;
+    if(gate>17){away+=dt;if(away>25)visit=false}else away=0;
+    const relaxed=watched>24;                                                    // he has had a good look at you by now
+
+    // ---- the five: one second, palm open, once a visit
+    if(m.waving>0){
+      m.waving=Math.max(0,m.waving-dt);m.state=m.waving>0?'Wave':'Idle';m.speed=0;
+      hello=3.2;
+    }else hello=Math.max(0,hello-dt);                                            // the smile stays a moment after the hand is down
+    m.smile+=((m.waving>.35?1:hello>0?.5:0)-m.smile)*(1-Math.exp(-dt*6));
+
+    // ---- feet
+    let turned=0;
+    if(m.waving<=0&&m.route.length){
+      const n=m.route[0],[x,z]=spots[n],ax=x-m.x,az=z-m.z,left=Math.hypot(ax,az),angle=Math.atan2(ax,az),end=m.route.length===1;
+      const diff=Math.abs(wrap(angle-m.yaw));
+      const blocked=d<.98&&Math.abs(wrap(bearing-angle))<.95;                      // someone standing in his way: wait, politely
+      turned=turnTo(angle,dt,diff>1?3.1:2.5);
+      const want=blocked?0:SPEED*clamp(1-(diff-.25)/.8,0,1)*(end?clamp(left/.45,.32,1):1);
+      m.speed+=clamp(want-m.speed,-3.2*dt,1.9*dt);
+      const go_=Math.min(m.speed*dt,left);
+      m.x+=go_*Math.sin(angle);m.z+=go_*Math.cos(angle);m.distance+=go_;
+      m.state=m.speed>.04?'Walk':'Idle';
+      if(left-go_<(end?.004:.05)){
+        m.spot=n;m.route.shift();
+        if(!m.route.length){m.speed=0;face=outlook(n)+(random()-.5)*.7;dwell=(FRONT.includes(n)?15:9)+random()*(FRONT.includes(n)?28:14);glance=.8}
+      }
+    }else if(m.waving<=0){
+      m.speed=0;
+      const aim=m.alert&&!relaxed?bearing:face,off=wrap(aim-m.yaw);
+      if(Math.abs(off)>(m.alert?.42:.3))pivot=true;
+      if(pivot){turned=turnTo(aim,dt,Math.min(m.alert?2.7:1.7,.5+Math.abs(off)*3.2));if(Math.abs(off)<.05)pivot=false}
+      m.state=m.alert&&!relaxed?'Idle':'AtEase';
+      if(!m.alert){dwell-=dt;if(dwell<0)wander()}
+      else if(!relaxed&&!pivot){
+        if(d<8.6){
+          const seen=!view||(view.x*-dx+view.z*-dz)/Math.max(.01,d)>.62;           // wait until they are looking his way
+          ready-=seen||ready<=-.01?dt:0;
+          if(willWave&&ready<=0&&seen&&m.waves<m.quota){willWave=false;m.waves++;m.waving=1.94;m.state='Wave'}
+        }
+      }
+    }
+    m.turning+=((turned/dt>.25?1:0)-m.turning)*(1-Math.exp(-dt*9));
+    if(m.state!=='Walk')m.distance+=turned*.34;                                   // small steps while he turns round
+
+    // ---- eyes: on you when alert, otherwise up and down the road
+    if((glance-=dt)<0){
+      glance=1.6+random()*3.8;
+      m.idleLook=random()<.3?0:(random()-.5)*2*(m.route.length?.45:1.02);m.idleTilt=(random()-.62)*.16;
+      if(!m.alert&&!m.route.length&&random()<.22)face=outlook(m.spot)+(random()-.5)*1.5;
+    }
+    const stare=m.alert&&(!relaxed||watched%9<4);
+    m.look+=(clamp(stare?wrap(bearing-m.yaw):(m.idleLook||0),-1.12,1.12)-m.look)*(1-Math.exp(-dt*(stare?7:3.2)));
+    m.gaze+=((stare?1:0)-m.gaze)*(1-Math.exp(-dt*6));
+    m.tilt+=((stare?0:(m.idleTilt||0))-m.tilt)*(1-Math.exp(-dt*3));
+  }
+  return m;
+}
+async function createGuard({T,scene,loader,bytes,day,clear,shade,light,hidden,camera,random=Math.random}){
+  const {scene:body,animations}=await loader.parseAsync(bytes,'');
+  const group=new T.Group(),mixer=new T.AnimationMixer(body);
+  group.name='Guard • checkpoint';group.add(body);scene.add(group);hidden.push(group);
+  const clips=Object.fromEntries(animations.map(a=>[a.name,mixer.clipAction(a)]));
+  clips.Wave.setLoop(T.LoopOnce,1);clips.Wave.clampWhenFinished=true;
+  const morphs={Blink:[],Furrow:[],BrowLift:[],Smile:[]},fine=[],small=[];
+  body.traverse(o=>{
+    if(!o.isMesh)return;
+    o.frustumCulled=false;o.receiveShadow=true;o.castShadow=false;
+    const n=o.material.name;
+    if(['Guard brow','Guard lash','Guard eyes','Shirt button','Buckle steel'].includes(n))fine.push(o);
+    else if(['Insignia','Lanyard red'].includes(n))small.push(o);
+    else o.layers.enable(19);
+    if(n==='Guard skin')o.material.color.setScalar(1.28);   // his face sits in the shade of the cap
+    light(o.material);
+    for(const [k,i] of Object.entries(o.morphTargetDictionary||{}))morphs[k]?.push([o.morphTargetInfluences,i]);
+  });
+  const set=(k,v)=>{for(const [w,i] of morphs[k])w[i]=v};
+  const head=body.getObjectByName('head'),neck=body.getObjectByName('neck_01'),base=head.getWorldQuaternion(new T.Quaternion()),neckBase=neck.getWorldQuaternion(new T.Quaternion());
+  const eyes=new T.Vector3(),parentQ=new T.Quaternion(),targetQ=new T.Quaternion(),aim=new T.Euler(0,0,0,'YXZ');
+  const frustum=new T.Frustum(),pv=new T.Matrix4(),volume=new T.Sphere(new T.Vector3(),1.15);
+  const patch=new T.PlaneGeometry(1,1);
+  function shadow(w,l,opacity){
+    const mesh=new T.Mesh(patch,new T.MeshBasicMaterial({map:shade,transparent:true,color:0x101017,depthWrite:false,opacity,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
+    mesh.rotation.x=-Math.PI/2;mesh.scale.set(w,l,1);mesh.renderOrder=1;group.add(mesh);return mesh;
+  }
+  const ambient=shadow(.95,.84,.5);
+  const soles=['l','r'].map(side=>({bone:body.getObjectByName('foot_'+side),patch:shadow(.21,.47,.84)}));
+  const mind=guardMind(random),stride=1.25*1.001762,weights={Idle:0,AtEase:0,Walk:0,Wave:0};
+  let held=null,visible=true,waited=0,blink=2,blinkAge=1,nod=0;
+  for(const k in weights){clips[k].play();clips[k].setEffectiveWeight(0)}
+  weights.AtEase=1;
+  const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
+  function turnHead(bone,rest,yaw,pitch,amount){
+    aim.set(pitch,yaw,0,'YXZ');bone.parent.getWorldQuaternion(parentQ);
+    targetQ.setFromEuler(aim).multiply(rest).premultiply(parentQ.invert());bone.quaternion.slerp(targetQ,amount);bone.updateMatrixWorld(true);
+  }
+  function pose(dt,player){
+    const y=GUARD.ground(mind.x,mind.z);
+    group.position.set(mind.x,y+.002,mind.z);group.rotation.y=mind.yaw;
+    // The five is a clip of its own, timed by the mind. Everything else fades, slowly enough for the hands to come round from behind.
+    const goal={Idle:0,AtEase:0,Walk:0,Wave:0};goal[mind.state]=1;
+    if(mind.state!=='Walk'&&mind.state!=='Wave'&&mind.turning>.02){goal[mind.state]=1-.3*mind.turning;goal.Walk=.3*mind.turning}
+    let total=0;
+    for(const k in weights){
+      const rate=k==='Wave'||mind.state==='Wave'?11:mind.state==='Walk'?6:4.4;
+      weights[k]+=(goal[k]-weights[k])*(1-Math.exp(-dt*rate));if(weights[k]<.002&&!goal[k])weights[k]=0;total+=weights[k];
+    }
+    for(const k in weights)clips[k].setEffectiveWeight(weights[k]/total);
+    clips.Walk.paused=true;clips.Walk.time=(mind.distance%stride)/stride*clips.Walk.getClip().duration;
+    clips.Wave.enabled=true;clips.Wave.paused=true;clips.Wave.time=mind.waving>0?Math.max(0,Math.min(1.93,1.94-mind.waving)):weights.Wave?1.93:0;
+    mixer.update(dt);group.updateMatrixWorld(true);
+    // Head and neck share the turn
+    const t=mind.waving>0?1.94-mind.waving:9;nod=.13*Math.sin(Math.PI*Math.max(0,Math.min(1,(t-.38)/.62)));
+    head.getWorldPosition(eyes);
+    const drop=Math.atan2(eyes.y+.07-(player.y||1.68),Math.max(.6,Math.hypot(player.x-eyes.x,player.z-eyes.z)));
+    const pitch=Math.max(-.35,Math.min(.45,drop))*mind.gaze+mind.tilt*(1-mind.gaze)+nod;
+    turnHead(neck,neckBase,mind.yaw+mind.look*.42,pitch*.4,.75);
+    turnHead(head,base,mind.yaw+mind.look,pitch,.94);
+    // Face
+    blinkAge+=dt;if((blink-=dt)<0){blink=2.4+random()*2.9;blinkAge=0}
+    const b=blinkAge/.2;set('Blink',Math.max(smooth(b/.34)*(1-smooth((b-.48)/.52)),mind.smile*.14));
+    set('Smile',mind.smile);set('BrowLift',mind.smile*.4);set('Furrow',.3*mind.gaze*(1-mind.smile));
+    // Contact shadows under each shoe. On the kerb he stands higher than the hill, which the ground function already knows.
+    for(const {bone,patch} of soles){
+      const q=patch.position;bone.getWorldPosition(q);
+      const g=GUARD.ground(q.x+.06*Math.sin(mind.yaw),q.z+.06*Math.cos(mind.yaw)),lift=q.y-g;
+      group.worldToLocal(q);patch.material.opacity=Math.max(.04,.8-6*Math.max(0,lift-.1));
+      q.z+=.061;q.y=g-y+.013;
+    }
+    ambient.position.y=.012;
+  }
+  const looking=new T.Vector3();
+  function tick(dt,p){
+    const dx=p.x-mind.x,dz=p.z-mind.z,d=Math.hypot(dx,dz);
+    if(d<.56){
+      const X=mind.x+.56*(d>.0001?dx/d:Math.sin(mind.yaw)),Z=mind.z+.56*(d>.0001?dz/d:Math.cos(mind.yaw));
+      if(clear(X,Z)){p.x=X;p.z=Z}
+      else if(held&&Math.hypot(held.x-mind.x,held.z-mind.z)>=.56){p.x=held.x;p.z=held.z}   // no room behind you: you simply stop
+      else for(let k=1;k<=12;k++){                                                          // or slide round him
+        const a=Math.atan2(dx,dz)+(k%2?1:-1)*Math.ceil(k/2)*.26,x=mind.x+.56*Math.sin(a),z=mind.z+.56*Math.cos(a);
+        if(clear(x,z)){p.x=x;p.z=z;break}
+      }
+    }
+    held={x:p.x,z:p.z};
+    camera.getWorldDirection(looking);
+    let t=dt;while(t>0){const sub=Math.min(t,1/60);mind.step(sub,p,day.hour,looking);t-=sub}
+    waited+=dt;
+    volume.center.set(mind.x,GUARD.ground(mind.x,mind.z)+.93,mind.z);
+    // Far off and only standing about, he is refreshed gently to spare the battery.
+    const busy=mind.state==='Walk'||mind.turning>.05,every=d>40?(busy?.1:.4):d>25?(busy?.065:.16):d>12?.032:0;
+    const moved=visible&&waited>=every;
+    if(moved){pose(waited,p);waited=0}
+    return moved;
+  }
+  function show(){
+    camera.updateMatrixWorld();
+    volume.center.set(mind.x,GUARD.ground(mind.x,mind.z)+.93,mind.z);
+    frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    const d=Math.hypot(camera.position.x-mind.x,camera.position.z-mind.z),now=d<62&&frustum.intersectsSphere(volume);
+    if(now&&!visible){pose(Math.min(.25,waited),camera.position);waited=0}
+    group.visible=visible=now;
+    for(const o of fine)o.visible=d<11;for(const o of small)o.visible=d<30;
+  }
+  pose(0,new T.Vector3(0,1.7,54));
+  return {group,body,tick,show,mind,clips,pose};
+}
+const guard=await (async()=>{
+ if(!guardBytes)return null
+ return createGuard({T,scene:s,loader:new DogLoader(),bytes:guardBytes,day,clear,shade:tex.shade,camera:cam,hidden,
+  light:m=>{m.envMap=cube.texture;m.envMapIntensity=m.metalness>.5?1:.55;m.shadowSide=T.DoubleSide;lit(m,'')}
+ })
+})().catch(err=>{console.error('Guard',err);return null})
 const frankShadow=(()=>{
   const map=new T.WebGLRenderTarget(512,512,{magFilter:T.NearestFilter,minFilter:T.NearestFilter}),
     lens=new T.OrthographicCamera(-1.36,1.36,1.36,-1.36,.1,14),
@@ -6236,7 +6480,9 @@ const frankShadow=(()=>{
     unit=new T.Matrix4().set(.5,0,0,.5, 0,.5,0,.5, 0,0,.5,.5, 0,0,0,1);
   lens.layers.set(19);U.frankMap.value=map.texture;
   return ()=>{
-    const actor=biker?.group.visible?biker.group:frank?.group;
+    // One moving shadow, for whichever person is nearest.
+    let actor=biker?.group.visible?biker.group:frank?.group;
+    if(guard?.group.visible&&!(actor?.visible&&actor.position.distanceToSquared(cam.position)<guard.group.position.distanceToSquared(cam.position)))actor=guard.group;
     const visible=actor?.visible && key.intensity>.02 && actor.position.distanceToSquared(cam.position)<32*32;
     U.frankOn.value=visible?1:0;
     if(!visible)return;
@@ -6436,7 +6682,7 @@ let spin=k('ArrowLeft')-k('ArrowRight');yaw+=spin*dt*1.59
 let f=k('KeyW')-k('KeyS')+k('ArrowUp')-k('ArrowDown')+(joystick?.[4]||0),d=k('KeyD')-k('KeyA')+(joystick?.[3]||0),v=dt*((k('ShiftLeft')||k('ShiftRight'))?4.84:2.32)/Math.max(1,Math.hypot(f,d))
 if(f||d){dist+=v*Math.hypot(f,d);if(current>=0){cam.fov=58;adjust();current=-1}let x=p.x+v*(d*Math.cos(yaw)-f*Math.sin(yaw)),z=p.z-v*(f*Math.cos(yaw)+d*Math.sin(yaw));if(clear(x,p.z))p.x=x;if(clear(p.x,z))p.z=z;p.y=1.676+raised(p.x,-p.z)+.019*Math.sin(9*dist);dirty=true}
 for(let [code,remaining] of held){if(remaining<=dt)held.delete(code);else held.set(code,remaining-dt)}
-if(dirty||spin)dirty=true;if(dog.tick(dt,p))dirty=true;if(day.tick(dt,dirty,p))dirty=true;if(lunch?.tick(day.hour,frankDt,p))dirty=true;if(biker?.tick(frankDt,p))dirty=true;if(dirty){cam.rotation.set(pitch,yaw,0,'YXZ');sky.position.copy(cam.position);dog.show();lunch?.show();biker?.show();frankShadow();r.setRenderTarget(target);r.render(s,cam);r.setRenderTarget(null);r.render(post,ortho);if(photo){let a=document.createElement('a');a.download='Jiran6-'+Date.now()+'.jpg';a.href=r.domElement.toDataURL('image/jpeg',.96);a.click();photo=false}dirty=false}
+if(dirty||spin)dirty=true;if(dog.tick(dt,p))dirty=true;if(day.tick(dt,dirty,p))dirty=true;if(lunch?.tick(day.hour,frankDt,p))dirty=true;if(biker?.tick(frankDt,p))dirty=true;if(guard?.tick(frankDt,p))dirty=true;if(dirty){cam.rotation.set(pitch,yaw,0,'YXZ');sky.position.copy(cam.position);dog.show();lunch?.show();biker?.show();guard?.show();frankShadow();r.setRenderTarget(target);r.render(s,cam);r.setRenderTarget(null);r.render(post,ortho);if(photo){let a=document.createElement('a');a.download='Jiran6-'+Date.now()+'.jpg';a.href=r.domElement.toDataURL('image/jpeg',.96);a.click();photo=false}dirty=false}
 queueFrame()}
 day.resetClock();day.all(cam.position);frame(0);if(!eco)day.warm();loading.hidden=true;hud.hidden=false;pad.hidden=false;day.panel.hidden=false;focusGame();timer=setTimeout(()=>display(0),5900)
 }
