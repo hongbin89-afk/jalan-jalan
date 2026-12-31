@@ -3410,7 +3410,7 @@ const hud=document.getElementById('hud'),help=document.getElementById('help'),lo
 document.body.appendChild(r.domElement)
 r.debug.onShaderError=(gl,program,v,f)=>{throw Error(gl.getProgramInfoLog(program)+gl.getShaderInfoLog(f)+gl.getShaderInfoLog(v))}
 const tex={}
-const [buffer,dogBytes,frankBytes,bikerBytes,guardBytes,jazzBytes,bulldogBytes,rockBytes]=await Promise.all([
+const [buffer,dogBytes,frankBytes,bikerBytes,guardBytes,jazzBytes,bulldogBytes,rockBytes,corollaBytes]=await Promise.all([
   loadGeometry(),
   binaryAsset('assets/characters/dog.glb.deflate'),
   optionalModel('assets/characters/frank.glb.deflate'),
@@ -3419,6 +3419,7 @@ const [buffer,dogBytes,frankBytes,bikerBytes,guardBytes,jazzBytes,bulldogBytes,r
   optionalModel('assets/vehicles/jazz.glb.deflate'),
   optionalModel('assets/characters/bulldog.glb.deflate'),
   optionalModel('assets/vehicles/Rockrider.glb.deflate'),
+  optionalModel('assets/vehicles/corolla.glb.deflate'),
   loadTextures(T,tex)
 ])
 const blocks=[[.745,-4.224,Math.cos(-.354),Math.sin(-.354),2.365,1.17],[-12.98,2.235,-1,-.008,2.705,1.22],[-18.62,-12.8,0,-1,2.38,1.055],[5.126,24.221,0,-1,2.47,1.151],[5.36,8.95,0,-1,2.36,1.08],[-5.815,2.105,-1,-.01,2.28,1.04],[-13.655,-4.40,1,0,2.41,1.15],[36.4,2.38,-1,.012,2.36,1.08],[42.7,2.34,-1,-.01,2.28,1.04],[48.9,2.42,-1,.008,2.36,1.08],[51.2,-2.62,1,.02,2.36,1.08],[69.4,2.55,-1,.02,2.705,1.22],[75.8,2.42,-1,0,2.28,1.04],[82.2,2.4,-1,0,2.36,1.08],[19.86,3.30,-1,.012,1.95,.98],[10.37,13.94,.018,1,2.60,1.13]]
@@ -3882,6 +3883,7 @@ function clearCornerSite(key,id,g){
       if(x> -31&&x< -20&&z>48.2)continue
       if(x> -16&&x<4.6&&z>43.565&&z<51.5)continue
       if(x>11.2&&x<29.6&&z>42.40&&z<51.7)continue      // now House 1389
+      if(x>9.4&&x<11.52&&z>17.3&&z<21.2&&['paint','chrome','lens','rubber','blackglass','solid'].includes(id))continue      // the orange car, now the blue Corolla
     }
     keep[n++]=a;keep[n++]=b;keep[n++]=c
   }
@@ -7192,6 +7194,35 @@ await (async()=>{
  }
  s.add(root);root.updateMatrixWorld(true);root.traverse(o=>{o.matrixAutoUpdate=false})   // parked: nothing to recalculate each frame
 })().catch(err=>console.error('Rockrider',err))
+/* Cars built from the owner's photographs and parked on the flat street. Model faces local +x, plates blank, badges plain.
+   parkCar(bytes, {name, tag, x, z, yaw, coat:[paint material, brightness, roughness, metalness, reflections]}) */
+async function parkCar(bytes,{name,tag,x,z,yaw,y=.014,coat,half,wide,axle}){
+ if(!bytes)return null
+ const {scene:car}=await new DogLoader().parseAsync(bytes,'')
+ const shine={tinted_glass:1.9,black_trim:.45,brightwork:1.1,lamp_lens:.7,alloy:1.,shut_lines:.1,tyre:.12,blank_plate:.3,[coat[0]]:coat[4]}
+ car.name=name
+ car.traverse(o=>{
+  if(!o.isMesh)return
+  const m=o.material,id=m.name.replace(tag+'_','')
+  o.name=tag+' / '+id;o.receiveShadow=true;o.castShadow=id!=='tinted_glass'
+  m.envMap=cube.texture;m.envMapIntensity=shine[id]??.5;m.shadowSide=T.DoubleSide;m.side=T.DoubleSide
+  if(m.map)m.map.anisotropy=4
+  if(id===coat[0])o.customDepthMaterial=settled      // no shadow speckles on the curved bonnet and roof
+  if(id===coat[0]){m.color.setScalar(coat[1]);m.roughness=coat[2];m.metalness=coat[3]}
+  lit(m,'')
+ })
+ car.position.set(x,y,z);car.rotation.y=yaw
+ // soft shade under the body and at the four tyres
+ for(const [w,l,a,b,c] of [[wide+.86,half*2+.7,.62,0,0],[wide+.04,half*2-.2,.72,0,0],...[1,-1].flatMap(i=>[1,-1].map(j=>[.52,.62,.8,j*(wide/2-.11),i*axle]))]){
+  const p=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:tex.shade,transparent:true,color:0x060709,depthWrite:false,opacity:a,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}))
+  p.rotation.x=-Math.PI/2;p.scale.set(l,w,1);p.position.set(c,.006,b);p.renderOrder=1;car.add(p)
+ }
+ s.add(car);car.updateMatrixWorld(true);car.traverse(o=>{o.matrixAutoUpdate=false})
+ return car
+}
+// Dark blue 1996 Toyota Corolla 1.6 SEG in front of the Mercedes. Its collision block is the one of the orange car it replaced.
+await parkCar(corollaBytes,{name:'Toyota Corolla SEG 1996 • Jalan Jiran 2',tag:'Corolla',x:10.497,z:19.16,yaw:-Math.PI/2-.034,half:2.15,wide:1.70,axle:1.2325,
+ coat:['blue_coat',.29,.25,.42,.95]}).catch(err=>console.error('Corolla',err))
 /* The security guard at the Jalan Jiran 2 checkpoint.
    guardMind holds his movements only (no three.js), so verifyGuard.cjs can run days of it. */
 const GUARD = {
