@@ -7655,7 +7655,7 @@ await (async()=>{
 async function parkCar(bytes,{name,tag,x,z,yaw,y=.014,coat,half,wide,axle}){
  if(!bytes)return null
  const {scene:car}=await new DogLoader().parseAsync(bytes,'')
- const shine={tinted_glass:1.9,black_trim:.45,brightwork:1.1,lamp_lens:.7,alloy:1.,shut_lines:.1,tyre:.12,blank_plate:.3,[coat[0]]:coat[4]}
+ const shine={tinted_glass:1.9,black_trim:.45,brightwork:1.1,lamp_lens:.7,alloy:1.,shut_lines:.1,tyre:.12,blank_plate:.3,car_cover:.85,[coat[0]]:coat[4]}
  car.name=name
  car.traverse(o=>{
   if(!o.isMesh)return
@@ -7664,6 +7664,7 @@ async function parkCar(bytes,{name,tag,x,z,yaw,y=.014,coat,half,wide,axle}){
   m.envMap=cube.texture;m.envMapIntensity=shine[id]??.5;m.shadowSide=T.DoubleSide;m.side=T.DoubleSide
   if(m.map)m.map.anisotropy=4
   if(id===coat[0])o.customDepthMaterial=settled      // no shadow speckles on the curved bonnet and roof
+  if(id==='car_cover'){m.bumpMap=m.map;m.bumpScale=2.2;o.customDepthMaterial=settled}      // crinkled silver cloth
   if(id===coat[0]){m.color.setScalar(coat[1]);m.roughness=coat[2];m.metalness=coat[3]}
   // the road beside a car lies in its shade, so what the lower panels mirror is darker than the open road
   m.onBeforeCompile=q=>{q.fragmentShader=q.fragmentShader.replace('#include <lights_fragment_maps>',`#include <lights_fragment_maps>
@@ -7684,7 +7685,7 @@ float skyward=inverseTransformDirection(reflect(-geometryViewDir,geometryNormal)
 // Dark blue 1996 Toyota Corolla 1.6 SEG in front of the Mercedes. Its collision block is the one of the orange car it replaced.
 await parkCar(corollaBytes,{name:'Toyota Corolla SEG 1996 • Jalan Jiran 2',tag:'Corolla',x:10.497,z:19.16,yaw:-Math.PI/2-.034,half:2.15,wide:1.70,axle:1.2325,
  coat:['blue_coat',.18,.11,.06,1.35]}).catch(err=>console.error('Corolla',err))
-// Silver 2012 Perodua Myvi "Lagi Best" opposite the Corolla. Its collision block is the one of the grey car it replaced.
+// Silver 2012 Perodua Myvi "Lagi Best" opposite the Corolla, under a silver car cover pulled over the front two thirds. Its collision block is the one of the grey car it replaced.
 await parkCar(myviBytes,{name:'Perodua Myvi 2012 • Jalan Jiran 2',tag:'Myvi',x:5.15,z:24.22,yaw:-Math.PI/2+.02,half:1.85,wide:1.665,axle:1.22,
  coat:['silver_coat',.66,.18,.55,1.35]}).catch(err=>console.error('Myvi',err))
 /* The road bump in front of the red Iswara: a rounded tarmac hump across Jalan Jiran 6 with the yellow blocks painted over it.
