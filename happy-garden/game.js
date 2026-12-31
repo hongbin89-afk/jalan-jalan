@@ -3410,12 +3410,13 @@ const hud=document.getElementById('hud'),help=document.getElementById('help'),lo
 document.body.appendChild(r.domElement)
 r.debug.onShaderError=(gl,program,v,f)=>{throw Error(gl.getProgramInfoLog(program)+gl.getShaderInfoLog(f)+gl.getShaderInfoLog(v))}
 const tex={}
-const [buffer,dogBytes,frankBytes,bikerBytes,guardBytes]=await Promise.all([
+const [buffer,dogBytes,frankBytes,bikerBytes,guardBytes,jazzBytes]=await Promise.all([
   loadGeometry(),
   binaryAsset('assets/characters/dog.glb.deflate'),
   optionalModel('assets/characters/frank.glb.deflate'),
   optionalModel('assets/characters/biker.glb.deflate'),
   optionalModel('assets/characters/guard.glb.deflate'),
+  optionalModel('assets/vehicles/jazz.glb.deflate'),
   loadTextures(T,tex)
 ])
 const blocks=[[.745,-4.224,Math.cos(-.354),Math.sin(-.354),2.365,1.17],[-12.98,2.235,-1,-.008,2.705,1.22],[-18.62,-12.8,0,-1,2.38,1.055],[5.126,24.221,0,-1,2.47,1.151],[5.36,8.95,0,-1,2.36,1.08],[-5.815,2.105,-1,-.01,2.28,1.04],[-13.655,-4.40,1,0,2.41,1.15],[36.4,2.38,-1,.012,2.36,1.08],[42.7,2.34,-1,-.01,2.28,1.04],[48.9,2.42,-1,.008,2.36,1.08],[51.2,-2.62,1,.02,2.36,1.08],[69.4,2.55,-1,.02,2.705,1.22],[75.8,2.42,-1,0,2.28,1.04],[82.2,2.4,-1,0,2.36,1.08],[19.86,3.30,-1,.012,1.95,.98],[10.37,13.94,.018,1,2.60,1.13]]
@@ -6500,6 +6501,31 @@ const biker=await (async()=>{
    light:m=>{m.envMap=cube.texture;m.envMapIntensity=m.metalness>.5?1.07:.6;m.shadowSide=T.DoubleSide;lit(m,'')}
  })
 })().catch(err=>{console.error('Biker 01',err);return null})
+/* Grey 2014 hatchback, a used one, parked in front of House 1403 with its nose to the junction.
+   Built from the owner's blueprint and photographs; plates blank, badges plain. Model faces local +x. */
+const JAZZ={x:5.62,z:49.45,yaw:-Math.PI/2+.012,y:.014}
+blocks.push([JAZZ.x,JAZZ.z,0,1,2.35,1.16])
+await (async()=>{
+ if(!jazzBytes)return
+ const {scene:car}=await new DogLoader().parseAsync(jazzBytes,'')
+ const shine={grey_coat:1.25,tinted_glass:1.9,black_trim:.45,brightwork:1.1,lamp_lens:.7,alloy:1.,shut_lines:.1,tyre:.12,blank_plate:.3}
+ car.name='Honda Jazz • House 1403'
+ car.traverse(o=>{
+  if(!o.isMesh)return
+  const m=o.material,id=m.name.replace('Jazz_','')
+  o.name='Jazz / '+id;o.receiveShadow=true;o.castShadow=id!=='tinted_glass'
+  m.envMap=cube.texture;m.envMapIntensity=shine[id]??.5;m.shadowSide=T.DoubleSide;m.side=T.DoubleSide
+  if(m.map)m.map.anisotropy=4
+  if(id==='grey_coat'){m.color.setScalar(.5);m.roughness=.25;m.metalness=.5}   // dark metallic grey under the bright street sky
+  lit(m,'')
+ })
+ car.position.set(JAZZ.x,JAZZ.y,JAZZ.z);car.rotation.y=JAZZ.yaw
+ for(const [w,l,a,x,z] of [[2.55,4.9,.62,0,0],[1.75,3.95,.72,0,0],[.52,.62,.8,.74,1.265],[.52,.62,.8,-.74,1.265],[.52,.62,.8,.74,-1.265],[.52,.62,.8,-.74,-1.265]]){
+  const p=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:tex.shade,transparent:true,color:0x060709,depthWrite:false,opacity:a,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}))
+  p.rotation.x=-Math.PI/2;p.scale.set(l,w,1);p.position.set(z,.006,x);p.renderOrder=1;car.add(p)
+ }
+ s.add(car);car.updateMatrixWorld(true);car.traverse(o=>{o.matrixAutoUpdate=false})
+})().catch(err=>console.error('Jazz',err))
 /* The security guard at the Jalan Jiran 2 checkpoint.
    guardMind holds his movements only (no three.js), so verifyGuard.cjs can run days of it. */
 const GUARD = {
