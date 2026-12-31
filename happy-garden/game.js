@@ -3410,7 +3410,7 @@ const hud=document.getElementById('hud'),help=document.getElementById('help'),lo
 document.body.appendChild(r.domElement)
 r.debug.onShaderError=(gl,program,v,f)=>{throw Error(gl.getProgramInfoLog(program)+gl.getShaderInfoLog(f)+gl.getShaderInfoLog(v))}
 const tex={}
-const [buffer,dogBytes,frankBytes,bikerBytes,guardBytes,jazzBytes,bulldogBytes]=await Promise.all([
+const [buffer,dogBytes,frankBytes,bikerBytes,guardBytes,jazzBytes,bulldogBytes,rockBytes]=await Promise.all([
   loadGeometry(),
   binaryAsset('assets/characters/dog.glb.deflate'),
   optionalModel('assets/characters/frank.glb.deflate'),
@@ -3418,6 +3418,7 @@ const [buffer,dogBytes,frankBytes,bikerBytes,guardBytes,jazzBytes,bulldogBytes]=
   optionalModel('assets/characters/guard.glb.deflate'),
   optionalModel('assets/vehicles/jazz.glb.deflate'),
   optionalModel('assets/characters/bulldog.glb.deflate'),
+  optionalModel('assets/vehicles/Rockrider.glb.deflate'),
   loadTextures(T,tex)
 ])
 const blocks=[[.745,-4.224,Math.cos(-.354),Math.sin(-.354),2.365,1.17],[-12.98,2.235,-1,-.008,2.705,1.22],[-18.62,-12.8,0,-1,2.38,1.055],[5.126,24.221,0,-1,2.47,1.151],[5.36,8.95,0,-1,2.36,1.08],[-5.815,2.105,-1,-.01,2.28,1.04],[-13.655,-4.40,1,0,2.41,1.15],[36.4,2.38,-1,.012,2.36,1.08],[42.7,2.34,-1,-.01,2.28,1.04],[48.9,2.42,-1,.008,2.36,1.08],[51.2,-2.62,1,.02,2.36,1.08],[69.4,2.55,-1,.02,2.705,1.22],[75.8,2.42,-1,0,2.28,1.04],[82.2,2.4,-1,0,2.36,1.08],[19.86,3.30,-1,.012,1.95,.98],[10.37,13.94,.018,1,2.60,1.13]]
@@ -7134,6 +7135,47 @@ await (async()=>{
  }
  s.add(car);car.updateMatrixWorld(true);car.traverse(o=>{o.matrixAutoUpdate=false})
 })().catch(err=>console.error('Jazz',err))
+/* ==================================================================
+   ROCKRIDER - black 26 inch mountain bike, parked in the alley beside House 1374.
+   Model: assets/vehicles/Rockrider.glb.deflate. It only stands there for now, but every
+   moving part is already separate, with its pivot in the real axle, so it can be ridden later:
+     rockrider.steer(a)   fork, bar and front wheel, + is left (radians)
+     rockrider.roll(m)    both wheels turn for m metres travelled
+     rockrider.pedal(a)   cranks, with the pedals kept level
+     rockrider.lean(a)    + leans to the bike's left; rockrider.rest is the angle on the kickstand
+     rockrider.stand(on)  kickstand down or folded back
+   ================================================================== */
+const ROCKRIDER={x:-19.23,z:-7.35,y:.105,yaw:-Math.PI/2+.035,steer:.17}
+let rockrider=null
+blocks.push([ROCKRIDER.x-.05,ROCKRIDER.z+.09,0,1,1.14,.60])
+await (async()=>{
+ if(!rockBytes)return
+ const {scene}=await new DogLoader().parseAsync(rockBytes,'')
+ const bike=scene.getObjectByName('Rockrider'),part=n=>bike.getObjectByName('Rockrider_'+n)
+ const {lean:rest,wheelRadius,steerAxis}=bike.userData,axis=V3(...steerAxis).normalize(),fold=V3(.35,0,1).normalize()
+ const root=new T.Group();root.name='Rockrider / House 1374 alley';root.add(bike)
+ const shine={gloss:.5,matte:.35,metal:.8}
+ bike.traverse(o=>{
+  if(!o.isMesh)return
+  const m=o.material,id=m.name.replace('Rockrider_','')
+  o.receiveShadow=o.castShadow=true
+  if(m.userData.set)return
+  m.userData.set=true;m.envMap=cube.texture;m.envMapIntensity=shine[id];m.shadowSide=T.DoubleSide;lit(m,'')
+ })
+ rockrider={root,bike,rest,wheelRadius,
+  steer(a){part('steering').quaternion.setFromAxisAngle(axis,a)},
+  roll(d){for(const w of ['front_wheel','rear_wheel'])part(w).rotation.z-=d/wheelRadius},
+  pedal(a){part('cranks').rotation.z=-a;for(const q of ['pedal_left','pedal_right'])part(q).rotation.z=a},
+  lean(a){bike.rotation.x=-a},
+  stand(on){part('kickstand').quaternion.setFromAxisAngle(fold,on?0:1.45)}}
+ rockrider.steer(ROCKRIDER.steer);rockrider.roll(.31);rockrider.pedal(.5);rockrider.lean(rest)
+ root.position.set(ROCKRIDER.x,ROCKRIDER.y,ROCKRIDER.z);root.rotation.y=ROCKRIDER.yaw
+ for(const [l,w,a,x] of [[1.75,.34,.38,.09],[.34,.15,.7,-.43],[.34,.15,.7,.62]]){
+  const p=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:tex.shade,transparent:true,color:0x060709,depthWrite:false,opacity:a,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}))
+  p.rotation.x=-Math.PI/2;p.scale.set(l,w,1);p.position.set(x,.005,0);p.renderOrder=1;root.add(p)
+ }
+ s.add(root);root.updateMatrixWorld(true);root.traverse(o=>{o.matrixAutoUpdate=false})   // parked: nothing to recalculate each frame
+})().catch(err=>console.error('Rockrider',err))
 /* The security guard at the Jalan Jiran 2 checkpoint.
    guardMind holds his movements only (no three.js), so verifyGuard.cjs can run days of it. */
 const GUARD = {
