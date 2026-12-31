@@ -3624,6 +3624,7 @@ function behindTerraces({min,max},p){
 function trimStreet(mesh, camera) {
   streetPV.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
   if (!lastPV.equals(streetPV)) streetView.setFromProjectionMatrix(lastPV.copy(streetPV))
+  if (mesh.streetRuns) return streetPieces(mesh,camera)
   const boxes = mesh.streetBounds,p=camera.position
   const laneView=camera===cam && p.x>backLane.right && p.x<backLane.left &&
     p.z>9 && p.z<58 && p.y>.12 && p.y<2.68
@@ -3634,7 +3635,81 @@ function trimStreet(mesh, camera) {
 }
 function streetDraw(renderer,scene,camera) { trimStreet(this,camera) }
 function streetShadow(renderer,mesh,camera,lightCamera) { trimStreet(this,lightCamera) }
-function restoreStreet() { this.geometry.setDrawRange(0,Infinity) }
+function restoreStreet() {
+  const q=this.streetRuns
+  if (q) {                                               // the program and buffers of the first piece are still bound: draw the others
+    const n=q.n-1
+    if (n>0) {
+      const gl=r.getContext(), wide=q.type===gl.UNSIGNED_INT
+      if (streetMulti===undefined) streetMulti=gl.getExtension('WEBGL_multi_draw')||null
+      if (streetMulti) streetMulti.multiDrawElementsWEBGL(gl.TRIANGLES,q.count,1,q.type,q.start,1,n)
+      else for (let i=1;i<=n;i++) gl.drawElements(gl.TRIANGLES,q.count[i],q.type,q.start[i])
+    }
+  }
+  this.geometry.setDrawRange(0,q?q.whole:Infinity)
+}
+let streetMulti
+const DETAIL=[[16,.03],[30,.06],[60,.12]]                 // from so many metres on, a car is drawn from corners merged in cells this big (about a pixel)
+function streetPieces(mesh,camera) {
+  const q=mesh.streetRuns, boxes=mesh.streetBounds, p=camera.position, L=q.levels, B=streetBlock, size=q.type===5125?4:2
+  const near=camera.isPerspectiveCamera, lane=camera===cam && p.x>backLane.right && p.x<backLane.left && p.z>9 && p.z<58 && p.y>.12 && p.y<2.68
+  let n=0, from=-1, to=-1
+  const put=(a,c)=>{
+    if (!c) return
+    if (a===to || n && a>to && a-to<=B) { to=a+c; q.count[n-1]=to-from; return }      // a small gap is cheaper to draw than to skip
+    from=a; to=a+c; q.start[n]=a*size; q.count[n]=c; n++
+  }
+  for (let i=0;i<boxes.length;i++) {
+    const b=boxes[i]
+    if (!streetView.intersectsBox(b) || lane && behindTerraces(b,p)) continue
+    let k=0
+    if (near && L) { const d=b.distanceToPoint(p); while (k<DETAIL.length && d>DETAIL[k][0]) k++ }
+    if (k) put(L[k-1][i],L[k-1][i+1]-L[k-1][i]); else put(i*B,Math.min(B,q.whole-i*B))
+  }
+  q.n=n
+  if (n) mesh.geometry.setDrawRange(q.start[0]/size,q.count[0]); else mesh.geometry.setDrawRange(0,0)
+}
+// Once everything stands in its place: cut the big batches into pieces, and give the cars their simpler versions for the distance.
+function prepareDetail() {
+  const car=/^(Vios|Iswara|Wira|Camry|Kelisa|W124|Vitara|Smoked)_/, parked=/^(Jazz|Corolla|Myvi) \/ /, seen=new Map(), v=new T.Vector3()
+  for (const id in mats) seen.set(mats[id],id)
+  s.updateMatrixWorld()
+  s.traverse(mesh=>{
+    if (!mesh.isMesh || mesh.isSkinnedMesh || mesh.isInstancedMesh || Array.isArray(mesh.material) || !mesh.geometry.index) return
+    const g=mesh.geometry, P=g.attributes.position, own=parked.test(mesh.name)
+    if (!mesh.streetBounds && !own || g.index.count<3*streetBlock) return
+    const m=mesh.material; if (m.transparent && m.side===T.DoubleSide && !m.forceSinglePass) return
+    const full=g.index.array, whole=full.length
+    if (own) {
+      const boxes=mesh.streetBounds=[]
+      for (let i=0;i<whole;i+=streetBlock) { const b=new T.Box3(); for (let j=i;j<Math.min(whole,i+streetBlock);j++) b.expandByPoint(v.fromBufferAttribute(P,full[j]).applyMatrix4(mesh.matrixWorld)); boxes.push(b) }
+      mesh.onBeforeRender=streetDraw; mesh.onBeforeShadow=streetShadow; mesh.onAfterRender=mesh.onAfterShadow=restoreStreet
+    }
+    let levels=null, all=full
+    if (own || car.test(seen.get(m)||'') && !/lamp_lens|plate/.test(seen.get(m))) {
+      const parts=[full], N=g.attributes.normal, C=g.attributes.color, U_=P.count; let at=whole; levels=[]
+      for (const [,cell] of DETAIL) {
+        const rep=new Int32Array(U_), cells=new Map(), out=[], begin=new Uint32Array(mesh.streetBounds.length+1); rep.fill(-1)
+        const find=i=>{
+          if (rep[i]>=0) return rep[i]
+          const x=Math.round(P.getX(i)/cell), y=Math.round(P.getY(i)/cell), z=Math.round(P.getZ(i)/cell), a=N.getX(i), b=N.getY(i), c=N.getZ(i), A=Math.abs(a), Q=Math.abs(b), D=Math.abs(c)
+          const face=A>Q&&A>D?(a>0?0:1):Q>D?(b>0?2:3):(c>0?4:5), tone=C?(Math.min(3,C.getX(i)*4|0)*16+Math.min(3,C.getY(i)*4|0)*4+Math.min(3,C.getZ(i)*4|0)):0
+          const key=((x+8192)*512+(y+64))*16384*384+(z+8192)*384+face*64+tone; let k=cells.get(key); if (k===undefined) cells.set(key,k=i); return rep[i]=k
+        }
+        for (let b=0;b<begin.length-1;b++) {
+          begin[b]=at+out.length
+          for (let i=b*streetBlock,e=Math.min(whole,i+streetBlock);i<e;i+=3) { const x=find(full[i]), y=find(full[i+1]), z=find(full[i+2]); if (x!==y && y!==z && z!==x) out.push(x,y,z) }
+        }
+        begin[begin.length-1]=at+out.length; levels.push(begin); parts.push(out); at+=out.length
+      }
+      all=new full.constructor(at); let o=0; for (const q of parts) { all.set(q,o); o+=q.length }
+      const index=new T.BufferAttribute(all,1); if (!g.boundingSphere) g.computeBoundingSphere(); g.setIndex(index)
+    }
+    const n=mesh.streetBounds.length+1
+    mesh.streetRuns={levels,whole,n:0,type:all.BYTES_PER_ELEMENT===4?5125:5123,start:new Int32Array(n),count:new Int32Array(n)}
+    g.setDrawRange(0,whole)
+  })
+}
 function prepareStreet(mesh) {
   const geometry = mesh.geometry, index = geometry.index.array
   const positions = geometry.attributes.position.array
@@ -6274,6 +6349,28 @@ let v=1,heat=1;if(n<20){if(since<1.7)v=Math.sin(since*41+l.on*900)+Math.sin(sinc
 l.level=v;l.color.set(SODIUM.x,SODIUM.y*(.62+.38*heat),SODIUM.z*(1.7-.7*heat)).multiplyScalar(v)}
 
 // ---------------- apply an hour
+// The shadow of the whole street is far too much for one frame. A second map is filled a slice at a time and takes over when complete.
+const ghost=key.clone(false);ghost.target=new T.Object3D();ghost.shadow.autoUpdate=false;ghost.shadow.needsUpdate=false
+const SLICE=230000,slice={visible:true,layers:new T.Layers(),children:[]};let slices=null,sliceAt=0,again=false
+function sunSoon(){
+if(slices){again=true;return}
+again=false;slices=[[]];let sum=0
+s.traverseVisible(o=>{if(!o.isMesh||!o.castShadow)return;const g=o.geometry,n=(o.streetRuns?.whole??(g.index||g.attributes.position).count)/3*(o.isInstancedMesh?o.count:1);if(sum&&sum+n>SLICE){slices.push([]);sum=0}sum+=n;slices.at(-1).push({visible:true,layers:o.layers,children:[],mesh:o})})
+sliceAt=0;ghost.target.position.copy(sunAim);ghost.target.updateMatrixWorld();ghost.position.copy(sunAim).addScaledVector(lightDir,70.6);ghost.updateMatrixWorld()}
+function sunNow(){slices=null;again=false;key.target.position.copy(sunAim);key.target.updateMatrixWorld();key.position.copy(sunAim).addScaledVector(lightDir,70.6);key.updateMatrixWorld();key.shadow.needsUpdate=true}
+const sunAim=key.target.position.clone(),drawShadows=r.shadowMap.render
+r.shadowMap.render=(lights,scene,camera)=>{
+drawShadows.call(r.shadowMap,lights,scene,camera)
+if(!slices||camera!==cam||scene!==s)return
+const wipe=r.clear;if(sliceAt)r.clear=()=>{}
+const list=slices[sliceAt].map(q=>q.mesh),kids=list.map(o=>o.children);for(const o of list)o.children=NOBODY
+slice.children=list;ghost.shadow.needsUpdate=true;try{drawShadows.call(r.shadowMap,[ghost],slice,camera)}finally{r.clear=wipe;list.forEach((o,i)=>{o.children=kids[i]});slice.children=NOBODY}
+if(++sliceAt<slices.length)return
+slices=null
+const a=key.shadow.map;key.shadow.map=ghost.shadow.map;ghost.shadow.map=a;key.shadow.matrix.copy(ghost.shadow.matrix)
+key.target.position.copy(ghost.target.position);key.target.updateMatrixWorld();key.position.copy(ghost.position);key.updateMatrixWorld()
+if(again)sunSoon()}
+const NOBODY=[]
 let lastSun=V3(0,0,0),probeAt=-1,face=-1,level=0,probeLevel=1,probeHour=START,darkness=0,cloudHold=0,seconds=0
 const shades=[];s.traverse(o=>{if(o.isMesh&&o.material.isMeshBasicMaterial&&o.material.transparent)shades.push([o.material,o.material.color.clone()])})
 const moonHour=h=>h<12?h+24:h
@@ -6281,14 +6378,12 @@ const moonHour=h=>h<12?h+24:h
 function follow(p){
   const x=-11+9*Math.max(0,Math.min(8,Math.round((p.x-9)/6)))
   const z=7+9*Math.max(0,Math.round((p.z-10)/9))
-  const target=key.target
-  if(target.position.x===x&&target.position.z===z)return false
-  target.position.set(x,0,z)
-  target.updateMatrixWorld()
+  if(sunAim.x===x&&sunAim.z===z)return false
+  sunAim.set(x,0,z)
   return true
 }
 function apply(p,force){
-if(follow(p))force=true
+const shifted=follow(p)
 arc(hour,sun);const e=Math.asin(sun.y)*57.2958;table(e)
 const mh=moonHour(hour);arc(mh-12.35+.0,moon);moon.z=-moon.z*.35;moon.normalize()
 const moonUp=smooth(.02,.16,moon.y)*smooth(-3,-9,e),bySun=e>-1.5
@@ -6297,7 +6392,7 @@ starU.show.value=smooth(-6,-13,e);stars.visible=starU.show.value>0;starU.rot.val
 lightDir.copy(bySun?sun:moon);if(lightDir.y<.035)lightDir.y=.035;lightDir.normalize()
 const strength=bySun?now[7]*smooth(-1.4,2.5,e):.23*moonUp;key.intensity=strength
 if(bySun)key.color.setRGB(...now[6]);else key.color.setRGB(.55,.70,1)
-if(force||strength>0&&lightDir.distanceTo(lastSun)>(phone?.0085:.0042)){lastSun.copy(lightDir);key.position.copy(key.target.position).addScaledVector(lightDir,70.6);key.shadow.needsUpdate=true}
+if(force){lastSun.copy(lightDir);sunNow()}else if(shifted||strength>0&&lightDir.distanceTo(lastSun)>(phone||eco?.0085:.0042)){lastSun.copy(lightDir);sunSoon()}
 hemi.color.setRGB(...now[3]);hemi.groundColor.setRGB(...now[4]);hemi.intensity=now[5];s.fog.color.setRGB(...now[8])
 U.nSun.value.copy(sun);const g=smooth(26,9,e);U.nGlow.value.set(now[9][0]*g*.55,now[9][1]*g*.55,now[9][2]*g*.55)
 const set=(u,a,k=1)=>u.value.set(a[0]*k,a[1]*k,a[2]*k)
@@ -6375,18 +6470,17 @@ let idle=0,strips=0,sinceApply=0
 // Idle lighting and cloud updates can be slower than input and actor motion.
 let tickAt=performance.now()
 function tick(dt,moving,p){
-if(follow(p))apply(p,true)
 const t=performance.now();dt=Math.min(.5,(t-tickAt)/1000);tickAt=t                 // true seconds, so a slow device still gets a 20-minute day
 seconds+=dt;if(!paused&&!jumping){hour+=dt*speed(hour);if(hour>=24)hour-=24}
 hear(dt);idle+=dt;const idleInterval=eco ? (paused ? .245 : .090) : (phone ? .095 : .048)
-if(!moving&&idle<idleInterval)return false
+if(!moving&&!slices&&idle<idleInterval)return false
 strips+=idle*(phone?7:6);idle=0;starU.t.value=paneU.t.value=seconds%1000
 apply(p,false);label()
 if(strips>=1){cloudStep(Math.min(3,strips|0));strips%=1}
 if(U.nOn.value||!phone||face>=0||Math.abs(level-probeLevel)>.02)probeStep()
 return true}
 function size(h,ratio){haloU.tall.value=h/2;starU.px.value=Math.max(1,h/760)}
-return {tick,all,skip,hold,mute,size,panel,spots,street,resetClock(){tickAt=performance.now()},refreshSky:cloudsAll,set(h){hour=h;all(cam.position)},get hour(){return hour},get paused(){return paused},get audio(){return audio},get muted(){return muted},get dark(){return darkness},warm(){for(const q of spots)q.visible=true;try{r.compile(s,cam)}catch(e){}for(const q of spots)q.visible=U.nOn.value>0}}
+return {sunSoon,tick,all,skip,hold,mute,size,panel,spots,street,resetClock(){tickAt=performance.now()},refreshSky:cloudsAll,set(h){hour=h;all(cam.position)},get hour(){return hour},get paused(){return paused},get audio(){return audio},get muted(){return muted},get dark(){return darkness},warm(){for(const q of spots)q.visible=true;try{r.compile(s,cam)}catch(e){}for(const q of spots)q.visible=U.nOn.value>0}}
 })()
 
 // ---- Taman, the street dog: what he decides -------------------------------------------------
@@ -6521,6 +6615,8 @@ let wasJunction=true
 start(rnd()<.62?'rest':'wander')
 return Object.assign(M,{away,step,start,force(q){bag.push(q)},refresh(){moved++;for(let i=0;i<open.length;i++)open[i]=free(gx(i),gy(i))?1:0}})}
 // ---- end of his mind
+const solo=new T.Scene();solo.matrixWorldAutoUpdate=false
+function drawAlone(group,ink,lens){group.updateWorldMatrix(true,true);solo.children=[group];solo.overrideMaterial=ink;try{r.render(solo,lens)}finally{solo.children=[]}}
 // ---- Taman's body: his model, skeleton, clips, planted paws, shadow and voice ------------------
 async function dogBody(bytes,mind,raised,{size:K=1,sink=0,wide=1,sound='assets/audio/bark.wav.deflate',takes=1,gain=1.5,near:hearNear=2.6,guest=false}={}){
 const {scene:body,animations}=await new DogLoader().parseAsync(bytes,'')
@@ -6543,7 +6639,7 @@ eye.layers.set(3);if(!guest)U.dogMap.value=map.texture
 function shadow(){
  const d=V3(0,0,0).copy(key.position).sub(key.target.position).normalize();eye.position.copy(pup.position).addScaledVector(UP,.33).addScaledVector(d,1.6);eye.up.set(Math.abs(d.y)>.98?1:0,Math.abs(d.y)>.98?0:1,0);eye.lookAt(pup.position.x,pup.position.y+.33,pup.position.z);eye.updateMatrixWorld()
  U.dogMap.value=map.texture;U.dogM.value.copy(HALF).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse)
- const back=r.getRenderTarget(),a=r.getClearAlpha();r.getClearColor(old);s.overrideMaterial=ink;r.setRenderTarget(map);r.setClearColor(0xffffff,1);r.clear();r.render(s,eye);s.overrideMaterial=null;r.setRenderTarget(back);r.setClearColor(old,a)}
+ const back=r.getRenderTarget(),a=r.getClearAlpha();r.getClearColor(old);r.setRenderTarget(map);r.setClearColor(0xffffff,1);r.clear();drawAlone(pup,ink,eye);r.setRenderTarget(back);r.setClearColor(old,a)}
 // ---- soft contact shade under him, laid on the slope
 const patch=new T.Mesh(new T.PlaneGeometry(1,1,10,6),new T.MeshBasicMaterial({map:tex.shade,transparent:true,opacity:.6,color:0x0d0d11,side:T.DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2})),grid=patch.geometry.attributes.position.array.slice()
 patch.renderOrder=1;patch.frustumCulled=false;pup.parent.add(patch);hidden.push(patch)
@@ -7707,7 +7803,7 @@ await (async()=>{
  // ---------------------------------------------------------------- scratch space: nothing is allocated while riding
  const qS=new T.Quaternion(),qT=new T.Quaternion(),qR=new T.Quaternion(),axis=V3(...steerAxis).normalize(),C=V3(...(crown||[.44,.711,0])),S=V3(0,0,0),W=V3(0,0,0),E=V3(0,0,0),J=V3(0,0,0),N=V3(0,0,0),F=V3(0,0,0),O=V3(0,0,0),lean_=new T.Euler(),from=V3(0,0,0),to=V3(0,0,0),spot=V3(0,0,0)
  const shades=root.children.filter(o=>o!==bike)
- let hF=0,hR=0,bodyY=0,bodyV=0,leanV=0,foot=0,still=0,push=0,crank=.5,roll=.31,acc=0,dive=0,nod=0,effort=0,t=0,fromYaw=0,fromPitch=0,fromFov=58,hands=0,clock=0,wish=false,rides=0,gapAhead=9,fov=0,quiet=0,braking=0,folded=false,auto=0,glance=0,wedged=0,eased=0,loose=false,easy=false,beside_=false,warm=false
+ let hF=0,hR=0,bodyY=0,bodyV=0,leanV=0,foot=0,still=0,push=0,crank=.5,roll=.31,acc=0,dive=0,nod=0,effort=0,t=0,fromYaw=0,fromPitch=0,fromFov=58,hands=0,clock=0,wish=false,rides=0,gapAhead=9,fov=0,quiet=0,braking=0,folded=false,auto=0,glance=0,wedged=0,eased=0,loose=false,easy=false,beside_=false
  // ---------------------------------------------------------------- the ground, and what stands on it
  const ground=(x,z)=>raised(x,-z)
  const tyre=(d,c,q)=>(ground(B.x+(d+.08)*c,B.z-(d+.08)*q)+ground(B.x+(d-.08)*c,B.z-(d-.08)*q))/2
@@ -7865,7 +7961,7 @@ await (async()=>{
   lens.position.copy(E).addScaledVector(F,2.6);lens.up.set(Math.abs(F.y)>.98?1:0,Math.abs(F.y)>.98?0:1,0);lens.lookAt(E);lens.updateMatrixWorld()
   U.bikeM.value.copy(half).multiply(lens.projectionMatrix).multiply(lens.matrixWorldInverse)
   sunWas.copy(F);inked=true
-  const back=r.getRenderTarget(),a=r.getClearAlpha(),prior=s.overrideMaterial;r.getClearColor(oldColor);s.overrideMaterial=ink;r.setRenderTarget(sunMap);r.setClearColor(0xffffff,1);r.clear();r.render(s,lens);s.overrideMaterial=prior;r.setRenderTarget(back);r.setClearColor(oldColor,a)}
+  const back=r.getRenderTarget(),a=r.getClearAlpha();r.getClearColor(oldColor);r.setRenderTarget(sunMap);r.setClearColor(0xffffff,1);r.clear();drawAlone(root,ink,lens);r.setRenderTarget(back);r.setClearColor(oldColor,a)}
  // ---------------------------------------------------------------- quiet sounds: tyres, the tick of the freewheel, brake pads on the rim
  let hum=null,made=null
  function tune(){
@@ -7897,7 +7993,7 @@ await (async()=>{
   dog?.mind?.refresh?.()}
  const lift=()=>{rockBlock[4]=rockBlock[5]=-9;B.parked=false;dog?.mind?.refresh?.()}
  function moving(on){                                                // once it has moved it has its own small shadow, and leaves the big, seldom drawn one
-  root.traverse(o=>{o.matrixAutoUpdate=on;o.updateMatrix();if(!B.moved)o.castShadow=false});root.updateMatrixWorld(true);if(!B.moved){B.moved=true;key.shadow.needsUpdate=true}}
+  root.traverse(o=>{o.matrixAutoUpdate=on;o.updateMatrix();if(!B.moved)o.castShadow=false});root.updateMatrixWorld(true);if(!B.moved){B.moved=true;day.sunSoon()}}
  // ---------------------------------------------------------------- getting on and off
  const distance=p=>{const c=Math.cos(B.yaw),q=-Math.sin(B.yaw),d=lim((p.x-B.x)*c+(p.z-B.z)*q,-.60,.80);return Math.hypot(p.x-B.x-d*c,p.z-B.z-d*q)}
  function mount(){
@@ -7951,7 +8047,6 @@ await (async()=>{
  function tick(dt,k,p){
   if(B.mode==='parked'){
    const l=distance(p);beside_=l<1.35&&Math.abs(p.y-B.y0-1.6)<.9
-   if(l<9&&!warm){warm=true;arms.visible=true;try{r.compile(root,cam,s)}catch(e){}arms.visible=false}       // the arms' materials are made ready before you get on
    prompt(beside_?1:0);return 0}
   clock+=dt;if(clock>7&&!hint.hidden){hint.style.opacity=0;if(clock>8){hint.hidden=true;hint.style.opacity=''}}
   if(B.mode==='mount'){
@@ -8002,7 +8097,9 @@ await (async()=>{
   return false}
  // the same look along the motorcyclist's way for five points of the bicycle
  function gap(look){let g=Infinity;for(let i=0;i<5;i++){const m=mid(RIDE.tail+(RIDE.nose-RIDE.tail)*i/4);g=Math.min(g,look(m))}return g}
- bicycle=Object.assign(B,{tick,show,mount,dismount,leave,nearest,shove,round,cuts,gap,mid})
+ // drawn once while loading, so that nothing has to be prepared at the moment you get on
+ const rehearse=on=>{arms.visible=figure.visible=on;if(on)shadow();else U.bikeOn.value=0}
+ bicycle=Object.assign(B,{rehearse,tick,show,mount,dismount,leave,nearest,shove,round,cuts,gap,mid})
  // for the tests
  Object.assign(B,{arms,root,tight,beside,distance,ask,hint,brakeB});for(const [n,f] of Object.entries({hands:()=>hands,foot:()=>foot,loose:()=>loose,sounding:()=>!!hum}))Object.defineProperty(B,n,{get:f})
 })().catch(err=>{console.error('Riding',err)})
@@ -8028,8 +8125,8 @@ function guardMind(random=Math.random) {
   const spots=GUARD.spots, near=(a,b)=>GUARD.paths.some(([p,q])=>p===a&&q===b||p===b&&q===a)&&!m.bike?.cuts(...spots[a],...spots[b]);
   const SPEED=.94, FRONT=['door','front','road','lane'];
   const m={x:spots.front[0],z:spots.front[1],yaw:Math.PI/2,state:'AtEase',speed:0,distance:0,turning:0,
-    alert:false,gaze:0,look:0,tilt:0,smile:0,waving:0,waves:0,quota:2+Math.floor(random()*2),spot:'front',route:[],step};
-  let dwell=12+random()*14, glance=1.5, face=Math.PI/2, watched=0, away=99, visit=false, willWave=false, ready=0, hello=0, last=null, today=0, pivot=false;
+    alert:false,gaze:0,look:0,tilt:0,smile:0,waving:0,waves:0,spot:'front',route:[],step};
+  let dwell=12+random()*14, glance=1.5, face=Math.PI/2, watched=0, away=99, visit=false, willWave=false, ready=0, hello=0, last=null, skips=0, pivot=false;
   function path(from,to){
     const queue=[[from]],seen=new Set([from]);
     while(queue.length){
@@ -8054,7 +8151,7 @@ function guardMind(random=Math.random) {
     const d=wrap(a-m.yaw),t=clamp(d,-rate*dt,rate*dt);
     m.yaw=wrap(m.yaw+t);return Math.abs(t);
   }
-  function newDay(){m.waves=0;m.quota=2+Math.floor(random()*2);today=0}
+  function newDay(){m.waves=0;skips=0}
   function step(dt,p,hour=12,view=null,body=p){
     if(dt<=0)return;
     if(last!==null&&hour<last-1)newDay();
@@ -8067,8 +8164,8 @@ function guardMind(random=Math.random) {
         m.alert=true;watched=0;
         if(!visit){
           visit=true;ready=.9+random()*1.6;
-          // Greets the first arrival of the day, then only sometimes, never more than two or three times.
-          willWave=m.waves<m.quota&&(today===0||random()<.45);today++;
+          // The five for the first arrival of the day. After each one he lets one or two arrivals pass with a look, then gives it again.
+          willWave=skips<=0;if(!willWave)skips--;
         }
         if(!FRONT.includes(m.spot)&&m.spot!=='gate'&&!m.route.length)go('gate');  // steps out from behind to see who it is
         else if(m.route.length){                                                  // finish at the next place he can see from
@@ -8078,7 +8175,7 @@ function guardMind(random=Math.random) {
       }
       watched+=dt;
     }else m.alert=false;
-    if(gate>17){away+=dt;if(away>25)visit=false}else away=0;
+    if(gate>17){away+=dt;if(away>6)visit=false}else away=0;
     const relaxed=watched>24;                                                    // he has had a good look at you by now
 
     // ---- the five: one second, palm open, once a visit
@@ -8122,7 +8219,7 @@ function guardMind(random=Math.random) {
         if(d<8.6){
           const seen=!view||(view.x*-dx+view.z*-dz)/Math.max(.01,d)>.62;           // wait until they are looking his way
           ready-=seen||ready<=-.01?dt:0;
-          if(willWave&&ready<=0&&seen&&m.waves<m.quota){willWave=false;m.waves++;m.waving=1.94;m.state='Wave'}
+          if(willWave&&ready<=0&&seen){willWave=false;m.waves++;skips=random()<.5?1:2;m.waving=1.94;m.state='Wave'}
         }
       }
     }
@@ -8276,10 +8373,10 @@ const frankShadow=(()=>{
     lens.up.set(Math.abs(dir.y)>.98?1:0,Math.abs(dir.y)>.98?0:1,0);
     lens.lookAt(focus);lens.updateMatrixWorld();
     U.frankM.value.copy(unit).multiply(lens.projectionMatrix).multiply(lens.matrixWorldInverse);
-    const back=r.getRenderTarget(),a=r.getClearAlpha(),prior=s.overrideMaterial;
-    r.getClearColor(old);s.overrideMaterial=ink;
-    r.setRenderTarget(map);r.setClearColor(0xffffff,1);r.clear();r.render(s,lens);
-    s.overrideMaterial=prior;r.setRenderTarget(back);r.setClearColor(old,a);
+    const back=r.getRenderTarget(),a=r.getClearAlpha();
+    r.getClearColor(old);
+    r.setRenderTarget(map);r.setClearColor(0xffffff,1);r.clear();drawAlone(actor,ink,lens);
+    r.setRenderTarget(back);r.setClearColor(old,a);
   };
 })();
 
@@ -8436,6 +8533,21 @@ function clear(x,z){
  if(blocks.some(([a,b,u,v,w,d])=>Math.abs((x-a)*u-(z-b)*v)<w&&Math.abs((x-a)*v+(z-b)*u)<d))return false
  return ![[-9.91,4.68],[-9.11,3.92],[3.223,3.81],[5.179,3.571],[16.065,3.86],[4.38,4.422],[5.969,5.027],[14.72,4.46],[19.7,5.02],[3.74,4.85],[-16.24,4.85],[23.72,4.85],[3.13,4.24],[-3.61,4.51],[-13.18,-4.5],[3.611,-4.546],[12.23,-4.676],[4.013,-4.283],[3.205,-4.81],[11.76,-4.77],[12.7,-4.582],[43.72,4.85],[24.35,3.71],[28.75,3.66],[16.95,4.2],[17.4,3.96],[23.7,4.66],[29.15,4.61],[29.75,4.4],[45.2,4.71],[44.1,4.41],[45.95,4.6],[56.6,4.5]].some(([a,b])=>Math.hypot(x-a,y-b)<.543)
 }
+// One picture by day and one with the street lamps on, with nothing left out: afterwards no program, texture or model is new to the graphics card.
+function rehearse(){
+  const lampsOn=day.spots.map(q=>q.visible),whole=[]
+  try{
+    s.traverse(o=>{if(o.isMesh&&o.frustumCulled){whole.push(o);o.frustumCulled=false}})
+    for(const lit of [true,false]){
+      for(const q of day.spots)q.visible=lit
+      bicycle?.rehearse(true)
+      r.setRenderTarget(target);r.render(s,cam);r.setRenderTarget(null)
+      bicycle?.rehearse(false)
+    }
+  }catch(e){console.error('Rehearsal',e)}
+  for(const o of whole)o.frustumCulled=true
+  day.spots.forEach((q,i)=>{q.visible=lampsOn[i]});dirty=true
+}
 if(document.hidden)await waitForVisible()
 let frankTime, frameId, phaseTime
 function queueFrame(){
@@ -8470,7 +8582,7 @@ if(f||d){dist+=v*Math.hypot(f,d);if(current>=0){cam.fov=58;adjust();current=-1}l
 for(let [code,remaining] of held){if(remaining<=dt)held.delete(code);else held.set(code,remaining-dt)}
 if(dirty||spin)dirty=true;if(dog.tick(dt,p))dirty=true;if(bulldog?.tick(dt,p))dirty=true;if(day.tick(dt,dirty,p))dirty=true;if(lunch?.tick(day.hour,frankDt,p))dirty=true;if(biker?.tick(frankDt,p))dirty=true;if(guard?.tick(frankDt,p))dirty=true;if(dirty){cam.rotation.set(pitch,yaw,0,'YXZ');bicycle?.show();sky.position.copy(cam.position);dog.show();bulldog?.show();lunch?.show();biker?.show();guard?.show();frankShadow();r.setRenderTarget(target);r.render(s,cam);r.setRenderTarget(null);r.render(post,ortho);if(photo){let a=document.createElement('a');a.download='Jiran6-'+Date.now()+'.jpg';a.href=r.domElement.toDataURL('image/jpeg',.96);a.click();photo=false}dirty=false}
 queueFrame()}
-day.resetClock();day.all(cam.position);frame(0);if(!eco)day.warm();loading.hidden=true;hud.hidden=false;pad.hidden=false;day.panel.hidden=false;focusGame();timer=setTimeout(()=>display(0),5900)
+prepareDetail();day.resetClock();day.all(cam.position);frame(0);rehearse();loading.hidden=true;hud.hidden=false;pad.hidden=false;day.panel.hidden=false;focusGame();timer=setTimeout(()=>display(0),5900)
 }
 play().catch(err=>{document.getElementById('load').textContent=err.message;console.error(err)})
 
