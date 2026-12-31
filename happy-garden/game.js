@@ -3410,7 +3410,7 @@ const hud=document.getElementById('hud'),help=document.getElementById('help'),lo
 document.body.appendChild(r.domElement)
 r.debug.onShaderError=(gl,program,v,f)=>{throw Error(gl.getProgramInfoLog(program)+gl.getShaderInfoLog(f)+gl.getShaderInfoLog(v))}
 const tex={}
-const [buffer,giuZaiBytes,frankBytes,bikerBytes,guardBytes,jazzBytes,bulldog1403Bytes,[rockBytes,armBytes],corollaBytes,myviBytes,hiaceBytes,sagaBytes]=await Promise.all([
+const [buffer,giuZaiBytes,frankBytes,bikerBytes,guardBytes,jazzBytes,bulldog1403Bytes,[rockBytes,armBytes],corollaBytes,myviBytes,hiaceBytes,sagaBytes,iswaraBytes]=await Promise.all([
   loadGeometry(),
   binaryAsset('assets/characters/giuzai.glb.deflate'),
   optionalModel('assets/characters/frank.glb.deflate'),
@@ -3423,6 +3423,7 @@ const [buffer,giuZaiBytes,frankBytes,bikerBytes,guardBytes,jazzBytes,bulldog1403
   optionalModel('assets/vehicles/myvi.glb.deflate'),
   optionalModel('assets/vehicles/hiace.glb.deflate'),
   optionalModel('assets/vehicles/saga.glb.deflate'),
+  optionalModel('assets/vehicles/iswara.glb.deflate'),
   loadTextures(T,tex)
 ])
 const blocks=[[.745,-4.224,Math.cos(-.354),Math.sin(-.354),2.365,1.17],[-12.98,2.235,-1,-.008,2.705,1.22],[-18.62,-12.8,0,-1,2.38,1.055],[5.126,24.221,0,-1,2.47,1.151],[5.36,8.95,0,-1,2.36,1.08],[-5.815,2.105,-1,-.01,2.28,1.04],[-13.655,-4.40,1,0,2.41,1.15],[36.4,2.38,-1,.012,2.36,1.08],[42.7,2.34,-1,-.01,2.28,1.04],[48.9,2.42,-1,.008,2.36,1.08],[51.2,-2.62,1,.02,2.36,1.08],[69.4,2.55,-1,.02,2.705,1.22],[75.8,2.42,-1,0,2.28,1.04],[82.2,2.4,-1,0,2.36,1.08],[19.86,3.30,-1,.012,1.95,.98],[10.37,13.94,.018,1,2.60,1.13]]
@@ -3673,7 +3674,7 @@ function streetPieces(mesh,camera) {
 }
 // Once everything stands in its place: cut the big batches into pieces, and give the cars their simpler versions for the distance.
 function prepareDetail() {
-  const car=/^(Vios|Iswara|Wira|Camry|Kelisa|W124|Vitara|Smoked)_/, parked=/^(Jazz|Corolla|Myvi|Hiace|Saga) \/ (?!lettering)/, seen=new Map(), v=new T.Vector3()
+  const car=/^(Vios|Iswara|Wira|Camry|Kelisa|W124|Vitara|Smoked)_/, parked=/^(Jazz|Corolla|Myvi|Hiace|Saga|Red Iswara) \/ (?!lettering)/, seen=new Map(), v=new T.Vector3()
   for (const id in mats) seen.set(mats[id],id)
   s.updateMatrixWorld()
   s.traverse(mesh=>{
@@ -4090,6 +4091,11 @@ g.setIndex(new T.BufferAttribute(take(indices,true),1))
 if(key==='Cars'){
   if(['paint','rubber','glass','solid','chrome','lens'].includes(id))dropAlleyCar(g)
   if(id.startsWith('Wira_'))wiraParts.push([id,g])
+  if(iswaraBytes&&id.startsWith('Iswara_')){            // the red one in front of 1373 is a model of its own, with a door that opens
+    const p=g.attributes.position,ix=g.index.array,rest=[],in_=i=>{const x=p.getX(i),z=p.getZ(i);return x>-8.2&&x<-3.5&&z>.9&&z<3.3}
+    for(let i=0;i<ix.length;i+=3)if(!(in_(ix[i])&&in_(ix[i+1])&&in_(ix[i+2])))rest.push(ix[i],ix[i+1],ix[i+2])
+    g.setIndex(new T.BufferAttribute(new ix.constructor(rest),1))
+  }
 }
 if(key==='Signs')signSources.set(id,g)
 prepareLaneSite(key,id,g)
@@ -8148,7 +8154,7 @@ await (async()=>{
  // ---------------------------------------------------------------- every frame. Returns 0 on foot, 1 riding, 2 riding and the picture changes
  function tick(dt,k,p){
   if(B.mode==='parked'){
-   const l=distance(p);beside_=l<1.35&&Math.abs(p.y-B.y0-1.6)<.9
+   const l=distance(p);beside_=l<1.35&&Math.abs(p.y-B.y0-1.6)<.9&&!redCar?.wanted(p,B.x,B.z)
    prompt(beside_?1:0);return 0}
   clock+=dt;if(clock>7&&!hint.hidden){hint.style.opacity=0;if(clock>8){hint.hidden=true;hint.style.opacity=''}}
   if(B.mode==='mount'){
@@ -8203,8 +8209,307 @@ await (async()=>{
  const rehearse=on=>{arms.visible=figure.visible=on;if(on)shadow();else U.bikeOn.value=0}
  bicycle=Object.assign(B,{rehearse,tick,show,mount,dismount,leave,nearest,shove,round,cuts,gap,mid})
  // for the tests
- Object.assign(B,{arms,root,tight,beside,distance,ask,hint,brakeB});for(const [n,f] of Object.entries({hands:()=>hands,foot:()=>foot,loose:()=>loose,sounding:()=>!!hum}))Object.defineProperty(B,n,{get:f})
+ Object.assign(B,{arms,root,frame:bike,limbs:A,tight,beside,distance,ask,hint,brakeB});for(const [n,f] of Object.entries({beside_:()=>beside_,hands:()=>hands,foot:()=>foot,loose:()=>loose,sounding:()=>!!hum}))Object.defineProperty(B,n,{get:f})
 })().catch(err=>{console.error('Riding',err)})
+/* ================== The red Iswara in front of 1373: a driver's door that opens, a cabin, and a seat to sit in ==================
+   Y opens the door, then gets in, then gets out. I shuts the door again from outside.
+   Car frame: x to the nose, y to the car's left, z up (the model's own axes are x, z, -y). Nothing is stored: after a refresh it is shut.
+   ================================================================== */
+let redCar=null
+await (async()=>{
+ if(!iswaraBytes)return
+ const {scene:model}=await new DogLoader().parseAsync(iswaraBytes,''),car=new T.Group(),node=n=>model.getObjectByName(n)
+ car.name='Proton Iswara • House 1373';car.position.set(-5.86,.004,2.105);car.rotation.y=Math.PI+.010;car.add(model);s.add(car);car.updateMatrixWorld(true)
+ const door=node('door'),flap=node('handle'),cabin=node('cabin'),HINGE=[.772,-.762],WIDE=1.082                                     // open: 62 degrees
+ const lim=(v,a,b)=>Math.max(a,Math.min(b,v)),wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)),ease=t=>{t=lim(t,0,1);return t*t*(3-2*t)},near=(dt,k)=>1-Math.exp(-dt*k)
+ // ---------------------------------------------------------------- what it is made of. Outside it keeps the street cars' own paint
+ const dome={value:new T.Vector4(0,0,0,0)},own={}
+ const PAINT={coat:'red_coat',gap:'shut_lines',trim:'black_trim',glass:'tinted_glass',lamp:'lamp_lens',chrome:'brightwork',rubber:'tyre',alloy:'alloy',plate:'blank_plate'}
+ const INSIDE={vinyl:[.60,0,.42],fabric:[.95,0,.30],carpet:[1,0,.25],coil:[1,0,.25],dials:[.42,0,.35],trim:[.58,0,.35],chrome:[.28,.8,.8],mirror:[.03,1,1.0]}
+ const soft=id=>{
+  if(own[id])return own[id]
+  const [rough,metal,shine]=INSIDE[id],from=[];model.traverse(o=>{if(o.isMesh&&o.name.endsWith('_'+id))from.push(o.material)})
+  const map=from[0]?.map||null;if(map)map.anisotropy=8
+  const m=new T.MeshStandardMaterial({vertexColors:id!=='mirror',color:id==='mirror'?0xb9c0c2:0xffffff,map,roughness:rough,metalness:metal,side:T.DoubleSide,shadowSide:T.DoubleSide,envMap:cube.texture,envMapIntensity:shine})
+  if(id==='vinyl'||id==='fabric'){m.bumpMap=map;m.bumpScale=id==='vinyl'?.35:.9}
+  m.polygonOffset=true;m.polygonOffsetFactor=1;m.polygonOffsetUnits=40                     // far away the lining stays behind the paint
+  m.onBeforeCompile=q=>{q.uniforms.dome=dome;q.fragmentShader='uniform vec4 dome;\n'+q.fragmentShader.replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+{vec3 toLamp=dome.xyz-nW;float far2=dot(toLamp,toLamp);vec3 up=inverseTransformDirection(normal,viewMatrix);reflectedLight.indirectDiffuse+=vec3(1.,.80,.50)*dome.w*(.30+.70*max(0.,dot(up,toLamp*inversesqrt(far2))))/(far2+.35)*material.diffuseColor;}`)}
+  lit(m,'cabin')
+  const lamps_=m.onBeforeCompile;m.onBeforeCompile=(q,g)=>{lamps_(q,g);q.fragmentShader=q.fragmentShader.replace('material.diffuseColor*.3183;','material.diffuseColor*.3183*.30;')}      // the roof keeps most of the lamplight out
+  return own[id]=m}
+ // the paint is the street's own, but seen from the inside a panel is plain dark steel
+ const paint=mats.Iswara_red_coat.clone();paint.onBeforeCompile=(q,g)=>{mats.Iswara_red_coat.onBeforeCompile(q,g);q.fragmentShader=q.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nif(!gl_FrontFacing)diffuseColor.rgb=vec3(.016,.017,.019);')};paint.customProgramCacheKey=()=>'dayIswara'
+ // clear glass: what lies behind it, with the street mirrored on top. From the inside it hardly mirrors anything
+ const pane=new T.MeshStandardMaterial({color:0x1b2a26,roughness:.035,metalness:0,envMap:cube.texture,envMapIntensity:1.55,transparent:true,opacity:.13,depthWrite:false,side:T.DoubleSide,premultipliedAlpha:true,fog:false})
+ pane.forceSinglePass=true
+ pane.onBeforeCompile=q=>{q.fragmentShader=q.fragmentShader.replace('#include <opaque_fragment>',`float shine=gl_FrontFacing?1.:.10;gl_FragColor=vec4(totalDiffuse*diffuseColor.a+totalSpecular*shine,diffuseColor.a);`).replace('#include <premultiplied_alpha_fragment>','')}
+ lit(pane,'pane')
+ // the little stick-on clock on the dashboard keeps the street's time
+ const face=document.createElement('canvas');face.width=128;face.height=44;const clockMap=new T.CanvasTexture(face);clockMap.colorSpace=T.SRGBColorSpace;clockMap.flipY=false;let shown=''
+ function clock(){
+  const m=Math.floor(day.hour*60+.5)%1440,h=Math.floor(m/60)%12||12,now=h+':'+String(m%60).padStart(2,'0');if(now===shown)return false;shown=now
+  const g=face.getContext('2d');g.fillStyle='#0a1410';g.fillRect(0,0,128,44);g.font='italic 700 34px ui-monospace,Menlo,Consolas,monospace';g.textAlign='center';g.textBaseline='middle';g.fillStyle='#0f2a1e';g.fillText('88:88',64,23);g.fillStyle='#54e6a0';g.shadowColor='#2fbf7c';g.shadowBlur=5;g.fillText(now.padStart(5,' '),64,23);g.shadowBlur=0;clockMap.needsUpdate=true;return true}
+ clock()
+ model.traverse(o=>{
+  if(!o.isMesh)return
+  const [part,id]=o.name.split('_'),lining=part==='cabin'||['vinyl','fabric','carpet'].includes(id)
+  o.receiveShadow=true;o.castShadow=true
+  if(id==='clear'){o.material=pane;o.castShadow=false;o.renderOrder=3}
+  else if(id==='clock'){o.material=new T.MeshBasicMaterial({map:clockMap,side:T.DoubleSide});o.castShadow=o.receiveShadow=false}
+  else if(lining){o.material=soft(id);o.castShadow=id==='fabric'&&part==='cabin'}      // the lining lies too close behind the paint to cast a shadow of its own
+  else{o.material=id==='coat'?paint:mats['Iswara_'+PAINT[id]];if(id==='coat')o.customDepthMaterial=settled}
+  o.name=(part==='body'||part==='cabin'?'Red Iswara / ':'Red Iswara door / ')+part+' '+id})
+ car.traverse(o=>{o.updateMatrix();o.matrixAutoUpdate=false});car.updateMatrixWorld(true)
+ // ---------------------------------------------------------------- places, given in the car frame
+ const at=(x,y,z,out)=>out.set(x,z,-y).applyMatrix4(car.matrixWorld)
+ const hung=(x,y,z,out,a=C.angle)=>{const c=Math.cos(a),q=Math.sin(a),u=x-HINGE[0],v=y-HINGE[1];return at(HINGE[0]+u*c-v*q,HINGE[1]+u*q+v*c,z,out)}      // a point that swings with the door
+ const inCar=(p,out)=>{const q=car.worldToLocal(out.copy(p));return out.set(q.x,-q.z,q.y)}
+ const AHEAD=Math.atan2(-Math.cos(car.rotation.y),Math.sin(car.rotation.y)),STAND=[-.44,-1.31],PULL=[-.47,-1.075],SHUT=[-.36,-1.63],EYE=[-.25,-.365,1.095],EYES=1.676
+ const C={mode:'shut',angle:0,lift:0,get inside(){return C.mode==='seated'}}
+ const gate=[0,0,1,0,-9,-9];blocks.push(gate)                                                     // the open door, for walkers and the dog
+ const A_=V3(0,0,0),B_=V3(0,0,0),D_=V3(0,0,0),G_=V3(0,0,0),W_=V3(0,0,0),X_=V3(0,0,0),Y_=V3(0,0,0),Z_=V3(0,0,0),q1=new T.Quaternion(),q2=new T.Quaternion(),q3=new T.Quaternion(),M_=new T.Matrix4()
+ const ground=p=>raised(p.x,-p.z)
+ function hang(a){C.angle=a;door.rotation.y=a;flap.rotation.x=-C.lift;door.updateMatrix();flap.updateMatrix();door.updateMatrixWorld(true)}
+ function solid_(on){
+  if(on){const c=Math.cos(WIDE),q=Math.sin(WIDE);at(HINGE[0]-.57*c,HINGE[1]-.57*q,0,A_);at(HINGE[0]-c,HINGE[1]-q,0,B_);at(HINGE[0],HINGE[1],0,D_);const u=B_.x-D_.x,v=B_.z-D_.z;gate.splice(0,6,A_.x,A_.z,u,-v,.72,.27)}
+  else gate[4]=gate[5]=-9
+  giuZai?.mind?.refresh?.()}
+ // ---------------------------------------------------------------- your right arm, borrowed from the cyclist
+ const limb=bicycle?.limbs||null,arms=bicycle?.arms||null,armR=limb?.side[1];let armOn=false,armK=0,lefts=[]
+ const palm=(fx,fy,fz,ux,uy,uz,out)=>{                                                       // fingers along f, back of the hand towards u: the turn from the resting hand
+  X_.set(fx,fy,fz).normalize();Y_.set(ux,uy,uz).addScaledVector(X_,-X_.dot(Y_)).normalize();Z_.crossVectors(X_,Y_);return out.setFromRotationMatrix(M_.makeBasis(X_,Y_,Z_)).multiply(REST)}
+ const REST=new T.Quaternion().setFromAxisAngle(V3(0,0,1),.22)
+ const grip={at:V3(0,0,0),q:new T.Quaternion(),open:1,back:.10,low:.03}
+ function borrow(on){
+  if(!limb||armOn===on)return
+  armOn=on
+  if(on){s.add(arms);arms.traverse(o=>{o.matrixAutoUpdate=true});lefts=[...arms.children.filter(o=>o.name.startsWith('Rider / left')),limb.hour,limb.minute].filter(Boolean);for(const o of lefts)o.visible=false;arms.visible=true}
+  else{for(const o of lefts)o.visible=true;arms.visible=false;arms.position.set(0,0,0);arms.rotation.set(0,0,0);for(const o of armR.morph)o.morphTargetInfluences[0]=o.morphTargetInfluences[1]=0;bicycle.arms.parent!==bicycle.frame&&bicycle.frame.add(arms);arms.traverse(o=>{o.updateMatrix();o.matrixAutoUpdate=false});arms.updateMatrixWorld(true)}}
+ // k: 0 hanging, 1 on the grip. facing: where your body points, as a camera yaw. lean: how far the shoulder goes out with the hand
+ function reach(p,k,facing,lean=0,tall=1.535){
+  if(!limb)return
+  borrow(k>.002);if(!armOn)return
+  const {rest,bones,lu,lf,d0,d1}=armR,b=facing+Math.PI/2;arms.rotation.y=b;arms.position.set(p.x+.06*Math.cos(b),p.y-tall,p.z-.06*Math.sin(b));arms.updateMatrix();arms.matrixWorld.copy(arms.matrix)
+  const e=ease(k);limb.torso.position.copy(limb.waist);limb.torso.quaternion.identity()
+  const S=A_.copy(rest[0]);W_.copy(grip.at).applyMatrix4(M_.copy(arms.matrix).invert());q1.setFromAxisAngle(V3(0,1,0),-b).multiply(grip.q)
+  B_.set(S.x+.16,S.y-.44,S.z+.03);W_.lerp(B_,1-e);q2.identity().slerp(q1,e)
+  D_.subVectors(W_,S);let d=D_.length();D_.divideScalar(d);const far=(lu+lf)*.985;if(d>far){const o=Math.min(d-far,.16+lean);S.addScaledVector(D_,o);d-=o;if(d>far){W_.copy(S).addScaledVector(D_,far);d=far}}
+  const x=(lu*lu+d*d-lf*lf)/(2*d),y=Math.sqrt(Math.max(0,lu*lu-x*x));G_.set(-.25,-.80,.55);G_.addScaledVector(D_,-G_.dot(D_)).normalize();const E=B_.copy(S).addScaledVector(D_,x).addScaledVector(G_,y)
+  bones[0].position.copy(S);bones[0].quaternion.setFromUnitVectors(d0,X_.subVectors(E,S).normalize())
+  // the forearm takes half of the turn of the hand
+  const f=X_.subVectors(W_,E).normalize();q3.setFromUnitVectors(d1,f);const half=q1.copy(q3).invert().premultiply(q2);let w=2*Math.atan2(half.x*f.x+half.y*f.y+half.z*f.z,half.w);w=wrap(w)
+  bones[1].position.copy(E);bones[1].quaternion.setFromAxisAngle(f,w*.5).multiply(q3);bones[2].position.copy(W_);bones[2].quaternion.copy(q2)
+  const l=limb.side[0];l.bones[0].position.copy(l.rest[0]);l.bones[0].quaternion.identity()
+  for(const o of armR.morph){o.morphTargetInfluences[0]=0;o.morphTargetInfluences[1]=1-(1-grip.open)*e}}
+ // under the flap of the handle, palm up; round the back edge of the door; on the arm rest inside
+ const inward=(a,out)=>{hung(0,-.76,1,G_,a);hung(0,.24,1,out,a);return out.sub(G_)}
+ function onHandle(){const n=inward(C.angle,D_);palm(n.x,.42,n.z,n.x*.42,-1,n.z*.42,grip.q);hung(-.112,-.842-.018*C.lift,.728+.004*C.lift,grip.at).addScaledVector(n,-.082);grip.open=.40}
+ function onEdge(){hung(-1,-.8,1,G_);hung(0,-.8,1,D_).sub(G_);const n=inward(C.angle,B_);palm(D_.x+n.x*.25,-.05,D_.z+n.z*.25,-n.x,.0,-n.z,grip.q);hung(-.315,-.862,.80,grip.at);grip.open=.8}
+ function onRest(){const n=inward(C.angle,D_);palm(-n.x*.9,-.12,-n.z*.9,0,1,0,grip.q);hung(.06,-.700,.645,grip.at).addScaledVector(n,.085);grip.open=.15}
+ function onCatch(){const n=inward(C.angle,D_);palm(-n.x,-.10,-n.z,0,1,0,grip.q);hung(CATCH[0],-.735,CATCH[1]+.03,grip.at).addScaledVector(n,.12);grip.open=.7}
+ const CATCH=[.10,.70]
+ // ---------------------------------------------------------------- sounds, made on the spot
+ let hiss=null,veil=null
+ function hear(list){
+  const q=day.audio;if(!q||day.muted)return
+  const {c,out}=q,now=c.currentTime+.005
+  if(!hiss){hiss=c.createBuffer(1,c.sampleRate,c.sampleRate);const d=hiss.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
+  for(const [at_,kind,f,len,vol,f2,Q] of list){
+   const t=now+at_,g=c.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+Math.min(.004,len*.2));g.gain.exponentialRampToValueAtTime(.0004,t+len);g.connect(out);let o
+   if(kind==='n'){o=c.createBufferSource();o.buffer=hiss;const w=c.createBiquadFilter();w.type=Q?'bandpass':'lowpass';w.frequency.setValueAtTime(f,t);if(f2)w.frequency.exponentialRampToValueAtTime(f2,t+len);w.Q.value=Q||.7;o.connect(w).connect(g);o.start(t,Math.random()*.5)}
+   else{o=c.createOscillator();o.type=kind;o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+len);o.connect(g);o.start(t)}
+   o.stop(t+len+.02)}}
+ const click=()=>hear([[0,'n',2600,.035,.24,0,3],[.02,'n',1500,.03,.16,0,3]])
+ const latch=()=>hear([[0,'n',1150,.05,.55,0,2.2],[.012,'triangle',210,.07,.34,120],[.045,'n',2100,.04,.26,0,3.5],[.05,'n',420,.16,.20]])
+ const creak=()=>hear([[.05,'n',760,.42,.075,980,16],[.22,'n',1240,.34,.040,1500,22],[.55,'n',520,.22,.060,470,12]])
+ const stay=()=>hear([[0,'n',620,.06,.11,0,2.5],[.01,'triangle',150,.08,.08,95]])
+ const thud=()=>hear([[0,'sine',88,.24,.62,46],[0,'n',520,.13,.46],[.006,'n',1500,.05,.22,0,1.6],[.03,'n',2700,.10,.05,0,4],[.05,'triangle',132,.12,.12,90]])
+ // with the door shut the street sounds duller
+ function muffle(on){
+  const q=day.audio;if(!q)return
+  if(!veil||veil.context!==q.c){if(!on)return;veil=q.c.createBiquadFilter();veil.type='lowpass';veil.Q.value=.4;veil.frequency.value=20000;q.out.disconnect();q.out.connect(veil).connect(q.c.destination)}
+  veil.frequency.setTargetAtTime(on?760:20000,q.c.currentTime,on?.05:.12)}
+ // ---------------------------------------------------------------- what may stand in the way of the door
+ function inTheWay(){
+  const hit=(x,z,r)=>{inCar(A_.set(x,0,z),B_);const u=B_.x-HINGE[0],v=B_.y-HINGE[1],l=Math.hypot(u,v),a=Math.atan2(-v,-u);return l<1.06+r&&a>-.12&&a<WIDE+.14+r/Math.max(.3,l)&&v<.05}
+  if(bicycle?.parked)for(let i=0;i<7;i++){const m=bicycle.mid(-.68+.26*i);if(hit(m.x,m.z,.16))return 'The bicycle is in the way of the door'}
+  const g=giuZai?.mind;if(g&&hit(g.x,-g.y,.42))return 'GiuZai is in the way of the door'
+  return ''}
+ function spotTaken(){at(STAND[0],STAND[1],0,A_);const g=giuZai?.mind;if(g&&Math.hypot(g.x-A_.x,-g.y-A_.z)<.55)return 'GiuZai is standing next to the door'
+  if(bicycle?.parked)for(let i=0;i<7;i++){const m=bicycle.mid(-.68+.26*i);if(Math.hypot(m.x-A_.x,m.z-A_.z)<.42)return 'The bicycle is in the way'}
+  return ''}
+ // ---------------------------------------------------------------- the moves, written as little scenes: one yield is one frame
+ let h=0,script=null,tilt=0,stoop=0
+ const turned=(f,k=.55)=>f+k*wrap(yaw-f)                                                  // your body follows your eyes part of the way
+ const fovInside=()=>lim(2*Math.atan(Math.max(.60,.46/Math.max(.4,cam.aspect)))*57.2958,60,84)
+ function gaze(target,k){const p=cam.position,dx=target.x-p.x,dz=target.z-p.z,dy=target.y-p.y;yaw+=wrap(Math.atan2(-dx,-dz)-yaw)*near(h,k);pitch+=(Math.atan2(dy,Math.hypot(dx,dz))-pitch)*near(h,k)}
+ const zoom=(f,k)=>{if(Math.abs(cam.fov-f)>.02){cam.fov+=(f-cam.fov)*near(h,k);adjust()}}
+ const behind=p=>{inCar(p,D_);const u=D_.x-HINGE[0],v=D_.y-HINGE[1];return u*Math.sin(WIDE)-v*Math.cos(WIDE)}      // which side of the open door: below 0 towards the tail
+ // walk to a spot beside the car, round the end of the door if need be
+ function route_(to,round){
+  const p=cam.position,list=[p.clone()];inCar(p,A_)
+  if(round&&behind(p)>-.05)list.push(at(.55,-2.0,0,V3(0,0,0)),at(.02,-2.12,0,V3(0,0,0)))
+  else if(A_.y>-1.04)list.push(at(lim(A_.x,-3,3),-1.2,0,V3(0,0,0)))                               // from beside or behind the car: along its side first
+  list.push(at(to[0],to[1],0,V3(0,0,0)));let l=0;const len=[0];for(let i=1;i<list.length;i++)len.push(l+=Math.hypot(list[i].x-list[i-1].x,list[i].z-list[i-1].z))
+  return {l,go(d){d=lim(d,0,l);let i=1;while(i<list.length-1&&len[i]<d)i++;const k=(d-len[i-1])/Math.max(1e-6,len[i]-len[i-1]);p.x=list[i-1].x+(list[i].x-list[i-1].x)*k;p.z=list[i-1].z+(list[i].z-list[i-1].z)*k;p.y+=(EYES-stoop+ground(p)-p.y)*near(h,14)}}}
+ function* opening(){
+  const way=route_(PULL,false),T0_=Math.max(.42,way.l/1.75),p=cam.position,facing=AHEAD+Math.PI/2,aim=V3(0,0,0),seat=V3(0,0,0);C.mode='opening';current=-1
+  const look=()=>hung(-.112,-.80,.80,aim)
+  for(let t=0;t<T0_+.18;t+=h){stoop=.15*ease((t-T0_+.42)/.55);way.go(way.l*ease(t/T0_));look();gaze(aim,7);zoom(58,6);armK=lim((t-T0_+.34)/.5,0,1);onHandle();reach(p,armK,turned(facing));yield}
+  for(let t=0;t<.17;t+=h){C.lift=.62*ease(t/.15);hang(0);look();gaze(aim,7);onHandle();reach(p,1,turned(facing));yield}
+  latch();domeOn(true)
+  const from=p.clone(),back=at(STAND[0],STAND[1],0,V3(0,0,0));let free=0,creaked=false
+  for(let t=0;t<1.32;t+=h){                                                                // it springs off the seal, then follows the hand
+   const u=t<.13?.055*ease(t/.13):.055+(WIDE-.055)*swing((t-.13)/1.0);if(t>.13&&!creaked){creaked=true;creak()}
+   stoop=.15*(1-ease((t-.35)/.7));const e=ease((t-.10)/.95);p.x=from.x+(back.x-from.x)*e;p.z=from.z+(back.z-from.z)*e;p.y+=(EYES-stoop+ground(p)-p.y)*near(h,14)
+   if(u>.60)free+=h
+   C.lift=free?.62*(1-ease(free/.12)):.62;hang(t<1.13?u:WIDE+.022*Math.exp(-(t-1.13)*9)*Math.sin((t-1.13)*30));if(!free)onHandle()
+   look();at(.05,-.45,.74,seat);aim.lerp(seat,ease((t-.35)/.75));gaze(aim,6);reach(p,1-lim(free/.36,0,1),turned(facing));if(t<1.13&&t+h>=1.13)stay();yield}
+  C.lift=stoop=0;hang(WIDE);reach(p,0,facing);C.mode='open';solid_(true);day.sunSoon()}
+ const swing=t=>{t=lim(t,0,1);return t<.5?4*t*t*t*.92+.08*t:1-Math.pow(-2*t+2,3)/2*.92-.08*(1-t)}
+ function* closing(){
+  const way=route_(SHUT,true),T0_=Math.max(.40,way.l/1.75),p=cam.position,aim=V3(0,0,0),facing=AHEAD-.10;C.mode='closing';current=-1
+  const look=()=>hung(-.20,-.80,.95,aim)
+  for(let t=0;t<T0_+.20;t+=h){way.go(way.l*ease(t/T0_));look();gaze(aim,7);zoom(58,6);onEdge();reach(p,lim((t-T0_+.30)/.45,0,1),turned(facing,.9));yield}
+  solid_(false);let free=0,creaked=false
+  for(let t=0;t<1.02;t+=h){
+   const u=WIDE*(1-(t<.55?.46*ease(t/.62)/ease(.55/.62):.46+.54*Math.pow((t-.55)/.34,1.35)));if(!creaked&&t>.05){creaked=true;creak()}
+   if(u<.62)free+=h
+   if(C.angle>0&&u<=0){hang(0);thud();domeOn(false);C.mode='closing'}else if(C.angle>0)hang(Math.max(0,u))
+   if(!free)onEdge();hung(-.20,-.80,.95,aim);gaze(aim,4);reach(p,1-lim(free/.34,0,1),turned(facing,.9));yield}
+  hang(0);reach(p,0,facing);C.mode='shut';day.sunSoon()}
+ const IN=[[-.10,-1.10,1.50],[.03,-.80,1.125],[-.13,-.50,1.055]]
+ function lane(from){return new T.CatmullRomCurve3([from,...IN.map(a=>at(...a,V3(0,0,0))),at(...EYE,V3(0,0,0))],false,'centripetal')}
+ function* entering(){
+  const p=cam.position,aim=V3(0,0,0),b=V3(0,0,0);C.mode='entering';current=-1
+  const way=route_(STAND,true),T0_=way.l>.06?Math.max(.25,way.l/1.75):0
+  for(let t=0;t<T0_;t+=h){way.go(way.l*ease(t/T0_));at(.10,-.42,.80,aim);gaze(aim,6);zoom(58,6);yield}
+  solid_(false);const curve=lane(p.clone()),T1=1.75,f0=cam.fov,rustled=[0,0]
+  for(let t=0;t<T1;t+=h){                                                                   // one leg in, head under the roof, down into the seat. The door comes along
+   const e=ease(t/T1);curve.getPoint(e*.35+.65*Math.pow(e,1.15),p);at(.30,-.36,.86,aim);at(3.2,-.45,.92,b);aim.lerp(b,ease((t-.75)/.85));gaze(aim,4.2);tilt=-.15*Math.sin(Math.PI*lim((t-.35)/1.2,0,1))
+   cam.fov=f0+(fovInside()-f0)*e;adjust();hang(WIDE-(WIDE-.66)*ease((t-.95)/.78))
+   if(t>1.02&&!rustled[0]){rustled[0]=1;hear([[0,'n',900,.26,.10,500],[.05,'triangle',96,.18,.07,60],[.16,'n',1700,.12,.03,0,2]])}yield}
+  yield* pullShut()}
+ function* pullShut(){
+  const p=cam.position,aim=V3(0,0,0),b=V3(0,0,0);
+  const seat=at(...EYE,V3(0,0,0)),out=at(EYE[0]+.10,EYE[1]-.13,EYE[2]-.03,V3(0,0,0));let free=0,shut=false
+  const lean=(k)=>p.lerpVectors(seat,out,k)
+  for(let t=0;t<1.55;t+=h){
+   const k=ease(t/.34)*(1-ease((t-.62)/.5));lean(k);tilt=-.05*k
+   const u=.66*(1-Math.pow(lim((t-.40)/.52,0,1),1.7));if(!shut){hang(Math.max(0,u));if(u<=0){shut=true;hang(0);thud();domeOn(false);muffle(true);mirrors(true)}}else free+=h
+   hung(.10,-.72,.72,aim);at(3.2,-.45,.92,b);aim.lerp(b,ease((t-.72)/.6));gaze(aim,5.5);zoom(fovInside(),8);onRest();reach(p,Math.min(lim(t/.36,0,1),1-lim(free/.4,0,1)),AHEAD,.22,1.50);yield}
+  reach(p,0,AHEAD);tilt=0;p.copy(seat);C.mode='seated';day.sunSoon();welcome()}
+ function* leaving(){
+  const p=cam.position,aim=V3(0,0,0),b=V3(0,0,0),seat=at(...EYE,V3(0,0,0)),out=at(EYE[0]+.08,EYE[1]-.10,EYE[2]-.02,V3(0,0,0)),was=p.clone();C.mode='leaving';let pushed=false,pulled=false
+  for(let t=0;t<1.30;t+=h){                                                                 // the catch, then a push on the arm rest
+   const k=ease(t/.4);p.lerpVectors(was,seat,ease(t/.25)).addScaledVector(D_.subVectors(out,seat),k);tilt=-.04*k
+   if(t>.46&&!pulled){pulled=true;click()}if(t>.56&&!pushed){pushed=true;latch();creak();muffle(false);mirrors(false);domeOn(true)}
+   hang(t<.56?0:.66*swing((t-.56)/.74));if(t<.62)onCatch();else{X_.copy(grip.at);q3.copy(grip.q);const w=ease((t-.62)/.22);onRest();grip.at.lerp(X_,1-w);grip.q.slerp(q3,1-w)}
+   hung(.10,-.74,.74,aim);gaze(aim,5.5);zoom(fovInside(),8);reach(p,lim(t/.42,0,1)*(1-lim((t-1.05)/.25,0,1)),AHEAD,.22,1.50);yield}
+  reach(p,0,AHEAD)
+  const end=at(STAND[0],STAND[1],0,V3(0,0,0));end.y=EYES+ground(end);const curve=lane(end),T1=1.70,f0=cam.fov,start=p.clone();let clicked=false
+  for(let t=0;t<T1;t+=h){
+   const e=ease(t/T1);curve.getPoint(1-e,p);p.lerp(start,1-ease(t/.25));at(.35,-2.3,.80,aim);at(3.4,-2.4,1.25,b);aim.lerp(b,ease((t-.7)/.9));gaze(aim,4.2);tilt=.12*Math.sin(Math.PI*lim((t-.1)/1.2,0,1));cam.fov=f0+(58-f0)*e;adjust()
+   hang(.66+(WIDE-.66)*swing(t/.8));if(t>.72&&!clicked){clicked=true;stay()}yield}
+  tilt=0;p.copy(end);hang(WIDE);C.mode='open';solid_(true);day.sunSoon();dist=0}
+ // ---------------------------------------------------------------- the three mirrors work while you sit there. Each is a small picture taken from behind its glass
+ const lens=new T.PerspectiveCamera(),glasses=[],back_=V3(0,0,0)
+ function glass_(name,wide,tall,target,size){                                       // wide, tall: the directions along the glass, in the car frame
+  const mesh=find(name);if(!mesh)return
+  const p=mesh.geometry.attributes.position,uv=new Float32Array(p.count*2),v=V3(0,0,0),W=V3(...wide),H=V3(...tall),lo=[9,9],hi=[-9,-9],mid=V3(0,0,0),box=new T.Box3().setFromBufferAttribute(p);box.getCenter(mid)
+  for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i).sub(mid);const c=V3(v.x,-v.z,v.y);uv[2*i]=c.dot(W);uv[2*i+1]=c.dot(H);for(const k of [0,1]){lo[k]=Math.min(lo[k],uv[2*i+k]);hi[k]=Math.max(hi[k],uv[2*i+k])}}
+  for(let i=0;i<p.count;i++)for(const k of [0,1])uv[2*i+k]=(uv[2*i+k]-lo[k])/(hi[k]-lo[k])
+  mesh.geometry.setAttribute('uv',new T.BufferAttribute(uv,2))
+  const centre=mesh.localToWorld(mid),n=at(...EYE,V3(0,0,0)).sub(centre).normalize().add(at(...target,V3(0,0,0)).sub(centre).normalize()).normalize(),up=V3(0,1,0).addScaledVector(n,-n.y).normalize(),side=V3(0,0,0).crossVectors(n,up)
+  const map=new T.WebGLRenderTarget(...size,{type:target_type,samples:r.capabilities.isWebGL2?2:0});const shiny=new T.MeshBasicMaterial({map:map.texture,color:0xe4e9ea,fog:false,toneMapped:false,side:T.DoubleSide});shiny.onBeforeCompile=q=>{q.fragmentShader=q.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\ndiffuseColor.rgb=min(diffuseColor.rgb,vec3(1.1));')};shiny.customProgramCacheKey=()=>'mirror';glasses.push({mesh,plain:mesh.material,live:shiny,map,centre,n,up,side,w:hi[0]-lo[0],h:hi[1]-lo[1],from:V3(9e9,0,0),age:99})}
+ const find=name=>{let q=null;model.traverse(o=>{if(o.name.endsWith(name))q=o});return q},target_type=target.texture.type
+ let live=false,turnOf=0,beat=0
+ function mirrors(on){if(live===on)return;live=on;for(const g of glasses){if(!on)g.mesh.material=g.plain;g.age=99}}
+ function mirror(){                                                                     // at most one of them per picture
+  if(!live||glasses.length&&eco&&++beat%2)return
+  for(const g of glasses)g.age++
+  for(let i=0;i<glasses.length;i++){
+   const g=glasses[(turnOf+i)%glasses.length];if(g.age<4&&g.from.distanceToSquared(cam.position)<1e-6)continue
+   B_.subVectors(g.centre,cam.position);cam.getWorldDirection(D_);if(g.age<90&&B_.normalize().dot(D_)<.35)continue          // out of sight
+   turnOf=(turnOf+i+1)%glasses.length;g.age=0;g.from.copy(cam.position)
+   back_.copy(cam.position).addScaledVector(g.n,-2*B_.subVectors(cam.position,g.centre).dot(g.n));B_.subVectors(g.centre,back_)
+   const d=B_.dot(g.n),k=(d+.02)/d,x=B_.dot(g.side),y=B_.dot(g.up);lens.position.copy(back_);lens.quaternion.setFromRotationMatrix(M_.makeBasis(g.side,g.up,X_.copy(g.n).negate()))
+   lens.projectionMatrix.makePerspective((x-g.w/2)*k,(x+g.w/2)*k,(y+g.h/2)*k,(y-g.h/2)*k,d*k,400);lens.projectionMatrixInverse.copy(lens.projectionMatrix).invert();lens.updateMatrixWorld()
+   for(const o of glasses)o.mesh.visible=false
+   const was=r.getRenderTarget();r.setRenderTarget(g.map);r.render(s,lens);r.setRenderTarget(was);for(const o of glasses)o.mesh.visible=true;g.mesh.material=g.live
+   return}}
+ // ---------------------------------------------------------------- the lamp in the roof burns while the door is open
+ let glow=0,glowTo=0
+ function domeOn(on){glowTo=on?1:0;at(-.30,0,1.27,G_);dome.value.set(G_.x,G_.y,G_.z,dome.value.w)}
+ // ---------------------------------------------------------------- the prompt. Same look as the one for the bicycle
+ const css=document.createElement('style');css.textContent='.carAsk{position:absolute;z-index:2;left:50%;bottom:24px;transform:translateX(-50%);display:flex;gap:7px;transition:opacity .4s}.carAsk button{background:#111614b8;border:1px solid #ffffff48;border-radius:6px;padding:9px 14px;margin:0;font-size:12px;white-space:nowrap}.carAsk button:hover{background:#614d35}.carAsk.up{bottom:158px}.carAsk.side,.carAsk.side.up{left:auto;right:20px;transform:none;bottom:48px}#carHint{position:absolute;z-index:2;left:50%;top:22px;transform:translateX(-50%);font-size:12px;color:#fffd;background:#131512a0;border-radius:6px;padding:7px 12px;white-space:nowrap;pointer-events:none;transition:opacity .8s}@media(max-width:720px){.carAsk,.carAsk.up,.carAsk.side,.carAsk.side.up{bottom:50px;left:152px;right:auto;transform:none;gap:5px}.carAsk button{padding:9px 11px}#carHint{top:16px;white-space:normal;width:88vw;text-align:center}}@media(max-height:490px){.carAsk,.carAsk.up,.carAsk.side,.carAsk.side.up{left:50%;right:auto;transform:translateX(-50%);bottom:12px}}'
+ document.head.append(css)
+ const ask=document.createElement('div'),yes=document.createElement('button'),shutB=document.createElement('button'),hint=document.createElement('div');ask.className='carAsk';ask.hidden=true;hint.id='carHint';hint.hidden=true;yes.id='carDoor';shutB.id='carShut';yes.innerHTML='<kbd>Y</kbd><span></span>';shutB.innerHTML='<kbd>I</kbd><span>　Close door</span>';ask.append(yes,shutB);document.body.append(ask,hint)
+ let said='',hintFor=0,sat=0
+ function say(text,sec=3.2){hint.textContent=text;hint.hidden=mode===-1;hint.style.opacity='';hintFor=sec}
+ function welcome(){if(++sat<=2)say(phone?'Drag to look around':'Drag, or use the arrow keys, to look around',5)}
+ let can=0                                                                                 // 1 open, 2 get in, 3 get out, 4 only shut
+ function prompt_(){
+  const code=mode===-1?0:can,now=code+(mode===1?'u':'');if(now===said)return;said=now
+  ask.hidden=!code;yes.hidden=code===4;yes.lastChild.textContent='　'+['','Open door','Get in','Get out',''][code];shutB.hidden=!(code===2||code===4);ask.classList.toggle('up',mode===1);ask.classList.toggle('side',code===3)}
+ function act(second){
+  if(script||!can)return false
+  if(second){if(can!==2&&can!==4)return false;const no=blockedShut();if(no){say(no);return true}script=closing()}
+  else if(can===1){const no=inTheWay();if(no){say(no);return true}script=opening()}
+  else if(can===2){const no=spotTaken();if(no){say(no);return true}script=entering()}
+  else if(can===3){const no=inTheWay()||spotTaken();if(no){say(no);return true}script=leaving()}
+  else return false
+  can=0;prompt_();stop();return true}
+ const blockedShut=()=>{const g=giuZai?.mind;if(!g)return '';inCar(A_.set(g.x,0,-g.y),B_);const u=B_.x-HINGE[0],v=B_.y-HINGE[1];return Math.hypot(u,v)<1.45&&v<.05&&Math.atan2(-v,-u)>-.1&&Math.atan2(-v,-u)<WIDE+.3?'GiuZai is in the way of the door':''}
+ yes.onclick=()=>{act(false);focusGame()};shutB.onclick=()=>{act(true);focusGame()}
+ window.addEventListener('keydown',e=>{
+  if(e.metaKey||e.ctrlKey||e.altKey||e.repeat||bicycle?.on||bicycle?.beside_)return
+  const k=e.key.toLowerCase();if(e.code==='KeyY'||k==='y'){if(act(false)){e.preventDefault();focusGame()}}
+  else if(e.code==='KeyI'||k==='i'){if(act(true)){e.preventDefault();focusGame()}}},true)
+ // what you could do from where you stand
+ function offer(p){
+  if(Math.abs(p.y-EYES-.05)>.4)return 0
+  inCar(p,A_);const x=A_.x,y=A_.y;if(y>-.7)return 0
+  if(C.mode==='shut')return Math.hypot(x+.14,y+1.05)<1.12?1:0
+  return Math.hypot(x+.10,y+1.35)<1.30?behind(p)<.05?2:4:0}
+ // with the bicycle beside it, Y goes to the one you look at
+ function wanted(p,x,z){
+  if(script||C.mode==='seated')return true
+  if(!offer(p))return false
+  hung(-.1,-.78,0,W_);const off=(a,b)=>Math.abs(wrap(Math.atan2(-(a-p.x),-(b-p.z))-yaw));return off(W_.x,W_.z)<off(x,z)}
+ // ---------------------------------------------------------------- every frame. 0: walk as usual, 1: seated or busy, 2: and the picture changes
+ function tick(dt,k,p){
+  h=dt;let changed=false
+  if(hintFor>0&&(hintFor-=dt)<=0){hint.hidden=true}else if(hintFor>0&&hintFor<.8)hint.style.opacity=0
+  const w=glowTo*(.10+.90*Math.min(1,day.dark*1.6))*.85;if(Math.abs(glow-w)>.002){glow+=(w-glow)*near(dt,glowTo?14:9);if(Math.abs(glow-w)<=.002)glow=w;dome.value.w=glow;changed=true}
+  if(script){if(dt>0&&script.next().done)script=null;can=C.mode==='seated'&&!script?3:0;prompt_();return 2}
+  const l2=(p.x+5.9)**2+(p.z-1.6)**2;if(cabin.visible!==l2<1900){cabin.visible=l2<1900;changed=true}      // from 44 m nobody can tell
+  if(l2<60&&clock()&&l2<9)changed=true
+  if(C.mode==='seated'){
+   // you turn your head, and your shoulders with it when you look back
+   const turn=(k('KeyA')+k('ArrowLeft')-k('KeyD')-k('ArrowRight')-(joystick?.[3]||0)),nod=(k('KeyW')+k('ArrowUp')-k('KeyS')-k('ArrowDown')+(joystick?.[4]||0))
+   if(turn||nod){yaw+=lim(turn,-1,1)*dt*1.7;pitch+=lim(nod,-1,1)*dt*1.1;changed=true}
+   let o=wrap(yaw-AHEAD);o=lim(o,-2.35,2.62);yaw=AHEAD+o;pitch=lim(pitch,-1.18,.92)
+   const back=ease((Math.abs(o)-1.25)/1.1),x=EYE[0]+.055*Math.cos(o)-.055+.13*back,y=EYE[1]+.075*Math.sin(o)+(o>0?.17:-.02)*back,z=EYE[2]+.01*back-.03*lim(-pitch-.5,0,1)
+   at(x,y,z,A_);if(A_.distanceToSquared(p)>1e-9){p.lerp(A_,near(dt,14));if(A_.distanceToSquared(p)<1e-7)p.copy(A_);changed=true}
+   const f=fovInside();if(Math.abs(cam.fov-f)>.05){cam.fov=f;adjust()}
+   can=3;prompt_();return changed?2:1}
+  can=bicycle?.on||bicycle?.beside_?0:offer(p)
+  prompt_();return changed?-1:0}
+ // ---------------------------------------------------------------- at once, for the viewpoints and Reset
+ function leave(){
+  if(!script&&C.mode!=='seated')return
+  const inside=['seated','entering','leaving'].includes(C.mode),open=C.mode==='opening';script=null;reach(cam.position,0,0);tilt=stoop=0;C.lift=0
+  hang(open?WIDE:0);C.mode=open?'open':'shut';solid_(open);domeOn(open);muffle(false);mirrors(false);day.sunSoon();can=0;prompt_();if(inside)pitch=lim(pitch,-.3,.3)}
+ function show(){if(tilt)cam.quaternion.multiply(q1.setFromAxisAngle(Z_.set(0,0,1),tilt))}
+ hang(0)
+ glass_('cabin mirror',[-Math.sin(.30),Math.cos(.30),0],[Math.sin(.10)*Math.cos(.30),Math.sin(.10)*Math.sin(.30),Math.cos(.10)],[-6,.05,1.12],[512,136])
+ glass_('door glass',[0,1,0],[0,0,1],[-12,-2.1,.80],[288,168]);glass_('body glass',[0,1,0],[0,0,1],[-12,2.1,.80],[288,168])
+ redCar=Object.assign(C,{tick,show,wanted,mirror,mirrors,glasses,rehearse(on){for(const g of glasses)g.mesh.material=on?g.live:g.plain},leave,act,group:car,door,cabin,pane,own,dome})
+ for(const [n,f] of Object.entries({busy:()=>!!script,can:()=>can,ask:()=>ask,hint:()=>hint}))Object.defineProperty(C,n,{get:f})
+ Object.assign(C,{at,hung,inTheWay,spotTaken,gate,AHEAD,STAND,EYE})
+})().catch(err=>console.error('Red Iswara',err))
 /* The security guard at the Jalan Jiran 2 checkpoint.
    guardMind holds his movements only (no three.js), so verifyGuard.cjs can run days of it. */
 const GUARD = {
@@ -8498,7 +8803,7 @@ function safeSpot(x,z){
  return [0,0]
 }
 function adjust(){let t=Math.tan(cam.fov*Math.PI/360);uniforms.fov.value.set(t*cam.aspect,t);cam.updateProjectionMatrix();dirty=true}
-function view(i){bicycle?.leave();let [x,y,z,a,b,f]=views[i];current=i;cam.fov=2*Math.atan(Math.tan(f*Math.PI/360)*Math.max(1,1.77778/Math.max(.95,cam.aspect)))*180/Math.PI;[x,z]=safeSpot(x,z);cam.position.set(x,y,z);yaw=a;if(typeof document!=='undefined')document.getElementById('outside').hidden=i!==11;pitch=b;adjust()}
+function view(i){bicycle?.leave();redCar?.leave();let [x,y,z,a,b,f]=views[i];current=i;cam.fov=2*Math.atan(Math.tan(f*Math.PI/360)*Math.max(1,1.77778/Math.max(.95,cam.aspect)))*180/Math.PI;[x,z]=safeSpot(x,z);cam.position.set(x,y,z);yaw=a;if(typeof document!=='undefined')document.getElementById('outside').hidden=i!==11;pitch=b;adjust()}
 // Eco targets a 30 Hz walking cadence and avoids rendering the whole
 // display at Retina density. Full uses the original desktop settings.
 const quality = document.getElementById('quality')
@@ -8642,9 +8947,9 @@ function rehearse(){
     s.traverse(o=>{if(o.isMesh&&o.frustumCulled){whole.push(o);o.frustumCulled=false}})
     for(const lit of [true,false]){
       for(const q of day.spots)q.visible=lit
-      bicycle?.rehearse(true)
+      bicycle?.rehearse(true);redCar?.rehearse(true)
       r.setRenderTarget(target);r.render(s,cam);r.setRenderTarget(null)
-      bicycle?.rehearse(false)
+      bicycle?.rehearse(false);redCar?.rehearse(false)
     }
   }catch(e){console.error('Rehearsal',e)}
   for(const o of whole)o.frustumCulled=true
@@ -8676,13 +8981,13 @@ function frame(t){
 const frankDt=frankTime==null?0:Math.max(0,Math.min(.35,(t-frankTime)/1000))
 frankTime=t
 let dt=Math.min(.064,(t-last)/1000),k=a=>(keys[a]||held.has(a))?1:0,p=cam.position;last=t
-const riding=bicycle?.tick(dt,k,p)||0;if(riding>1)dirty=true
+const cycling=bicycle?.tick(dt,k,p)||0,incar=redCar&&!cycling?redCar.tick(dt,k,p):0,riding=cycling||Math.max(0,incar);if(riding>1||incar<0)dirty=true
 if(!riding&&!clear(p.x,p.z)){const [x,z]=safeSpot(p.x,p.z);p.x=x;p.z=z;dirty=true}
 let spin=riding?0:k('ArrowLeft')-k('ArrowRight');yaw+=spin*dt*1.59
 let f=riding?0:k('KeyW')-k('KeyS')+k('ArrowUp')-k('ArrowDown')+(joystick?.[4]||0),d=riding?0:k('KeyD')-k('KeyA')+(joystick?.[3]||0),v=dt*((k('ShiftLeft')||k('ShiftRight'))?4.84:2.32)/Math.max(1,Math.hypot(f,d))
 if(f||d){dist+=v*Math.hypot(f,d);if(current>=0){cam.fov=58;adjust();current=-1}let x=p.x+v*(d*Math.cos(yaw)-f*Math.sin(yaw)),z=p.z-v*(f*Math.cos(yaw)+d*Math.sin(yaw));if(clear(x,p.z))p.x=x;if(clear(p.x,z))p.z=z;p.y=1.676+raised(p.x,-p.z)+.019*Math.sin(9*dist);dirty=true}
 for(let [code,remaining] of held){if(remaining<=dt)held.delete(code);else held.set(code,remaining-dt)}
-if(dirty||spin)dirty=true;if(giuZai.tick(dt,p))dirty=true;if(bulldog1403?.tick(dt,p))dirty=true;if(day.tick(dt,dirty,p))dirty=true;if(lunch?.tick(day.hour,frankDt,p))dirty=true;if(biker?.tick(frankDt,p))dirty=true;if(guard?.tick(frankDt,p))dirty=true;if(dirty){cam.rotation.set(pitch,yaw,0,'YXZ');bicycle?.show();sky.position.copy(cam.position);giuZai.show();bulldog1403?.show();lunch?.show();biker?.show();guard?.show();frankShadow();r.setRenderTarget(target);r.render(s,cam);r.setRenderTarget(null);r.render(post,ortho);if(photo){let a=document.createElement('a');a.download='Jiran6-'+Date.now()+'.jpg';a.href=r.domElement.toDataURL('image/jpeg',.96);a.click();photo=false}dirty=false}
+if(dirty||spin)dirty=true;if(giuZai.tick(dt,p))dirty=true;if(bulldog1403?.tick(dt,p))dirty=true;if(day.tick(dt,dirty,p))dirty=true;if(lunch?.tick(day.hour,frankDt,p))dirty=true;if(biker?.tick(frankDt,p))dirty=true;if(guard?.tick(frankDt,p))dirty=true;if(dirty){cam.rotation.set(pitch,yaw,0,'YXZ');bicycle?.show();redCar?.show();sky.position.copy(cam.position);giuZai.show();bulldog1403?.show();lunch?.show();biker?.show();guard?.show();frankShadow();redCar?.mirror();r.setRenderTarget(target);r.render(s,cam);r.setRenderTarget(null);r.render(post,ortho);if(photo){let a=document.createElement('a');a.download='Jiran6-'+Date.now()+'.jpg';a.href=r.domElement.toDataURL('image/jpeg',.96);a.click();photo=false}dirty=false}
 queueFrame()}
 prepareDetail();day.resetClock();day.all(cam.position);frame(0);rehearse();loading.hidden=true;hud.hidden=false;pad.hidden=false;day.panel.hidden=false;focusGame();timer=setTimeout(()=>display(0),5900)
 }
