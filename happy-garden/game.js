@@ -7569,7 +7569,12 @@ async function parkCar(bytes,{name,tag,x,z,yaw,y=.014,coat,half,wide,axle}){
   if(m.map)m.map.anisotropy=4
   if(id===coat[0])o.customDepthMaterial=settled      // no shadow speckles on the curved bonnet and roof
   if(id===coat[0]){m.color.setScalar(coat[1]);m.roughness=coat[2];m.metalness=coat[3]}
-  lit(m,'')
+  // the road beside a car lies in its shade, so what the lower panels mirror is darker than the open road
+  m.onBeforeCompile=q=>{q.fragmentShader=q.fragmentShader.replace('#include <lights_fragment_maps>',`#include <lights_fragment_maps>
+#if defined(USE_ENVMAP)&&defined(RE_IndirectSpecular)
+float skyward=inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix).y;radiance*=mix(.24,1.,smoothstep(-.22,.06,skyward));
+#endif`)}
+  lit(m,'car')
  })
  car.position.set(x,y,z);car.rotation.y=yaw
  // soft shade under the body and at the four tyres
@@ -7582,10 +7587,10 @@ async function parkCar(bytes,{name,tag,x,z,yaw,y=.014,coat,half,wide,axle}){
 }
 // Dark blue 1996 Toyota Corolla 1.6 SEG in front of the Mercedes. Its collision block is the one of the orange car it replaced.
 await parkCar(corollaBytes,{name:'Toyota Corolla SEG 1996 • Jalan Jiran 2',tag:'Corolla',x:10.497,z:19.16,yaw:-Math.PI/2-.034,half:2.15,wide:1.70,axle:1.2325,
- coat:['blue_coat',.29,.25,.42,.95]}).catch(err=>console.error('Corolla',err))
+ coat:['blue_coat',.18,.11,.06,1.35]}).catch(err=>console.error('Corolla',err))
 // Silver 2012 Perodua Myvi "Lagi Best" opposite the Corolla. Its collision block is the one of the grey car it replaced.
-await parkCar(myviBytes,{name:'Perodua Myvi 2012 • Jalan Jiran 2',tag:'Myvi',x:5.15,z:24.22,yaw:-Math.PI/2+.02,half:1.83,wide:1.665,axle:1.22,
- coat:['silver_coat',.60,.27,.50,1.1]}).catch(err=>console.error('Myvi',err))
+await parkCar(myviBytes,{name:'Perodua Myvi 2012 • Jalan Jiran 2',tag:'Myvi',x:5.15,z:24.22,yaw:-Math.PI/2+.02,half:1.85,wide:1.665,axle:1.22,
+ coat:['silver_coat',.66,.18,.55,1.35]}).catch(err=>console.error('Myvi',err))
 /* The road bump in front of the red Iswara: a rounded tarmac hump across Jalan Jiran 6 with the yellow blocks painted over it.
    raised() uses the same hump(), so the walker, dog, Frank and the kapcai all rise over it. */
 {
