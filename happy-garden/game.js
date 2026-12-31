@@ -3410,13 +3410,14 @@ const hud=document.getElementById('hud'),help=document.getElementById('help'),lo
 document.body.appendChild(r.domElement)
 r.debug.onShaderError=(gl,program,v,f)=>{throw Error(gl.getProgramInfoLog(program)+gl.getShaderInfoLog(f)+gl.getShaderInfoLog(v))}
 const tex={}
-const [buffer,dogBytes,frankBytes,bikerBytes,guardBytes,jazzBytes]=await Promise.all([
+const [buffer,dogBytes,frankBytes,bikerBytes,guardBytes,jazzBytes,bulldogBytes]=await Promise.all([
   loadGeometry(),
   binaryAsset('assets/characters/dog.glb.deflate'),
   optionalModel('assets/characters/frank.glb.deflate'),
   optionalModel('assets/characters/biker.glb.deflate'),
   optionalModel('assets/characters/guard.glb.deflate'),
   optionalModel('assets/vehicles/jazz.glb.deflate'),
+  optionalModel('assets/characters/bulldog.glb.deflate'),
   loadTextures(T,tex)
 ])
 const blocks=[[.745,-4.224,Math.cos(-.354),Math.sin(-.354),2.365,1.17],[-12.98,2.235,-1,-.008,2.705,1.22],[-18.62,-12.8,0,-1,2.38,1.055],[5.126,24.221,0,-1,2.47,1.151],[5.36,8.95,0,-1,2.36,1.08],[-5.815,2.105,-1,-.01,2.28,1.04],[-13.655,-4.40,1,0,2.41,1.15],[36.4,2.38,-1,.012,2.36,1.08],[42.7,2.34,-1,-.01,2.28,1.04],[48.9,2.42,-1,.008,2.36,1.08],[51.2,-2.62,1,.02,2.36,1.08],[69.4,2.55,-1,.02,2.705,1.22],[75.8,2.42,-1,0,2.28,1.04],[82.2,2.4,-1,0,2.36,1.08],[19.86,3.30,-1,.012,1.95,.98],[10.37,13.94,.018,1,2.60,1.13]]
@@ -5636,33 +5637,33 @@ start(rnd()<.62?'rest':'wander')
 return Object.assign(M,{away,step,start,force(q){bag.push(q)}})}
 // ---- end of his mind
 // ---- Taman's body: his model, skeleton, clips, planted paws, shadow and voice ------------------
-const dog=await (async()=>{
-const {scene:body,animations}=await new DogLoader().parseAsync(dogBytes,'')
-const mind=dogMind(raised,blocks),pup=new T.Group(),mixer=new T.AnimationMixer(body),act={},UP=V3(0,1,0)
+async function dogBody(bytes,mind,raised,{size:K=1,sink=0,wide=1,sound='assets/audio/bark.wav.deflate',takes=1,gain=1.5,near:hearNear=2.6,guest=false}={}){
+const {scene:body,animations}=await new DogLoader().parseAsync(bytes,'')
+const pup=new T.Group(),mixer=new T.AnimationMixer(body),act={},UP=V3(0,1,0)
 pup.add(body);s.add(pup);hidden.push(pup)                               // hidden: left out of the car reflections, which are redrawn only now and then
 for(const a of animations){const c=act[a.name]=mixer.clipAction(a),loop=['Idle','Walk','Rest'].includes(a.name);c.setLoop(loop?T.LoopRepeat:T.LoopOnce,loop?Infinity:1);c.clampWhenFinished=!loop}
 const seen=new Set();let coat
 body.traverse(o=>{o.layers.enable(3);if(!o.isMesh)return;o.frustumCulled=false;o.castShadow=false;o.receiveShadow=true;if(/body/.test(o.name))coat=o
- const m=o.material;if(seen.has(m))return;seen.add(m);m.envMap=cube.texture;m.envMapIntensity=m.map?.8:1.1;m.shadowSide=T.DoubleSide;lit(m,'')})
+ const m=o.material;if(seen.has(m))return;seen.add(m);m.envMap=cube.texture;m.envMapIntensity=guest?(m.metalness>.5?1.1:.42):m.map?.8:1.1;m.shadowSide=T.DoubleSide;lit(m,'')})
 // the sole of each paw, measured on the model: the lowest fur that belongs to it
 const LEGS=['Front','Front','Back','Back'].map((end,i)=>{const side=i%2?'R':'L',[up,low,ankle,paw]=['Upper','Lower','Ankle','Paw'].map(k=>body.getObjectByName(end+k+side)||body.getObjectByName(end+k+'.'+side)),front=end==='Front'
  const g=coat.geometry.attributes,k=coat.skeleton.bones.indexOf(paw),c=V3(0,0,0),v=V3(0,0,0);let n=0
- for(let j=0;j<g.position.count;j++){if(g.position.getY(j)>.012)continue;let w=0;for(let q=0;q<4;q++)if(g.skinIndex.getComponent(j,q)===k)w+=g.skinWeight.getComponent(j,q);if(w>.6){c.add(v.fromBufferAttribute(g.position,j));n++}}
+ for(let j=0;j<g.position.count;j++){if(g.position.getY(j)>.012*K)continue;let w=0;for(let q=0;q<4;q++)if(g.skinIndex.getComponent(j,q)===k)w+=g.skinWeight.getComponent(j,q);if(w>.6){c.add(v.fromBufferAttribute(g.position,j));n++}}
  c.divideScalar(n);return {up,low,ankle,paw,sole:c.clone().applyMatrix4(coat.skeleton.boneInverses[k]),base:c.y,phase:(side==='R'?.5:0)+(front?.79:0),plant:V3(0,0,0),off:V3(0,0,0),s:V3(0,0,0),step:-1,h0:0,from:V3(0,0,0),held:false}})
 const neck=body.getObjectByName('Neck'),head=body.getObjectByName('Head'),face0=V3(1,0,0).applyQuaternion(new T.Quaternion().setFromRotationMatrix(coat.skeleton.boneInverses[coat.skeleton.bones.indexOf(head)]))
 const moved=[neck,head,...LEGS.flatMap(l=>[l.up,l.low,l.ankle])],clean=moved.map(b=>b.quaternion.clone())
 // ---- his own small shadow map, looked up by every surface: the big sun map is only redrawn when the sun moves
-const map=new T.WebGLRenderTarget(512,512,{magFilter:T.NearestFilter,minFilter:T.NearestFilter}),eye=new T.OrthographicCamera(-.84,.84,.84,-.84,.1,11),ink=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.BackSide}),old=new T.Color(),HALF=new T.Matrix4().set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1)
-eye.layers.set(3);U.dogMap.value=map.texture
+const map=new T.WebGLRenderTarget(512,512,{magFilter:T.NearestFilter,minFilter:T.NearestFilter}),eye=new T.OrthographicCamera(-.84*K,.84*K,.84*K,-.84*K,.1,11),ink=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.BackSide}),old=new T.Color(),HALF=new T.Matrix4().set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1)
+eye.layers.set(3);if(!guest)U.dogMap.value=map.texture
 function shadow(){
  const d=V3(0,0,0).copy(key.position).sub(key.target.position).normalize();eye.position.copy(pup.position).addScaledVector(UP,.33).addScaledVector(d,1.6);eye.up.set(Math.abs(d.y)>.98?1:0,Math.abs(d.y)>.98?0:1,0);eye.lookAt(pup.position.x,pup.position.y+.33,pup.position.z);eye.updateMatrixWorld()
- U.dogM.value.copy(HALF).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse)
+ U.dogMap.value=map.texture;U.dogM.value.copy(HALF).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse)
  const back=r.getRenderTarget(),a=r.getClearAlpha();r.getClearColor(old);s.overrideMaterial=ink;r.setRenderTarget(map);r.setClearColor(0xffffff,1);r.clear();r.render(s,eye);s.overrideMaterial=null;r.setRenderTarget(back);r.setClearColor(old,a)}
 // ---- soft contact shade under him, laid on the slope
 const patch=new T.Mesh(new T.PlaneGeometry(1,1,10,6),new T.MeshBasicMaterial({map:tex.shade,transparent:true,opacity:.6,color:0x0d0d11,side:T.DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2})),grid=patch.geometry.attributes.position.array.slice()
 patch.renderOrder=1;patch.frustumCulled=false;pup.parent.add(patch);hidden.push(patch)
 let lying=1
-function contact(){const a=patch.geometry.attributes.position,c=Math.cos(mind.h),q=Math.sin(mind.h),w=1.22+.1*lying,l=.62+.02*lying
+function contact(){const a=patch.geometry.attributes.position,c=Math.cos(mind.h),q=Math.sin(mind.h),w=(1.22+.1*lying)*K,l=(.62+.02*lying)*K*(wide>1?1.18:1)
  for(let i=0;i<a.count;i++){const f=grid[i*3]*w+.02+.09*lying,g=grid[i*3+1]*l,x=mind.x+f*c-g*q,y=mind.y+f*q+g*c;a.setXYZ(i,x,raised(x,y)+.013,-y)}
  a.needsUpdate=true;patch.material.opacity=.55+.36*lying;patch.material.color.setHex(0x0d0d11).multiplyScalar(1-.8*day.dark)}
 // ---- placing him: the body follows the slope, each paw finds its own ground
@@ -5671,8 +5672,8 @@ let pitch0=0,roll0=0,fresh=true
 const turn=(q,o)=>q.setFromRotationMatrix(basis.extractRotation(o.matrixWorld))
 function place(dt){
  const {x,y,h}=mind,co=Math.cos(h),si=Math.sin(h),at=(f,l)=>raised(x+f*co-l*si,y+f*si+l*co)
- const F=(at(.215,.075)+at(.215,-.075))/2,B=(at(-.252,.077)+at(-.252,-.077))/2,L=(at(.215,.12)+at(-.252,.12))/2,R=(at(.215,-.12)+at(-.252,-.12))/2,k=fresh?1:1-Math.exp(-dt*14)
- pitch0+=(Math.atan2(F-B,.467)-pitch0)*k;roll0+=(Math.atan2(L-R,.24)-roll0)*k
+ const A=.215*K,E=.252*K,F=(at(A,.075*wide)+at(A,-.075*wide))/2,B=(at(-E,.077*wide)+at(-E,-.077*wide))/2,L=(at(A,.12*wide)+at(-E,.12*wide))/2,R=(at(A,-.12*wide)+at(-E,-.12*wide))/2,k=fresh?1:1-Math.exp(-dt*14)
+ pitch0+=(Math.atan2(F-B,.467*K)-pitch0)*k;roll0+=(Math.atan2(L-R,.24*wide)-roll0)*k
  X.set(co*Math.cos(pitch0),Math.sin(pitch0),-si*Math.cos(pitch0));Z.set(si*Math.cos(roll0),-Math.sin(roll0),co*Math.cos(roll0));n.crossVectors(Z,X).normalize();Z.crossVectors(X,n)
  pup.quaternion.setFromRotationMatrix(basis.makeBasis(X,n,Z));pup.position.set(x,(F*.252+B*.215)/.467,-y);pup.updateMatrixWorld(true)}
 // Rotate a bone by a turn given in world space
@@ -5695,14 +5696,14 @@ function reach(l,d){
  turn(qA,l.ankle.parent);l.ankle.quaternion.copy(qA.invert().multiply(qE));l.ankle.updateMatrixWorld(true)}
 let firm=0;const lead=V3(0,0,0)
 function paws(dt){
- const walking=mind.clip==='Walk',down=mind.down||mind.clip==='LieDown'||mind.clip==='Rise',t=act.Walk.time/act.Walk.getClip().duration;firm+=((down?0:1)-firm)*(fresh?1:1-Math.exp(-dt*9))
+ const walking=mind.clip==='Walk',down=mind.down||mind.clip==='LieDown'||mind.clip==='Rise',t=act.Walk.time/act.Walk.getClip().duration;firm+=((down&&!sink?0:1)-firm)*(fresh?1:1-Math.exp(-dt*9))
  // turning on the spot he steps in diagonal pairs: whichever paw is furthest from home goes first, and its partner with it
  let pair=-1;if(!walking&&!down&&LEGS.every(l=>l.step<0)){let m=.04;LEGS.forEach((l,i)=>{if(l.held&&l.gap>m){m=l.gap;pair=Math.min(i,3-i)}})}
  LEGS.forEach((l,i)=>{
   l.paw.localToWorld(l.s.copy(l.sole));const S=l.s;a.copy(S);pup.worldToLocal(a);const high=Math.max(0,a.y-l.base);let lift=high                                  // how far the clip has this paw off the ground
   if(fresh){l.plant.copy(S);l.off.set(0,0,0);l.step=-1;l.held=!walking}
-  if(down){l.off.multiplyScalar(Math.exp(-dt*7));l.step=-1;l.held=false;l.plant.copy(S).add(l.off)}
-  else if(walking){const on=(t+l.phase)%1<.63,half=.63*.8333*.5*.533/Math.max(.2,mind.v)*mind.w
+  if(down){l.off.multiplyScalar(Math.exp(-dt*7));l.step=-1;l.held=false;l.plant.copy(S).add(l.off);if(sink)lift=Math.max(0,high-sink*lying)}
+  else if(walking){const on=(t+l.phase)%1<.63,half=.63*.8333*.5*.533*K/Math.max(.2,mind.v)*mind.w
    lead.set(S.z-pup.position.z,0,pup.position.x-S.x).multiplyScalar(half).clampLength(0,.07)            // in a curve the paw lands half a drift ahead
    if(l.step>=0){l.step=Math.min(1,l.step+dt/.2);const u=l.step,m=u*u*(3-2*u);l.off.copy(l.from).sub(S).sub(lead).multiplyScalar(1-m).add(lead);l.off.y=0;lift=.024*Math.sin(Math.PI*u);l.plant.copy(S).add(l.off);if(u>=1){l.step=-1;l.held=on}}
    else if(on){if(!l.held){l.held=true;l.plant.copy(S).add(l.off)}l.off.copy(l.plant).sub(S);l.off.y=0;const lag=-(l.off.x*Math.cos(mind.h)-l.off.z*Math.sin(mind.h)),ph=(t+l.phase)%1
@@ -5719,12 +5720,12 @@ function paws(dt){
   if(e.lengthSq()>1e-8)reach(l,X.copy(e).clone())})}
 // ---- voice: Bark.wav once per Bark clip, from where he stands
 let wav=null,voice=null,out=null,ringing=0
-function speak(p){const q=day.audio;if(!q||day.muted||q.c.state!=='running'||!voice)return;const o=q.c.createBufferSource();o.buffer=voice;o.playbackRate.value=.97+Math.random()*.06;o.connect(out.g);o.start();ringing=1.2;hearFrom(p);dogBarks++}
+function speak(p){const q=day.audio;if(!q||day.muted||q.c.state!=='running'||!voice)return;const o=q.c.createBufferSource();o.buffer=voice;o.playbackRate.value=.97+Math.random()*.06;o.connect(out.g);if(takes>1){const l=voice.duration/takes;let k=Math.random()*takes|0;if(k===take)k=(k+1)%takes;take=k;o.start(0,k*l,l)}else o.start();ringing=1.2;hearFrom(p);dogBarks++}
 function hearFrom(p){a.set(pup.position.x,pup.position.y+.55,pup.position.z).sub(p).applyQuaternion(qA.setFromEuler(cam.rotation).invert());const w=out.w;if(w.positionX){w.positionX.value=a.x;w.positionY.value=a.y;w.positionZ.value=a.z}else w.setPosition(a.x,a.y,a.z)}
-let dogBarks=0
-async function tune(){const q=day.audio;if(!q||wav)return;wav=true;const w=q.c.createPanner(),g=q.c.createGain();w.panningModel='HRTF';w.distanceModel='inverse';w.refDistance=2.6;w.rolloffFactor=1.05;g.gain.value=1.5;g.connect(w).connect(q.out);out={w,g}
+let dogBarks=0,take=-1
+async function tune(){const q=day.audio;if(!q||wav)return;wav=true;const w=q.c.createPanner(),g=q.c.createGain();w.panningModel='HRTF';w.distanceModel='inverse';w.refDistance=hearNear;w.rolloffFactor=1.05;g.gain.value=gain;g.connect(w).connect(q.out);out={w,g}
  try{
-   const data=await binaryAsset('assets/audio/bark.wav.deflate')
+   const data=await binaryAsset(sound)
    voice=await q.c.decodeAudioData(data)
  }catch(error){console.warn('Dog bark unavailable',error)}
 }
@@ -5734,7 +5735,7 @@ function begin(name,first){const was=active;active=act[name];active.reset();acti
  if(was&&was!==active&&!first)active.crossFadeFrom(was,name==='Walk'?.18:name==='Idle'?.28:.14,false);else if(first)mixer.stopAllAction();active.play()}
 function pose(dt,p){
  if(mind.n!==count){const first=count<0;count=mind.n;if(mind.clip==='Idle'&&active===act.Idle&&!first);else{begin(mind.clip,first);if(mind.clip==='Bark')speak(p)}}
- act.Walk.timeScale=Math.max(.0,mind.v/.533)
+ act.Walk.timeScale=Math.max(.0,mind.v/(.533*K))
  moved.forEach((o,i)=>o.quaternion.copy(clean[i]));mixer.update(dt);moved.forEach((o,i)=>clean[i].copy(o.quaternion))
  place(dt);look(dt,p);paws(dt);fresh=false
  lying+=((mind.down||mind.clip==='LieDown'?1:0)-lying)*(1-Math.exp(-dt*(mind.clip==='Rise'?5:2.6)));if(mind.clip==='Rise')lying+=(0-lying)*(1-Math.exp(-dt*4))}
@@ -5748,10 +5749,81 @@ function tick(dt,p){                                                      // tru
 const sight=new T.Frustum(),ball=new T.Sphere(V3(0,0,0),1.7),pv=new T.Matrix4()
 function show(){                                                          // just before the picture is drawn
  cam.updateMatrixWorld();sight.setFromProjectionMatrix(pv.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));ball.center.copy(pup.position)
- body.visible=patch.visible=near&&sight.intersectsSphere(ball);U.dogOn.value=body.visible&&key.intensity>.02?1:0
- if(body.visible){contact();if(U.dogOn.value)shadow()}}
+ body.visible=patch.visible=near&&sight.intersectsSphere(ball)
+ if(!guest)U.dogOn.value=body.visible&&key.intensity>.02?1:0            // the two dogs live 50 m apart and share one shadow slot: the nearer one has it
+ if(body.visible){contact();if(guest?key.intensity>.02&&mind.away<26:U.dogOn.value){U.dogOn.value=1;shadow()}}}
 return {tick,show,mind,pup,body,LEGS,act,mixer,get heard(){return dogBarks},get ready(){return !!voice},pose}
-})().catch(err=>{console.error('dog',err);return {tick:()=>false,show(){}}})      // the street still opens without him
+}
+const dog=await dogBody(dogBytes,dogMind(raised,blocks),raised).catch(err=>{console.error('dog',err);return {tick:()=>false,show(){}}})      // the street still opens without him
+
+// ---- The black bulldog of House 1403 ----------------------------------------------------------
+// He lives in the car porch behind the gate. Same map metres as Taman (x, y=-z, h heading), and the same
+// words for the body: clip, n, v, w, down, look. No three.js in here, so verifyBulldog.cjs can run hours of it.
+const PORCH1403={
+ floor:x=>.50-.16*Math.max(0,Math.min(1.02,(x+1.96)/5.27)),              // tiled floor, falling a little to the gate
+ room:[-1.0,2.42,-47.45,-44.55],                                         // where the middle of his body may be: x from, to, y from, to
+ gate:{x:2.42,y:-45.45},
+ beds:[{x:-.45,y:-45.75,h:.15},{x:.75,y:-47.2,h:.45},{x:1.35,y:-44.75,h:-.25}],
+ walk:[{x:2.3,y:-46.6,h:.5},{x:2.3,y:-44.8,h:-.2},{x:.3,y:-46.9,h:2.2},{x:-.6,y:-44.95,h:2.9},{x:1.2,y:-45.8,h:0},{x:-.85,y:-47.0,h:-2.6}]}
+function bulldogMind(rnd=Math.random){
+const CLIP={Idle:4,Watch:2.5,Walk:.8333,Sniff:3,Bark:.5833,LieDown:1.6667,Rest:2.5,Rise:1.3333},P=PORCH1403
+const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)),lim=(v,a,b)=>Math.max(a,Math.min(b,v))
+const M={x:P.beds[0].x,y:P.beds[0].y,h:P.beds[0].h,v:0,w:0,clip:'Rest',n:1,down:true,look:0,barks:0,rounds:0,alarms:0,barking:0,doing:'rest',CLIP}
+let dt=0,px=99,py=0,away=99,locked=false,near=false,served=false,out=9,script,call=false
+const play=c=>{M.clip=c;M.n++},toYou=()=>Math.atan2(py-M.y,px-M.x)
+function* hold(t){for(;t>0;t-=dt)yield}
+function* once(c){play(c);yield* hold(CLIP[c]-.03)}
+function* up(){if(!M.down)return;locked=true;yield* once('Rise');M.down=false;play('Idle');locked=false;yield* hold(.12)}
+function* lie(t){if(!M.down){locked=true;yield* once('LieDown');M.down=true;locked=false}M.doing='rest';play('Rest');yield* hold(t)}
+function* face(aim,rate=1.25){
+ if(Math.abs(wrap(aim()-M.h))<.1)return;if(M.clip!=='Idle')play('Idle')
+ for(let t=0;t<6;t+=dt){const e=wrap(aim()-M.h);if(Math.abs(e)<.05&&Math.abs(M.w)<.25)break
+  M.w+=lim(lim(e*3,-rate,rate)-M.w,-4.5*dt,4.5*dt);M.h=wrap(M.h+M.w*dt);yield}
+ M.w=0}
+function* go(x,y,speed=.55){
+ yield* up();const left=()=>Math.hypot(x-M.x,y-M.y),aim=()=>Math.atan2(y-M.y,x-M.x);if(left()<.08)return
+ if(Math.abs(wrap(aim()-M.h))>.6)yield* face(aim,speed>.8?2.1:1.25)
+ play('Walk')
+ for(let t=0;t<20;t+=dt){const d=left(),e=wrap(aim()-M.h);if(d<(speed>.8?.10:.04)||d<.34&&Math.abs(e)>.7)break
+  const want=Math.abs(e)>1.2&&d>.15?0:Math.min(speed,Math.sqrt(2*.9*d)+.03)*Math.max(.4,Math.cos(e));M.v+=lim(want-M.v,-1.9*dt,1.6*dt)
+  M.w+=lim(lim(e*3,-1.5,1.5)*Math.min(1,d/.25)-M.w,-6*dt,6*dt);M.h=wrap(M.h+M.w*dt);M.x+=Math.cos(M.h)*M.v*dt;M.y+=Math.sin(M.h)*M.v*dt
+  M.x=lim(M.x,P.room[0],P.room[1]);M.y=lim(M.y,P.room[2],P.room[3]);if(M.v<.04&&!want){M.v=0;yield* face(aim);play('Walk')}yield}
+ M.v=M.w=0;play('Idle');yield* hold(.15)}
+// an ordinary day: lies in one of his places, gets up, walks about the porch, sniffs, lies down again
+function* routine(first){
+ M.look=0;if(first)yield* lie(6+14*rnd())
+ for(;;){
+  for(let n=1+(rnd()*3|0);n>0;n--){
+   const pick=P.walk.filter(q=>Math.hypot(q.x-M.x,q.y-M.y)>.8),q=pick[rnd()*pick.length|0];M.doing='walk';yield* go(q.x,q.y,.42+.14*rnd());yield* face(()=>q.h)
+   if(rnd()<.6){M.doing='sniff';yield* once('Sniff');play('Idle')}else{M.doing='watch';yield* once('Watch');play('Idle')}yield* hold(.4+2*rnd())}
+  const b=P.beds[rnd()*P.beds.length|0];M.doing='to bed';yield* go(b.x,b.y,.45);yield* face(()=>b.h);yield* hold(.3+rnd());yield* lie(18+28*rnd())}}
+// someone at the gate: up he comes, and barks for one minute, in runs of three to five with two seconds between
+const square=()=>lim(wrap(toYou()),-.95,.95)                                // he faces out through the bars, never along them
+function* alarm(){
+ // he stands to one side of the post where the two leaves meet, so you see each other
+ M.alarms++;M.look=1;M.doing='come';yield* up();yield* go(P.gate.x,P.gate.y+(py>P.gate.y?.62:-.62),1.02);yield* face(square,2.2)
+ M.doing='bark';M.barking=60
+ while(M.barking>0&&near){
+  M.rounds++;const n=3+(rnd()*3|0);M.run=n
+  for(let i=0;i<n;i++){M.barks++;play('Bark');yield* hold(CLIP.Bark-.02+.05*rnd())}
+  play('Idle');for(let t=2;t>0;t-=dt){if(near&&Math.abs(wrap(square()-M.h))>.32){const s=t;let used=0;for(const _ of face(square,2)){yield;used+=dt;if(used>=s)break}t-=used;M.w=0;if(t<=0)break;play('Idle')}yield}}
+ if(M.barking<=0)served=true                                             // said enough. He has to see you leave before he starts again
+ M.barking=0;M.doing='watch';if(!served){yield* once('Watch');play('Idle')}else yield* hold(1.2)
+ M.look=0;yield* routine(false)}
+function step(d,x,y){
+ dt=d;px=x;py=y;M.away=away=Math.hypot(px-M.x,py-M.y);if(M.barking>0)M.barking=Math.max(0,M.barking-dt)
+ const g=Math.hypot(px-3.31,py-P.gate.y),was=near
+ near=g<(near?6.2:4.6)&&px>3.2                                           // on the road in front of the gate, past the parked Jazz
+ if(near){out=0;if(!was&&!served)call=true}else{call=false;if((out+=dt)>1.2)served=false}
+ if(call&&!locked){call=false;M.v=M.w=0;script=alarm()}
+ script.next()}
+script=routine(true);script.next()
+return Object.assign(M,{away,step,get near(){return near},get served(){return served}})}
+// ---- end of the bulldog's mind
+const bulldog=await (async()=>{
+ if(!bulldogBytes)return null
+ return dogBody(bulldogBytes,bulldogMind(),x=>PORCH1403.floor(x),{size:1.25,sink:.058,wide:1.5,sound:'assets/audio/bulldog-bark.wav.deflate',takes:3,gain:2.4,near:4.2,guest:true})
+})().catch(err=>{console.error('Bulldog',err);return null})
 
 // Eyelids, lashes and brows use sparse morphs on the original meshes.
 // The driver and pedestrian each own their timers. All angles are radians.
@@ -6979,7 +7051,7 @@ let spin=k('ArrowLeft')-k('ArrowRight');yaw+=spin*dt*1.59
 let f=k('KeyW')-k('KeyS')+k('ArrowUp')-k('ArrowDown')+(joystick?.[4]||0),d=k('KeyD')-k('KeyA')+(joystick?.[3]||0),v=dt*((k('ShiftLeft')||k('ShiftRight'))?4.84:2.32)/Math.max(1,Math.hypot(f,d))
 if(f||d){dist+=v*Math.hypot(f,d);if(current>=0){cam.fov=58;adjust();current=-1}let x=p.x+v*(d*Math.cos(yaw)-f*Math.sin(yaw)),z=p.z-v*(f*Math.cos(yaw)+d*Math.sin(yaw));if(clear(x,p.z))p.x=x;if(clear(p.x,z))p.z=z;p.y=1.676+raised(p.x,-p.z)+.019*Math.sin(9*dist);dirty=true}
 for(let [code,remaining] of held){if(remaining<=dt)held.delete(code);else held.set(code,remaining-dt)}
-if(dirty||spin)dirty=true;if(dog.tick(dt,p))dirty=true;if(day.tick(dt,dirty,p))dirty=true;if(lunch?.tick(day.hour,frankDt,p))dirty=true;if(biker?.tick(frankDt,p))dirty=true;if(guard?.tick(frankDt,p))dirty=true;if(dirty){cam.rotation.set(pitch,yaw,0,'YXZ');sky.position.copy(cam.position);dog.show();lunch?.show();biker?.show();guard?.show();frankShadow();r.setRenderTarget(target);r.render(s,cam);r.setRenderTarget(null);r.render(post,ortho);if(photo){let a=document.createElement('a');a.download='Jiran6-'+Date.now()+'.jpg';a.href=r.domElement.toDataURL('image/jpeg',.96);a.click();photo=false}dirty=false}
+if(dirty||spin)dirty=true;if(dog.tick(dt,p))dirty=true;if(bulldog?.tick(dt,p))dirty=true;if(day.tick(dt,dirty,p))dirty=true;if(lunch?.tick(day.hour,frankDt,p))dirty=true;if(biker?.tick(frankDt,p))dirty=true;if(guard?.tick(frankDt,p))dirty=true;if(dirty){cam.rotation.set(pitch,yaw,0,'YXZ');sky.position.copy(cam.position);dog.show();bulldog?.show();lunch?.show();biker?.show();guard?.show();frankShadow();r.setRenderTarget(target);r.render(s,cam);r.setRenderTarget(null);r.render(post,ortho);if(photo){let a=document.createElement('a');a.download='Jiran6-'+Date.now()+'.jpg';a.href=r.domElement.toDataURL('image/jpeg',.96);a.click();photo=false}dirty=false}
 queueFrame()}
 day.resetClock();day.all(cam.position);frame(0);if(!eco)day.warm();loading.hidden=true;hud.hidden=false;pad.hidden=false;day.panel.hidden=false;focusGame();timer=setTimeout(()=>display(0),5900)
 }
