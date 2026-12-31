@@ -5240,8 +5240,8 @@ function buildBackLane(){
           if(k)post(...[0,2].map(i=>r.p(a,0,0)[i]))
         }
       }
-      slotted(XR,ZS,53.85,ZS,8);slotted(53.85,ZS,X0,48.9,1);slotted(X0,48.9,X0,45.05,2);slotted(XR,48.95,XR,ZS,1)
-      post(XR,ZS,.2);post(53.85,ZS,.2);post(X0,48.9,.2)
+      slotted(XR,ZS,53.85,ZS,8);slotted(53.85,ZS,X0,48.9,1);slotted(X0,48.9,X0,45.05,2);slotted(XR,47.02,XR,ZS,2)
+      post(XR,ZS,.225);post(53.85,ZS,.225);post(X0,48.9,.225)
       for(const [x,z,n] of [[46.4,ZS+.15,[0,1]],[50.6,ZS+.15,[0,1]],[X0+.15,46.6,[1,0]],[54.9,49.75,[.7,.7]]])pipe(0xcfcabb,.045,[x,.42,z],[x+n[0]*.22,.4,z+n[1]*.22])
       // broken planks left in the drain
       for(const x of [44.8,49.3,51.7])beam('stucco',0x8b7c67,[x,.07,ZS+.55],[x+.35,.52,ZS+.2],.035,4)
@@ -5322,16 +5322,20 @@ function buildBackLane(){
         box('plaster',grey,53.6,FL,48.6,53.9,y+.02,48.9)
         pipe(0xc9cac6,.05,[ex-.02,y-.1,ez+.07],[ex-.04,y-.3,ez+.05],[ex-.12,y-.46,ez-.08],[ex-.12,FL,ez-.08])
       }
+      // the lane end is sealed: a solid wall between the house and the awning's edge, and the awning carried back to the house
+      {
+        const x=34.93,X=35.05,y=z=>2.40+(49.75-z)*.28,z=47.12,Z=49.73
+        for(const [q,n] of [[x,-1],[X,1]])poly('plaster',white,[n,0,0],[q,.2,z],[q,.2,Z],[q,y(Z),Z],[q,y(z),z])
+        poly('plaster',white,[0,0,1],[x,.2,Z],[X,.2,Z],[X,y(Z),Z],[x,y(Z),Z])
+        poly('tile',red,UP,[35.0,3.024,47.7],[41.3,3.024,47.7],[41.3,3.18,47.14],[35.0,3.18,47.14]);poly('cement',[.5,.48,.45],[0,-1,0],[35.0,2.974,47.7],[41.3,2.974,47.7],[41.3,3.13,47.14],[35.0,3.13,47.14])
+        box('solid',0xdfdcd2,34.90,2.30,49.60,35.06,2.47,49.78)
+      }
       // satellite dish on the corner of the wall, rolled mats and pails on the flank
       beam('iron',0x4b4d4f,[X0-.3,FL,48.3],[X0-.3,2.14,48.3],.028,6);dish(X0-.24,2.3,48.35,[.55,.62,.45],.4,0xa9aeb2)
       for(const [x,c] of [[43.2,0xd8a83c],[43.9,0xd8b24a],[46.7,0x333638],[47.3,0xe5e3da]])box('solid',c,x-.13,WT+.035,ZS-.09,x+.13,WT+.18,ZS+.09)
       poly('sheet',[.72,.70,.66],UP,[52.2,1.98,48.4],[55.0,1.98,48.4],[53.9,1.93,49.95],[52.2,1.93,49.95])
 
       // ---------------------------------------------------------------- street furniture: sign, orange post, bin, pots, little palm, boundary stone
-      const sa=Math.PI/2-.55,sx=56.25,sz=49.55
-      for(const s of [-1,1]){const px=sx+s*.33*Math.cos(sa),pz=sz-s*.33*Math.sin(sa);for(let i=0;i<5;i++)box('solid',i%2?0xf1f0ea:0x1d1e20,px-.035,i*.17,pz-.035,px+.035,(i+1)*.17,pz+.035)}
-      sign(sx+.05*Math.sin(sa),1.0,sz+.05*Math.cos(sa),sa,.98,.25,'#1f49a8','#f4f6fa',['JALAN JIRAN 3']);sign(sx-.05*Math.sin(sa),1.0,sz-.05*Math.cos(sa),sa+Math.PI,.98,.25,'#1f49a8','#f4f6fa',['JALAN JIRAN 3'])
-      { const r=run(sx-.49*Math.cos(sa),sz+.49*Math.sin(sa),sx+.49*Math.cos(sa),sz-.49*Math.sin(sa));r.solid('iron',0x7a8088,0,r.len,.865,1.135,-.035,.035) }
       beam('solid',0xc4652f,[55.35,0,50.55],[55.35,1.42,50.55],.085,12);beam('solid',0xa9552a,[55.35,0,50.55],[55.35,.08,50.55],.12,12)
       wheelieBin(56.15,44.75)
       pot(56.2,46.0,.27,false);pot(56.35,45.35,.24);pot(56.2,48.2,.22);pot(56.65,48.75,.18,false)
@@ -5341,6 +5345,7 @@ function buildBackLane(){
     }
     house1389()
     house1375()
+    streetName(56.2,49.92,.549,3) // Jalan Jiran 3, on the grass at the corner of House 1375
     // Poles and cables along the lower road, from the corner of House 1403 to Jalan Jiran 3.
     {
       const line=[[3.86,48.72],[20.4,51.0],[34.35,50.93],[54.0,51.25],[56.55,46.75]]
@@ -5415,7 +5420,8 @@ function buildBackLane(){
     }
     // Duplicate the original two-sided Jiran 2 model, including the post
     // bands, mounting hardware, border and small red district lettering.
-    function streetName(x,z,angle,numbered){
+    function streetName(x,z,angle,numbered){                    // numbered: false = no digit, true = 2, 3 = Jalan Jiran 3
+      const seen=[]                                            // where the removed digit stood: along, height, depth, colour
       const turn=angle+Math.atan2(.531485,.806646),cos=Math.cos(turn),sin=Math.sin(turn)
       const dx=Math.cos(angle),dz=-Math.sin(angle)
       for(const [id,g] of signSources){
@@ -5431,11 +5437,11 @@ function buildBackLane(){
               let X=a*cos+b*sin,Z=b*cos-a*sin
               // Only the raised name occupies this band. Remove the final
               // digit on each face and centre the remaining ten letters.
-              if(!numbered&&id==='Reflective_ivory_white'&&h>1.45&&h<1.64){
+              if(numbered!==true&&id==='Reflective_ivory_white'&&h>1.45&&h<1.64){
                 const u=X*dx+Z*dz,side=Math.sign(Z*dx-X*dz)
                 if(Math.abs(u)<.55){
-                  if(u*side>.39){remap.set(i,-1);continue}
-                  X+=.059*side*dx;Z+=.059*side*dz
+                  if(u*side>.39){remap.set(i,-1);if(numbered===3)seen.push([u*side,h,Math.abs(Z*dx-X*dz),c.getX(i),c.getY(i),c.getZ(i)]);continue}
+                  if(numbered!==3)X+=.059*side*dx;if(numbered!==3)Z+=.059*side*dz
                 }
               }
               remap.set(i,out.position.length/3)
@@ -5448,6 +5454,16 @@ function buildBackLane(){
           const a=remap.get(ix[j]),b=remap.get(ix[j+1]),c0=remap.get(ix[j+2])
           if(a>=0&&b>=0&&c0>=0)out.index.push(a,b,c0)
         }
+      }
+      if(!seen.length)return
+      const lo=k=>Math.min(...seen.map(q=>q[k])),hi=k=>Math.max(...seen.map(q=>q[k])),tone=seen[0].slice(3)
+      const u0=lo(0),U=hi(0),h0=lo(1),h1=hi(1),off=hi(2)+.0006,w=(U-u0)/2,t=(U-u0)*.31,mid=(u0+U)/2,hh=h1-h0
+      const bowl=(cy,ry,rx,a,b)=>Array.from({length:15},(_,i)=>{const q=a+(b-a)*i/14,k=(r1,r2)=>[Math.cos(q)*r1,cy+Math.sin(q)*r2];return [k(rx,ry),k(rx-t,ry-t*.80)]})
+      const strokes=[bowl(h1-hh*.268,hh*.268,w*.94,2.75,-1.45),bowl(h0+hh*.292,hh*.292,w,1.45,-2.80)]
+      for(const side of [1,-1])for(const line of strokes)for(let i=1;i<line.length;i++){
+        const at=([a,y])=>[x+dx*(mid+a)*side-dz*off*side,y+H(x),z+dz*(mid+a)*side+dx*off*side]
+        const q=[at(line[i-1][0]),at(line[i][0]),at(line[i][1]),at(line[i-1][1])]
+        face('Reflective_ivory_white',tone,...q)
       }
     }
     streetName(2.8,50.27,.549,true) // on the grass before House 1403, facing the junction
