@@ -3410,14 +3410,14 @@ const hud=document.getElementById('hud'),help=document.getElementById('help'),lo
 document.body.appendChild(r.domElement)
 r.debug.onShaderError=(gl,program,v,f)=>{throw Error(gl.getProgramInfoLog(program)+gl.getShaderInfoLog(f)+gl.getShaderInfoLog(v))}
 const tex={}
-const [buffer,dogBytes,frankBytes,bikerBytes,guardBytes,jazzBytes,bulldogBytes,[rockBytes,armBytes],corollaBytes,myviBytes]=await Promise.all([
+const [buffer,giuZaiBytes,frankBytes,bikerBytes,guardBytes,jazzBytes,bulldog1403Bytes,[rockBytes,armBytes],corollaBytes,myviBytes]=await Promise.all([
   loadGeometry(),
-  binaryAsset('assets/characters/dog.glb.deflate'),
+  binaryAsset('assets/characters/giuzai.glb.deflate'),
   optionalModel('assets/characters/frank.glb.deflate'),
   optionalModel('assets/characters/biker.glb.deflate'),
   optionalModel('assets/characters/guard.glb.deflate'),
   optionalModel('assets/vehicles/jazz.glb.deflate'),
-  optionalModel('assets/characters/bulldog.glb.deflate'),
+  optionalModel('assets/characters/1403-bulldog.glb.deflate'),
   Promise.all([optionalModel('assets/vehicles/Rockrider.glb.deflate'),optionalModel('assets/characters/rider-arms.glb.deflate')]),
   optionalModel('assets/vehicles/corolla.glb.deflate'),
   optionalModel('assets/vehicles/myvi.glb.deflate'),
@@ -6483,9 +6483,9 @@ function size(h,ratio){haloU.tall.value=h/2;starU.px.value=Math.max(1,h/760)}
 return {sunSoon,tick,all,skip,hold,mute,size,panel,spots,street,resetClock(){tickAt=performance.now()},refreshSky:cloudsAll,set(h){hour=h;all(cam.position)},get hour(){return hour},get paused(){return paused},get audio(){return audio},get muted(){return muted},get dark(){return darkness},warm(){for(const q of spots)q.visible=true;try{r.compile(s,cam)}catch(e){}for(const q of spots)q.visible=U.nOn.value>0}}
 })()
 
-// ---- Taman, the street dog: what he decides -------------------------------------------------
+// ---- GiuZai, the street dog: what he decides -------------------------------------------------
 // Map metres: x along the road, y towards the houses (world z is -y), h his heading. No three.js in here, so verifyDog.cjs can run hours of it.
-function dogMind(ground,cars,rnd=Math.random){
+function giuZaiMind(ground,cars,rnd=Math.random){
 const CLIP={Idle:4,Watch:2.5,Walk:.8333,Sniff:3,Bark:.5833,LieDown:1.6667,Rest:2.5,Rise:1.3333}
 const HOME={x:-5.05,y:4.72,h:-.17}                                    // his spot: the driveway of 1373, facing the junction
 const SPOTS=[                                                        // where he goes to sniff
@@ -6617,11 +6617,11 @@ return Object.assign(M,{away,step,start,force(q){bag.push(q)},refresh(){moved++;
 // ---- end of his mind
 const solo=new T.Scene();solo.matrixWorldAutoUpdate=false
 function drawAlone(group,ink,lens){group.updateWorldMatrix(true,true);solo.children=[group];solo.overrideMaterial=ink;try{r.render(solo,lens)}finally{solo.children=[]}}
-// ---- Taman's body: his model, skeleton, clips, planted paws, shadow and voice ------------------
-async function dogBody(bytes,mind,raised,{size:K=1,sink=0,wide=1,sound='assets/audio/bark.wav.deflate',takes=1,gain=1.5,near:hearNear=2.6,guest=false}={}){
+// ---- GiuZai's body: his model, skeleton, clips, planted paws, shadow and voice ------------------
+async function dogBody(bytes,mind,raised,{size:K=1,sink=0,wide=1,sound='assets/audio/giuzai-bark.wav.deflate',takes=1,gain=1.5,near:hearNear=2.6,guest=false,name=''}={}){
 const {scene:body,animations}=await new DogLoader().parseAsync(bytes,'')
 const pup=new T.Group(),mixer=new T.AnimationMixer(body),act={},UP=V3(0,1,0)
-pup.add(body);s.add(pup);hidden.push(pup)                               // hidden: left out of the car reflections, which are redrawn only now and then
+pup.name=name;pup.add(body);s.add(pup);hidden.push(pup)                               // hidden: left out of the car reflections, which are redrawn only now and then
 for(const a of animations){const c=act[a.name]=mixer.clipAction(a),loop=['Idle','Walk','Rest'].includes(a.name);c.setLoop(loop?T.LoopRepeat:T.LoopOnce,loop?Infinity:1);c.clampWhenFinished=!loop}
 const seen=new Set();let coat
 body.traverse(o=>{o.layers.enable(3);if(!o.isMesh)return;o.frustumCulled=false;o.castShadow=false;o.receiveShadow=true;if(/body/.test(o.name))coat=o
@@ -6735,10 +6735,10 @@ function show(){                                                          // jus
  if(body.visible){contact();if(guest?key.intensity>.02&&mind.away<26:U.dogOn.value){U.dogOn.value=1;shadow()}}}
 return {tick,show,mind,pup,body,LEGS,act,mixer,get heard(){return dogBarks},get ready(){return !!voice},pose}
 }
-const dog=await dogBody(dogBytes,dogMind(raised,blocks),raised).catch(err=>{console.error('dog',err);return {tick:()=>false,show(){}}})      // the street still opens without him
+const giuZai=await dogBody(giuZaiBytes,giuZaiMind(raised,blocks),raised,{name:'GiuZai'}).catch(err=>{console.error('GiuZai',err);return {tick:()=>false,show(){}}})      // the street still opens without him
 
-// ---- The black bulldog of House 1403 ----------------------------------------------------------
-// He lives in the car porch behind the gate. Same map metres as Taman (x, y=-z, h heading), and the same
+// ---- 1403 bulldog: the black bulldog of House 1403 ----------------------------------------------------------
+// He lives in the car porch behind the gate. Same map metres as GiuZai (x, y=-z, h heading), and the same
 // words for the body: clip, n, v, w, down, look. No three.js in here, so verifyBulldog.cjs can run hours of it.
 const PORCH1403={
  floor:x=>.50-.16*Math.max(0,Math.min(1.02,(x+1.96)/5.27)),              // tiled floor, falling a little to the gate
@@ -6746,7 +6746,7 @@ const PORCH1403={
  gate:{x:2.42,y:-45.45},
  beds:[{x:-.45,y:-45.75,h:.15},{x:.75,y:-47.2,h:.45},{x:1.35,y:-44.75,h:-.25}],
  walk:[{x:2.3,y:-46.6,h:.5},{x:2.3,y:-44.8,h:-.2},{x:.3,y:-46.9,h:2.2},{x:-.6,y:-44.95,h:2.9},{x:1.2,y:-45.8,h:0},{x:-.85,y:-47.0,h:-2.6}]}
-function bulldogMind(rnd=Math.random){
+function bulldog1403Mind(rnd=Math.random){
 const CLIP={Idle:4,Watch:2.5,Walk:.8333,Sniff:3,Bark:.5833,LieDown:1.6667,Rest:2.5,Rise:1.3333},P=PORCH1403
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)),lim=(v,a,b)=>Math.max(a,Math.min(b,v))
 const M={x:P.beds[0].x,y:P.beds[0].y,h:P.beds[0].h,v:0,w:0,clip:'Rest',n:1,down:true,look:0,barks:0,rounds:0,alarms:0,barking:0,doing:'rest',CLIP}
@@ -6801,10 +6801,10 @@ function step(d,x,y){
 script=routine(true);script.next()
 return Object.assign(M,{away,step,get near(){return near},get served(){return served}})}
 // ---- end of the bulldog's mind
-const bulldog=await (async()=>{
- if(!bulldogBytes)return null
- return dogBody(bulldogBytes,bulldogMind(),x=>PORCH1403.floor(x),{size:1.25,sink:.058,wide:1.5,sound:'assets/audio/bulldog-bark.wav.deflate',takes:3,gain:2.4,near:4.2,guest:true})
-})().catch(err=>{console.error('Bulldog',err);return null})
+const bulldog1403=await (async()=>{
+ if(!bulldog1403Bytes)return null
+ return dogBody(bulldog1403Bytes,bulldog1403Mind(),x=>PORCH1403.floor(x),{size:1.25,sink:.058,wide:1.5,sound:'assets/audio/1403-bulldog-bark.wav.deflate',takes:8,gain:2.6,near:4.2,guest:true,name:'1403 bulldog'})
+})().catch(err=>{console.error('1403 bulldog',err);return null})
 
 // Eyelids, lashes and brows use sparse morphs on the original meshes.
 // The driver and pedestrian each own their timers. All angles are radians.
@@ -7161,7 +7161,7 @@ const frank=await (async()=>{
  const bytes=frankBytes
  if(!bytes)return null
  return createFrank({
-  T,scene:s,loader:new DogLoader(),bytes,dog,clear,raised,shade:tex.shade,camera:cam,hidden,
+  T,scene:s,loader:new DogLoader(),bytes,dog:giuZai,clear,raised,shade:tex.shade,camera:cam,hidden,
   light:m=>{m.envMap=cube.texture;m.envMapIntensity=m.transparent?.19:.55;m.shadowSide=T.DoubleSide;lit(m,'')}
  })
 })().catch(err=>{console.error('Frank',err);return null})
@@ -7812,7 +7812,7 @@ await (async()=>{
  const deep=(a,b,r,x,z,c,q)=>{const d=lim((a-x)*c+(b-z)*q,RIDE.tail,RIDE.nose);return Math.max(0,r-Math.hypot(a-x-d*c,b-z-d*q))}
  function people(x,z,c,q){
   let s=0,m
-  if(m=dog?.mind)s+=deep(m.x,-m.y,.48,x,z,c,q)
+  if(m=giuZai?.mind)s+=deep(m.x,-m.y,.48,x,z,c,q)
   if(frank?.body.visible&&(m=frank.mind))s+=deep(m.x,m.z,.58,x,z,c,q)
   if(m=guard?.mind)s+=deep(m.x,m.z,.58,x,z,c,q)
   if(m=biker?.trip)for(let i=-1;i<2;i++)s+=deep(m.x+i*.63*Math.sin(m.yaw),m.z+i*.63*Math.cos(m.yaw),.64,x,z,c,q)
@@ -7990,8 +7990,8 @@ await (async()=>{
   rockBlock.splice(0,6,B.x+.093*c+l*q,B.z-.093*q+l*c,c,q,1.14,.60);B.parked=true
   // the foot of the stand meets the ground on its own side
   const x=B.x-.05*c,z=B.z+.05*q,side=ground(x-.21*q,z-.21*c)-ground(x,z);B.rest=lim(rockrider.rest-Math.atan2(side,.21),.05,.24)
-  dog?.mind?.refresh?.()}
- const lift=()=>{rockBlock[4]=rockBlock[5]=-9;B.parked=false;dog?.mind?.refresh?.()}
+  giuZai?.mind?.refresh?.()}
+ const lift=()=>{rockBlock[4]=rockBlock[5]=-9;B.parked=false;giuZai?.mind?.refresh?.()}
  function moving(on){                                                // once it has moved it has its own small shadow, and leaves the big, seldom drawn one
   root.traverse(o=>{o.matrixAutoUpdate=on;o.updateMatrix();if(!B.moved)o.castShadow=false});root.updateMatrixWorld(true);if(!B.moved){B.moved=true;day.sunSoon()}}
  // ---------------------------------------------------------------- getting on and off
@@ -8006,7 +8006,7 @@ await (async()=>{
   for(const [f,l] of [[-.15,-.74],[-.15,.74],[-.5,-.74],[-.5,.74],[.3,-.76],[.3,.76],[-1.25,0],[1.45,0],[-.15,-1],[-.15,1],[-1.6,0],[1.8,0],[-1.4,-.5],[-1.4,.5]]){
    const x=B.x+f*c+l*q,z=B.z-f*q+l*c;let ok=clear(x,z)
    for(let k=1;k<5&&ok;k++){const w=k/5;ok=open(B.x+(f*w)*c+(l*w)*q,B.z-(f*w)*q+(l*w)*c)}      // no stepping through a wall
-   if(ok&&dog?.mind&&Math.hypot(x-dog.mind.x,z+dog.mind.y)<.5)ok=false
+   if(ok&&giuZai?.mind&&Math.hypot(x-giuZai.mind.x,z+giuZai.mind.y)<.5)ok=false
    for(const m of [frank?.body.visible?frank.mind:null,guard?.mind,biker?.trip])if(ok&&m&&Math.hypot(x-m.x,z-m.z)<.62)ok=false
    if(ok)return spot.set(x,1.676+ground(x,z),z)}
   return null}
@@ -8580,7 +8580,7 @@ let spin=riding?0:k('ArrowLeft')-k('ArrowRight');yaw+=spin*dt*1.59
 let f=riding?0:k('KeyW')-k('KeyS')+k('ArrowUp')-k('ArrowDown')+(joystick?.[4]||0),d=riding?0:k('KeyD')-k('KeyA')+(joystick?.[3]||0),v=dt*((k('ShiftLeft')||k('ShiftRight'))?4.84:2.32)/Math.max(1,Math.hypot(f,d))
 if(f||d){dist+=v*Math.hypot(f,d);if(current>=0){cam.fov=58;adjust();current=-1}let x=p.x+v*(d*Math.cos(yaw)-f*Math.sin(yaw)),z=p.z-v*(f*Math.cos(yaw)+d*Math.sin(yaw));if(clear(x,p.z))p.x=x;if(clear(p.x,z))p.z=z;p.y=1.676+raised(p.x,-p.z)+.019*Math.sin(9*dist);dirty=true}
 for(let [code,remaining] of held){if(remaining<=dt)held.delete(code);else held.set(code,remaining-dt)}
-if(dirty||spin)dirty=true;if(dog.tick(dt,p))dirty=true;if(bulldog?.tick(dt,p))dirty=true;if(day.tick(dt,dirty,p))dirty=true;if(lunch?.tick(day.hour,frankDt,p))dirty=true;if(biker?.tick(frankDt,p))dirty=true;if(guard?.tick(frankDt,p))dirty=true;if(dirty){cam.rotation.set(pitch,yaw,0,'YXZ');bicycle?.show();sky.position.copy(cam.position);dog.show();bulldog?.show();lunch?.show();biker?.show();guard?.show();frankShadow();r.setRenderTarget(target);r.render(s,cam);r.setRenderTarget(null);r.render(post,ortho);if(photo){let a=document.createElement('a');a.download='Jiran6-'+Date.now()+'.jpg';a.href=r.domElement.toDataURL('image/jpeg',.96);a.click();photo=false}dirty=false}
+if(dirty||spin)dirty=true;if(giuZai.tick(dt,p))dirty=true;if(bulldog1403?.tick(dt,p))dirty=true;if(day.tick(dt,dirty,p))dirty=true;if(lunch?.tick(day.hour,frankDt,p))dirty=true;if(biker?.tick(frankDt,p))dirty=true;if(guard?.tick(frankDt,p))dirty=true;if(dirty){cam.rotation.set(pitch,yaw,0,'YXZ');bicycle?.show();sky.position.copy(cam.position);giuZai.show();bulldog1403?.show();lunch?.show();biker?.show();guard?.show();frankShadow();r.setRenderTarget(target);r.render(s,cam);r.setRenderTarget(null);r.render(post,ortho);if(photo){let a=document.createElement('a');a.download='Jiran6-'+Date.now()+'.jpg';a.href=r.domElement.toDataURL('image/jpeg',.96);a.click();photo=false}dirty=false}
 queueFrame()}
 prepareDetail();day.resetClock();day.all(cam.position);frame(0);rehearse();loading.hidden=true;hud.hidden=false;pad.hidden=false;day.panel.hidden=false;focusGame();timer=setTimeout(()=>display(0),5900)
 }
