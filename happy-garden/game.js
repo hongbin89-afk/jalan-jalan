@@ -3880,12 +3880,13 @@ function clearCornerSite(key,id,g){
       if(id==='leaf'&&i>=1484*3&&i<1604*3)continue
       if(x> -31&&x< -20&&z>48.2)continue
       if(x> -16&&x<4.6&&z>43.565&&z<51.5)continue
+      if(x>11.2&&x<29.6&&z>42.40&&z<51.7)continue      // now House 1389
     }
     keep[n++]=a;keep[n++]=b;keep[n++]=c
   }
   if(n!==ix.length)g.setIndex(new T.BufferAttribute(keep.slice(0,n),1))
 }
-night.win=night.win.filter(([x,y,z])=>!(x> -32&&x<32&&(z>58||x< -20&&z>48.2||x> -16&&x<4.6&&z>43.56)))
+night.win=night.win.filter(([x,y,z])=>!(x> -32&&x<32&&(z>58||x< -20&&z>48.2||x> -16&&x<4.6&&z>43.56||x>11.2&&x<29.6&&z>42.4)))
 function prepareLaneSite(key,id,g){
   const p=g.attributes.position, ix=g.index.array
   function stretch(first,end,pivot,factor,offset=0){
@@ -3966,7 +3967,7 @@ const lowerLamps=[27.57,53.94,67.12],kitchenLights=[]
 function buildBackLane(){
   const {right:R,left:L,end:E}=backLane
   let buckets=new Map()
-  const house1403Parts=new Map(), palette=new Map()
+  const house1403Parts=new Map(), house1389Parts=new Map(), house1375Parts=new Map(), palette=new Map()
   const scales={road:2.48,grass:2.1,cement:2.28,plaster:3.1,tile:2.1,sheet:2.2,stucco:1.7}
   let seed=1364
   const rand=()=>((seed=seed*16807%2147483647)/2147483647)
@@ -4229,6 +4230,7 @@ function buildBackLane(){
     for(let j=0;j<6;j++){
       const setback=(side===1?[.11,.4,.1,.64,.06,.24]:[.14,.31,.08,.51,.22,.05])[j]
       const i=(j+(side===1?0:2))%6
+      if(j===5){if(side===1)kitchenLights.push([29.3,2.55,44.2]);continue} // House 1389 and House 1375 stand here
       extension(side,j,joints[j],joints[j+1],setback,[3.02,3.11,2.88,2.86,3.22,2.93][i],
         j===0?chalk:paint[i],j===0?roofs[0]:roofs[i])
     }
@@ -4355,34 +4357,6 @@ function buildBackLane(){
   slab('cement',0xaaa497,34.06,5.87,44,10.41,.02)
   slab('cement',0xb9b2a4,L,10.36,41.61,49.04,.006)
   slab('grass',[1.13,1.05,1.48],24.33,9.5,R,48.98,.001)
-  // Cap the formerly unseen end of the Jalan Jiran 2 terrace.
-  const bottom2=facade(24,49.055,0,1)
-  bottom2.windowBars(-3.87,1.04,1.32,1.13,trim,0x3a4441,true)
-  bottom2.door(-1.22)
-  bottom2.rect('plaster',paint[4],3.38,0,7.45,3.08,-.102,.10)
-  bottom2.windowBars(1.39,1.1,1.49,1.03)
-  bottom2.ac(3.65,1.92)
-  bottom2.windowBars(6.01,1.09,1.09,1.07)
-  face('plaster',paint[4],[16.89,3.08,49.05],[24.34,3.08,49.05],[20.62,4.57,49.05])
-  fence([12.66,50.53],[27.51,50.53],8)
-  // The other row ended one lot early. Close it with a corner bungalow.
-  gable(41.45,51.44,39.97,48.96,3.09,1.38,paint[2],roofs[1])
-  box('plaster',paint[2],41.53,0,39.87,51.36,3.15,40.15)
-  const bottom3=facade(0,49.066,0,1)
-  bottom3.rect('plaster',chalk,-37.92,0,7.60,2.92,-.09,.086)
-  bottom3.door(-35.36)
-  for(const a of [38.7,43.04,46.11,49.62])bottom3.windowBars(-a,1.01,1.61,1.21,trim,0x42403d,true)
-  bottom3.ac(-47.8,1.91)
-  const porch=facade(51.44,44.48,1,0)
-  porch.windowBars(-2.62,1,1.65,1.24)
-  porch.door(-.72,0x734d34)
-  porch.windowBars(1.56,1,1.74,1.24)
-  slab('cement',0xe6dfd5,51.45,40.04,56.02,48.89,.12)
-  face('sheet',[.89,.84,.79],[55.31,2.51,40.5],[55.31,2.51,47.9],[51.44,2.97,47.9],[51.44,2.97,40.5])
-  box('solid',trim,55.21,2.38,40.5,55.34,2.53,47.9)
-  for(const z of [40.65,47.75])box('plaster',trim,54.98,0,z,55.21,2.51,z+.22)
-  fence([36.62,50.45],[55.68,50.45],10)
-  fence([55.68,50.45],[55.68,40],5)
   // The existing Jiran 3 roof was open at this end, now visible from the lane.
   const farEnd=facade(0,47.755,0,1)
   farEnd.rect('plaster',paint[2],-73.05,0,7.46,3.08,-.114,.113)
@@ -4394,7 +4368,11 @@ function buildBackLane(){
   shrub(80.12,.01,49.42,2.27)
   shrub(81.31,.01,49.52,2.89)
   fence([65.02,48.08],[82.22,48.08],9)
-  for(const [x,z,h] of [[13.97,49.6,1.43],[16.24,49.9,1.85],[19.31,49.6,1],[26.28,49.84,1.29],[38.56,49.65,1.17],[51.12,49.65,1.32],[55.32,49.88,1.68],[65.26,48.54,2.1]])shrub(x,.01,z,h)
+  for(const [x,z,h] of [[13.97,49.6,1.43],[16.24,49.9,1.85],[19.31,49.6,1],[26.28,49.84,1.29],[38.56,49.65,1.17],[51.12,49.65,1.32],[55.32,49.88,1.68],[65.26,48.54,2.1]]){
+    // The shrubs of the two rebuilt corner lots are only counted, so every later tree stays the same.
+    const keep=buckets;if(x<56)buckets=new Map()
+    shrub(x,.01,z,h);buckets=keep
+  }
 
   // Pole, outreach arm and luminaire for each pool of light on the lower road.
   for(const x of lowerLamps){
@@ -4870,6 +4848,514 @@ function buildBackLane(){
       buckets=shared
     }
     house1403()
+    {
+    // ==================================================================
+    // Shared drawing helpers of House 1389 and House 1375. They keep their
+    // own random numbers so the street's trees stay exactly where they are.
+    // ==================================================================
+    let lotSeed=1389
+    const lotRand=()=>((lotSeed=lotSeed*48271%2147483647)/2147483647)
+    const UP=[0,1,0]
+    function poly(id,c,n,...p){                                  // polygon turned to face n
+      const a=V3().fromArray(p[1]).sub(V3().fromArray(p[0])),b=V3().fromArray(p[2]).sub(V3().fromArray(p[0]))
+      if(a.cross(b).dot(V3().fromArray(n))<0)p.reverse()
+      if(p.length===4)face(id,c,...p)
+      else for(let i=2;i<p.length;i++)face(id,c,p[0],p[i-1],p[i])
+      if(n===UP&&(id==='grass'||id==='cement')){const g=batch(id),u=scales[id];for(let i=g.uv.length/2-(p.length===4?4:3*(p.length-2));i<g.uv.length/2;i++){g.uv[2*i]=g.position[3*i]/u;g.uv[2*i+1]=g.position[3*i+2]/u}}
+    }
+    const pipe=(c,r,...p)=>{for(let i=1;i<p.length;i++)beam('solid',c,p[i-1],p[i],r,7)}
+    // straight piece of anything that follows a line on the ground; d>0 is the street side
+    function run(x,z,X,Z){
+      const len=Math.hypot(X-x,Z-z),tx=(X-x)/len,tz=(Z-z)/len,nx=-tz,nz=tx
+      const p=(u,y,d)=>[x+tx*u+nx*d,y,z+tz*u+nz*d]
+      function solid(id,c,u,U,y,Y,d,D,ends=true){
+        for(const [q,s] of [[D,1],[d,-1]])poly(id,c,[nx*s,0,nz*s],p(u,y,q),p(U,y,q),p(U,Y,q),p(u,Y,q))
+        poly(id,c,UP,p(u,Y,d),p(U,Y,d),p(U,Y,D),p(u,Y,D));poly(id,c,[0,-1,0],p(u,y,d),p(U,y,d),p(U,y,D),p(u,y,D))
+        if(ends)for(const [q,s] of [[u,-1],[U,1]])poly(id,c,[tx*s,0,tz*s],p(q,y,d),p(q,y,D),p(q,Y,D),p(q,Y,d))
+      }
+      return {len,p,solid,n:[nx,0,nz]}
+    }
+    // masonry whose pattern runs on around a curve: u is the distance along the wall
+    function masonry(id,c,a,b,u,y,Y,unit,n,d=0){
+      const len=Math.hypot(b[0]-a[0],b[1]-a[1]),g=batch(id)
+      const q=[[a[0]+n[0]*d,y,a[1]+n[1]*d],[b[0]+n[0]*d,y,b[1]+n[1]*d],[b[0]+n[0]*d,Y,b[1]+n[1]*d],[a[0]+n[0]*d,Y,a[1]+n[1]*d]]
+      let uv=[u/unit,y/unit,(u+len)/unit,y/unit,(u+len)/unit,Y/unit,u/unit,Y/unit]
+      const e=V3(b[0]-a[0],0,b[1]-a[1]).cross(V3(0,1,0))
+      if(e.x*n[0]+e.z*n[1]<0){q.reverse();uv=[uv[6],uv[7],uv[4],uv[5],uv[2],uv[3],uv[0],uv[1]]}
+      face(id,c,...q);g.uv.splice(-8,8,...uv)
+    }
+    function ball(x,y,z,r,c=0xf6f5ef,id='solid'){
+      const pt=(i,j)=>{const a=i*Math.PI/5,b=j*Math.PI/6-Math.PI/2;return [x+r*Math.cos(a)*Math.cos(b),y+r*Math.sin(b),z+r*Math.sin(a)*Math.cos(b)]}
+      const g=batch(id)
+      for(let j=0;j<6;j++)for(let i=0;i<10;i++){
+        const q=j===0?[pt(i,0),pt(i,1),pt(i+1,1)]:j===5?[pt(i,5),pt(i,6),pt(i+1,5)]:[pt(i,j),pt(i,j+1),pt(i+1,j+1),pt(i+1,j)]
+        const k=g.position.length;face(id,c,...q)
+        for(let m=k;m<g.position.length;m+=3){g.normal[m]=(g.position[m]-x)/r;g.normal[m+1]=(g.position[m+1]-y)/r;g.normal[m+2]=(g.position[m+2]-z)/r}   // round shading
+      }
+    }
+    // dark window behind a grille
+    function grille(f,u,y,w,h,frame,panes=2,bar=0x4a4a47){
+      f.rect('blackglass',0x20272b,u,y,w,h,.0,.02)
+      for(const s of [-1,1])f.rail(frame,u+s*(w/2+.02),y-.03,.05,h+.06,.0,.06)
+      for(const Y of [y-.04,y+h])f.rail(frame,u,Y,w+.09,.05,.0,.06)
+      for(let i=1;i<panes;i++)f.rail(frame,u-w/2+i*w/panes,y,.045,h,.015,.04)
+      const m=Math.round(h/.24),n=Math.round(w/.16)
+      for(let j=1;j<m;j++)f.rail(bar,u,y+j*h/m,w,.014,.065,.012)
+      for(let i=1;i<n;i++)f.rail(bar,u-w/2+i*w/n,y,.012,h,.07,.012)
+    }
+    function dish(x,y,z,n,r,c=0xb9bdc0){
+      n=V3(...n).normalize()
+      const u=V3(0,1,0).cross(n).normalize(),v=n.clone().cross(u)
+      const pt=(k,a)=>[0,1,2].map(i=>[x,y,z][i]+r*k*(u.getComponent(i)*Math.cos(a)+v.getComponent(i)*Math.sin(a))+n.getComponent(i)*k*k*r*.32)
+      for(let k=0;k<3;k++)for(let i=0;i<18;i++){const a=i*Math.PI/9,b=a+Math.PI/9;poly('solid',c,n.toArray(),pt((k+.001)/3,a),pt((k+1)/3,a),pt((k+1)/3,b),pt((k+.001)/3,b))}
+      const f=[0,1,2].map(i=>[x,y,z][i]+n.getComponent(i)*r*.95)
+      for(const a of [-Math.PI/2,.5,2.6])beam('iron',0x6f7376,pt(1,a),f,.009,4)
+      beam('solid',0xd8d7d0,f,f.map((q,i)=>q-n.getComponent(i)*.09),.035,7)
+    }
+    function wheelieBin(x,z,c=0x2f6b42){
+      const p=(s,y,t)=>[x+s*(.2+.05*(y>.2)),y,z+t*(.2+.06*(y>.2))],k=[[-1,-1],[1,-1],[1,1],[-1,1]]
+      for(let i=0;i<4;i++){const [a,d]=k[i],[e,g]=k[(i+1)%4];poly('solid',c,[a+e,0,d+g],p(a,.07,d),p(e,.07,g),p(e,.94,g),p(a,.94,d))}
+      box('solid',tint(c,.86),x-.28,.94,z-.29,x+.29,1.0,z+.29);box('solid',c,x-.31,.9,z-.22,x-.25,.97,z+.22)
+      for(const t of [-1,1])beam('solid',0x191a1b,[x-.2,.1,z+t*.17],[x-.2,.1,z+t*.24],.1,10)
+    }
+    // Leaves are single cards. Their shading follows the whole crown, not each card.
+    function leaves(cx,cy,cz,rx,ry,rz,count,size,light){
+      const g=batch('leaf')
+      for(let i=0;i<count;i++){
+        const v=1-2*(i+.5)/count,a=i*2.39996+lotRand()*.5,h=Math.sqrt(1-v*v),k=.80+lotRand()*.24
+        const n=[h*Math.cos(a),v,h*Math.sin(a)],p=[cx+n[0]*rx*k,cy+n[1]*ry*k,cz+n[2]*rz*k]
+        const w=size*(.75+lotRand()*.5),b=lotRand()*6.28,t=(lotRand()-.5)*1.1
+        const q=(s,u)=>[p[0]+w*(Math.cos(b)*s+t*u*Math.sin(b)),p[1]+w*u,p[2]+w*(Math.sin(b)*s-t*u*Math.cos(b))]
+        const young=lotRand()<.07,f=light*(.62+.30*(v*.5+.5)+.22*lotRand())
+        const j=g.normal.length
+        const c=young?[1.4*f,1.2*f,.55*f]:[.70*f,.98*f,.64*f]
+        const out=V3(-Math.sin(b),-t*.6,Math.cos(b)).normalize(),flip=out.x*n[0]+out.y*n[1]+out.z*n[2]<0
+        if(flip)out.negate()
+        const P=[q(-1,-1),q(1,-1),q(1,1),q(-1,1)],facing=V3(...P[1]).sub(V3(...P[0])).cross(V3(...P[3]).sub(V3(...P[0]))).dot(out)
+        if(facing<0){face('leaf',c,P[1],P[0],P[3],P[2],[.8,.8,1,1]);g.uv.splice(-8,8,1,0,0,0,0,1,1,1)}
+        else{face('leaf',c,...P,[.8,.8,1,1]);g.uv.splice(-8,8,0,0,1,0,1,1,0,1)}
+        out.multiplyScalar(.9).add(V3(n[0],n[1]+.3,n[2])).normalize()
+        for(let m=0;m<12;m+=3){g.normal[j+m]=out.x;g.normal[j+m+1]=out.y;g.normal[j+m+2]=out.z}
+      }
+    }
+    // The dense clipped trees of the corner, trimmed: a clear trunk, then a tall oval crown.
+    function clippedTree(x,z,h,r){
+      const bark=0x5f5140,fork=[x+.05,1.55,z-.04]
+      beam('stucco',bark,[x,-.1,z],fork,.13,8)
+      for(let i=0;i<5;i++){const a=i*1.257+.4;beam('stucco',bark,[fork[0],1.2+i*.07,fork[2]],[x+Math.cos(a)*r*.5,h*.56,z+Math.sin(a)*r*.5],.055,5)}
+      for(let i=0;i<4;i++){const a=i*1.57+.8;beam('stucco',bark,[x,.16,z],[x+Math.cos(a)*.34,-.05,z+Math.sin(a)*.34],.06,5)}
+      const lo=1.72,cy=(lo+h)/2,ry=(h-lo)/2
+      ball(x,cy,z,Math.min(r,ry)*.72,0x16200f)                      // shade inside the crown
+      leaves(x,cy-.1,z,r,ry,r,300,.36,.80)
+      leaves(x+.1,cy+ry*.35,z,r*.72,ry*.7,r*.72,110,.34,.92)
+      leaves(x,cy-ry*.45,z,r*.86,ry*.5,r*.86,110,.34,.64)
+    }
+    // Feather palm: ringed trunk, arching fronds with drooping leaflets.
+    function palm(x,z,h,len,fronds,shaft=true,lean=0){
+      const top=[x+lean,h,z],n=Math.round(h/.3)
+      for(let i=0;i<n;i++){const t=i/n,q=k=>[x+lean*k*k,h*k-.05*(k===0),z];beam('stucco',i%2?0x9b9684:0x8b8571,q(t),q(t+1/n),(.115-.035*t)*(h<1.5?1.5:1),8)}
+      if(shaft)beam('solid',0x6f8350,[top[0],h-.02,z],[top[0],h+.5,z],.085,8)
+      const base=[top[0],h+(shaft?.45:.05),z]
+      for(let j=0;j<fronds;j++){
+        const a=j*2.39996+.3,rise=1.12-1.05*(j/fronds),l=len*(.82+.25*lotRand()),drop=1.0+.65*lotRand()
+        const c=[0x5d7a2f,0x6f8a37,0x4b6a2a,0x83924a][j%4]
+        const at=t=>[base[0]+l*t*Math.cos(a)*(1-.18*rise),base[1]+l*(rise*t*1.05-drop*t*t*.72),base[2]+l*t*Math.sin(a)*(1-.18*rise)]
+        for(let i=0;i<6;i++)beam('solid',0x8a9457,at(i/6),at((i+1)/6),.018-.002*i,4)
+        for(let i=1;i<20;i++){
+          const t=i/20,w=len*.27*Math.sin(Math.PI*(.12+.82*t))
+          for(const s of [-1,1]){
+            const p=at(t-.012),q=at(t+.018),m=at(Math.min(1,t+.05)),e=at(Math.min(1.02,t+.12))
+            const o=(k,d)=>[-Math.sin(a)*s*k,-d,Math.cos(a)*s*k],add=(u,v)=>u.map((k,i)=>k+v[i])
+            const mid=add(m,o(w*.55,w*.16)),mid2=add(at(Math.min(1,t+.075)),o(w*.52,w*.2)),tip=add(e,o(w,w*.62))
+            face('solid',tint(c,.8+.3*lotRand()),p,q,mid2,mid);face('solid',tint(c,.95),mid,mid2,tip)
+          }
+        }
+      }
+    }
+    function pot(x,z,r,plant=true){
+      const P=[[0,r*.62],[.12,r*.86],[r*1.05,r],[r*1.05+.05,r*1.08],[r*1.05+.05,r*.92]],c=[0x6d4a35,0x7b5237,0x8a5f43,0x7b5237]
+      for(let k=1;k<P.length;k++)for(let i=0;i<12;i++){const f=(q,i)=>[x+q[1]*Math.cos(i*Math.PI/6),q[0],z+q[1]*Math.sin(i*Math.PI/6)];face('solid',c[k-1],f(P[k-1],i+1),f(P[k-1],i),f(P[k],i),f(P[k],i+1))}
+      const y=r*1.05
+      for(let i=0;i<12;i++)face('solid',0x2f271c,[x,y,z],[x+r*.92*Math.cos((i+1)*Math.PI/6),y,z+r*.92*Math.sin((i+1)*Math.PI/6)],[x+r*.92*Math.cos(i*Math.PI/6),y,z+r*.92*Math.sin(i*Math.PI/6)])
+      if(plant){for(let i=0;i<4;i++)beam('stucco',0x6d5b41,[x,y,z],[x+Math.cos(i*1.6)*r*.5,y+.55+i*.06,z+Math.sin(i*1.6)*r*.5],.012,4);leaves(x,y+.62,z,r*.95,.42,r*.95,26,.17,.95)}
+      else leaves(x,y+.1,z,r*.7,.1,r*.7,12,.11,1.05)
+    }
+
+    // ==================================================================
+    // HOUSE 1389 (Jalan Jiran 2, corner lot opposite House 1403)
+    // Meshes "House 1389 / <material>". -x is the Jalan Jiran 2 front with the
+    // gate, +z the flank on the lower road, +x the back lane.
+    // From the Street View references: orange piers with globes, bronze gate,
+    // low hipped porch, main hipped roof with the small tower room, and the
+    // block wall that sweeps around the corner on both visible sides.
+    // ==================================================================
+    function house1389(){
+      const shared=buckets;buckets=house1389Parts
+      Object.assign(scales,{laterite:1,blocks:1,apron1389:1})
+      const peach=[1.42,1.02,.60],cream=[1.40,1.28,1.05],white=[1.24,1.22,1.16],orange=[1.02,.49,.29],orangeTop=[1.10,.57,.36]
+      const tiles=[1.42,1.26,1.10],brown=0x6a4630,gutter=0x87603f,bronze=0x4f4136,gold=0xa9863c,globe=0xf7f6f1
+      const Z0=42.42,XF=16.6,XB=28.7,ZW=48.1,FL=.32,EAVE=3.3
+      const X0=12.45,ZL=47.2,RC=2.65,ZS=ZL+RC,WT=1.78                  // gate line, start and radius of the curve, flank line, wall top
+
+      // ---------------------------------------------------------------- floors and verge
+      box('cement',0xb9ad97,XF,-.05,Z0,XB,FL,ZW)
+      poly('cement',0xb1a893,UP,[X0,FL-.03,ZL-.2],[XF,FL-.03,ZL-.2],[XF,FL-.03,ZS],[X0+RC,FL-.03,ZS],[X0+.78,FL-.03,ZS-.78]);poly('cement',0xb1a893,UP,[XF,FL-.03,ZW],[XB+.1,FL-.03,ZW],[XB+.1,FL-.03,ZS],[XF,FL-.03,ZS])
+      poly('apron1389',0xffffff,UP,[X0-.1,.26,Z0+.04],[XF,FL,Z0+.04],[XF,FL,ZL-.1],[X0-.1,.26,ZL-.1])
+      poly('apron1389',0xffffff,UP,[11.22,.03,Z0+.04],[X0-.1,.26,Z0+.04],[X0-.1,.26,ZL],[11.22,.03,ZL])
+      box('cement',0xb4a78f,11.25,.0,ZL,X0-.05,.2,ZL+.13)
+      const soil=[.74,.66,.52],turf=[1.08,1.18,1.0],gy=.032
+      poly('cement',soil,UP,[11.22,gy,ZL+.13],[X0,gy,ZL+.13],[X0+.78,gy,ZS-.6],[X0+RC,gy,ZS],[17.4,gy,ZS],[17.4,gy,51.62],[12.6,gy,51.62],[11.22,gy,50.6])
+      poly('grass',turf,UP,[17.4,gy,ZS],[29.5,gy,ZS],[29.5,gy,51.62],[17.4,gy,51.62])
+      for(let i=0;i<150;i++){                                        // leaf litter and rubble under the trees
+        const x=11.5+lotRand()*6.2,z=ZL+.3+lotRand()*4.2,s=.025+lotRand()*.05,a=lotRand()*6
+        if(x>X0-.2&&Math.hypot(Math.min(0,x-X0-RC),z-ZL)<RC+.2)continue
+        const y=gy+.006+lotRand()*.006
+        face('solid',[0x6b5130,0x8a6b3c,0x4a3a26,0xa58a58,0x8d8878][i%5],[x-s*Math.cos(a),y,z-s*Math.sin(a)],[x+s*.5*Math.sin(a),y+.008,z-s*.5*Math.cos(a)],[x+s*Math.cos(a),y,z+s*Math.sin(a)],[x-s*.5*Math.sin(a),y+.004,z+s*.5*Math.cos(a)])
+      }
+      // ---------------------------------------------------------------- the block wall around the corner
+      const line=[[X0,ZL]]
+      for(let i=1;i<=14;i++){const a=i*Math.PI/28;line.push([X0+RC-RC*Math.cos(a),ZL+RC*Math.sin(a)])}
+      line.push([18.2,ZS],[21.4,ZS],[24.6,ZS],[27.9,ZS])
+      for(let i=1;i<=5;i++){const a=i*Math.PI/10;line.push([27.9+.75*Math.sin(a),ZS-.75+.75*Math.cos(a)])}
+      line.push([28.65,48.62])
+      const normals=line.map((p,i)=>{const a=line[Math.max(0,i-1)],b=line[Math.min(line.length-1,i+1)],l=Math.hypot(b[0]-a[0],b[1]-a[1]);return [-(b[1]-a[1])/l,(b[0]-a[0])/l]})
+      const off=(i,d)=>[line[i][0]+normals[i][0]*d,line[i][1]+normals[i][1]*d]
+      let along=0
+      const MID=.74
+      for(let i=1;i<line.length;i++){
+        const n=[(normals[i-1][0]+normals[i][0])/2,(normals[i-1][1]+normals[i][1])/2],l=Math.hypot(line[i][0]-line[i-1][0],line[i][1]-line[i-1][1])
+        const A=off(i-1,.1),B=off(i,.1),a=off(i-1,-.1),b=off(i,-.1),A2=off(i-1,.145),B2=off(i,.145)
+        masonry('blocks',[1.0,.98,.94],A2,B2,along,-.05,MID,1,n)
+        poly('cement',[.24,.23,.18],UP,[A[0],MID,A[1]],[B[0],MID,B[1]],[B2[0],MID,B2[1]],[A2[0],MID,A2[1]])
+        masonry('laterite',[1.12,1.02,.94],A,B,along,MID,WT,1,n)
+        masonry('laterite',[1.3,1.2,1.08],a,b,along,FL-.05,WT,1,[-n[0],-n[1]])
+        poly('cement',[.42,.36,.28],UP,[a[0],WT,a[1]],[b[0],WT,b[1]],[B[0],WT,B[1]],[A[0],WT,A[1]])
+        // drain at its foot: shaded channel and the broken cement kerb
+        const K=off(i-1,.52),Q=off(i,.52),K2=off(i-1,.68),Q2=off(i,.68)
+        poly('cement',[.13,.125,.10],UP,[A2[0],gy+.006,A2[1]],[B2[0],gy+.006,B2[1]],[Q[0],gy+.006,Q[1]],[K[0],gy+.006,K[1]])
+        const hk=.12
+        poly('cement',[.70,.66,.56],UP,[K[0],hk,K[1]],[Q[0],hk,Q[1]],[Q2[0],hk,Q2[1]],[K2[0],hk,K2[1]])
+        masonry('cement',[.62,.58,.49],K2,Q2,along,0,hk,2.28,n);masonry('cement',[.28,.27,.22],K,Q,along,0,hk,2.28,[-n[0],-n[1]])
+        along+=l
+      }
+      // weep pipes, globes on the coping
+      for(const [x,y] of [[17.0,.72],[22.6,.80],[25.9,.66]])pipe(0xe4e1d6,.036,[x,y,ZS+.1],[x,y,ZS+.26],[x+.05,y-.07,ZS+.33])
+      for(const i of [1,6,11]){const p=off(i,0);box('cement',0xc8bda8,p[0]-.06,WT,p[1]-.06,p[0]+.06,WT+.05,p[1]+.06);ball(p[0],WT+.15,p[1],.115,globe)}
+      for(const x of [16.9,19.6,22.3,25.0,27.6]){box('cement',0xc8bda8,x-.06,WT,ZS-.06,x+.06,WT+.05,ZS+.06);ball(x,WT+.15,ZS,.115,globe)}
+
+      // ---------------------------------------------------------------- gate piers
+      function pier(z,Z,h,w=.3){
+        box('plaster',orange,X0-w,.0,z,X0+w,h,Z)
+        box('plaster',orange,X0-w+.05,h,z+.05,X0+w-.05,h+.07,Z-.05)
+        box('plaster',orangeTop,X0-w-.03,h+.07,z-.03,X0+w+.03,h+.14,Z+.03)
+        box('plaster',orangeTop,X0-w-.075,h+.14,z-.075,X0+w+.075,h+.24,Z+.075)
+        const c=(z+Z)/2
+        box('cement',0xd9d3c4,X0-.07,h+.24,c-.07,X0+.07,h+.29,c+.07);ball(X0,h+.43,c,.155,globe)
+      }
+      const G0=43.14,G1=46.22
+      pier(Z0+.04,G0-.06,1.78);pier(G1+.06,46.76,1.86,.26)
+      {
+        const x=X0-.265,z=46.52
+        sign(x-.012,1.68,z,-Math.PI/2,.34,.15,'#b9633f','#f0cf6a',['1389'])
+        box('iron',0xd9c9a6,x-.02,1.5,z-.12,x,1.56,z+.1);box('solid',0x15110e,x-.024,1.52,z-.1,x-.01,1.535,z+.08);box('solid',0xe8e4d8,x-.03,1.48,z+.12,x,1.56,z+.19)
+        box('iron',0xa86a2c,x-.02,.55,z-.13,x,1.12,z+.13);box('iron',0xc99a4a,x-.026,.6,z-.09,x-.018,.98,z+.09);box('blackglass',0x4a4a42,x-.032,.98,z-.05,x-.02,1.08,z+.05)
+        for(const [q,y,h] of [[-.06,.62,.3],[-.02,.6,.19],[.05,.64,.24]])box('solid',0x85491f,x-.029,y,z+q,x-.0265,y+h,z+q+.022)
+      }
+      // the little pink meter-room door beside it, under the start of the block wall
+      box('plaster',orange,X0-.17,.0,46.78,X0+.1,1.42,ZL+.02)
+      box('iron',[.60,.27,.20],X0-.19,.26,46.83,X0-.165,1.3,ZL-.03)
+      for(const y of [.4,1.16])for(const z of [46.87,ZL-.07])box('iron',0x7d4636,X0-.2,y,z-.015,X0-.18,y+.05,z+.015)
+      box('iron',0x3c2a22,X0-.2,.78,46.9,X0-.185,.84,46.94)
+      for(let i=0;i<3;i++)box('solid',0x2e1d18,X0-.196,1.0+i*.06,46.95,X0-.188,1.015+i*.06,47.06)
+      masonry('laterite',[1.12,1.02,.94],[X0-.1,46.78],[X0-.1,ZL],-.42,1.42,WT,1,[-1,0]);poly('cement',[.42,.36,.28],UP,[X0-.1,WT,46.78],[X0+.1,WT,46.78],[X0+.1,WT,ZL],[X0-.1,WT,ZL])
+      // ---------------------------------------------------------------- four-leaf bronze gate
+      {
+        const a=G0,b=G1,m=(a+b)/2,y0=.3,mid=1.0,top=z=>1.55+.30*Math.cos(Math.PI*(z-m)/(b-a)*1.0)**2
+        const cuts=[a,a+(b-a)*.25,m,a+(b-a)*.75,b]
+        for(let k=0;k<4;k++){
+          const z=cuts[k]+.012,Z=cuts[k+1]-.012,w=Z-z
+          for(const q of [z+.022,Z-.022])box('iron',bronze,X0-.026,y0,q-.022,X0+.026,top(q),q+.022)
+          for(const y of [y0,mid,mid+.09])box('iron',bronze,X0-.02,y,z,X0+.02,y+.035,Z)
+          for(let i=0;i<8;i++)beam('iron',bronze,[X0,top(z+w*i/8)-.012,z+w*i/8],[X0,top(z+w*(i+1)/8)-.012,z+w*(i+1)/8],.022,6)
+          const n=8
+          for(let i=0;i<n;i++){const q=z+w*(i+.5)/n;box('iron',[.115,.085,.062],X0-.016,y0+.03,q-w/n*.36,X0+.016,mid,q+w/n*.36)}   // broad slats below
+          for(let i=1;i<6;i++){const q=z+w*i/6;beam('iron',bronze,[X0,mid+.12,q],[X0,top(q)-.17,q],.0085,5);if(i%2){ball(X0,mid+.33,q,.024,bronze,'iron')}else for(const s of [-1,1])beam('iron',bronze,[X0,mid+.2,q],[X0,mid+.27,q+s*.035],.007,4)}
+          for(let i=0;i<8;i++)beam('iron',bronze,[X0,top(z+w*i/8)-.17,z+w*i/8],[X0,top(z+w*(i+1)/8)-.17,z+w*(i+1)/8],.009,5)
+          // gilded leaves on their twig under the arch
+          for(let i=0;i<5;i++){
+            const q=z+w*(i+.6)/5.3,y=top(q)-.09,s=i%2?1:-1
+            for(const x of [X0-.02,X0+.02])for(const [dz,dy] of [[-.04,.012*s],[0,.046*s],[.04,.012*s]])
+              poly('solid',gold,[x<X0?-1:1,0,0],[x,y-.012*s,q],[x,y+dy-.008,q+dz-.018],[x,y+dy+.022*s,q+dz],[x,y+dy-.008,q+dz+.018])
+          }
+        }
+        for(const [y,s] of [[1.2,-1],[.62,-1]])beam('iron',0x2b2521,[X0+s*.03,y,m-.03],[X0+s*.03,y,m+.03],.018,6)
+      }
+
+      // ---------------------------------------------------------------- main house
+      box('plaster',peach,XF,FL-.1,Z0+.12,24.4,EAVE,ZW);box('plaster',cream,24.4,FL-.1,Z0+.12,XB,EAVE,ZW)
+      const ov=.55,sl=.32,RZ=43.9,RY=EAVE+(ZW+ov-RZ)*sl,run1=(RY-EAVE)/sl,e0=XF-ov,e1=XB+ov,ez=ZW+ov,zp=Z0+.04,PY=RY-(RZ-zp)*sl
+      const h0=e0+(PY-EAVE)/sl,h1=e1-(PY-EAVE)/sl,A=[e0+run1,RY,RZ],B=[e1-run1,RY,RZ]
+      poly('tile',tiles,UP,[e0,EAVE,ez],[e1,EAVE,ez],B,A)
+      poly('tile',tiles.map(a=>a*1.05),UP,[e0,EAVE,ez],A,[h0,PY,zp],[e0,EAVE,zp])
+      poly('tile',tiles.map(a=>a*.94),UP,[e1,EAVE,ez],B,[h1,PY,zp],[e1,EAVE,zp])
+      poly('tile',tiles,[0,1,-.3],[h0,PY,zp],A,B,[h1,PY,zp])
+      for(const [p,q] of [[[e0,EAVE+.03,ez],A],[[e1,EAVE+.03,ez],B],[A,B]])beam('solid',0x72503d,p,[q[0],q[1]+.03,q[2]],.075,7)
+      // party wall carried above the roof
+      const top=[[e0+.1,EAVE+.16],[h0,PY+.2],[h1,PY+.2],[e1-.1,EAVE+.16]]
+      for(const [q,n] of [[Z0,-1],[Z0+.14,1]]){poly('plaster',white,[0,0,n],[e0+.1,0,q],[e1-.6,0,q],[e1-.6,EAVE-.2,q],[e0+.1,EAVE-.2,q]);poly('plaster',white,[0,0,n],[e0+.1,EAVE-.2,q],...top.map(([x,y])=>[x,y,q]),[e1-.1,EAVE-.2,q])}
+      for(let i=1;i<4;i++)poly('cement',[.95,.93,.88],UP,[...top[i-1],Z0-.03],[...top[i],Z0-.03],[...top[i],Z0+.17],[...top[i-1],Z0+.17])
+      // soffit, brown fascia and the gutter
+      poly('plaster',white,[0,-1,0],[e0,EAVE-.05,Z0+.1],[e1,EAVE-.05,Z0+.1],[e1,EAVE-.05,ez],[e0,EAVE-.05,ez])
+      for(const [x,X,z,Z] of [[e0-.02,e0+.03,Z0+.14,ez],[e1-.03,e1+.02,Z0+.14,ez],[e0-.02,e1+.02,ez-.03,ez+.02]])box('solid',brown,x,EAVE-.17,z,X,EAVE+.02,Z)
+      box('solid',gutter,e0-.1,EAVE-.09,ez+.02,e1+.1,EAVE+.04,ez+.13);box('solid',gutter,e1+.02,EAVE-.09,Z0+.2,e1+.13,EAVE+.04,ez+.13)
+
+      // the small tower room above the roof
+      {
+        const x=22.7,X=25.7,z=43.35,Z=45.85,y=4.0,Y=5.95,o=.5,rr=(Z-z)/2+o,c=(z+Z)/2,r=.62
+        box('plaster',cream,x,y,z,X,Y,Z)
+        for(const [xx,n] of [[x,-1],[X,1]]){const f=facade(xx,0,n,0),u=n*c;f.rect('solid',0x1b1613,u,5.34,2.0,.44,0,.02);for(let i=0;i<7;i++)f.rail(0x4a372c,u-.95+i*.316,5.34,.035,.44,.02,.03);for(let j=0;j<3;j++)f.rail(0x4a372c,u,5.40+j*.14,2.0,.025,.02,.02);if(n>0)f.ac(u+.35,4.72)}
+        const s=facade(0,Z,0,1);s.rect('solid',0x1b1613,-(x+X)/2,5.34,1.5,.44,0,.02);for(let i=0;i<6;i++)s.rail(0x4a372c,-(x+X)/2-.7+i*.28,5.34,.035,.44,.02,.03)
+        const P=[[x-o,Y,z-o],[X+o,Y,z-o],[X+o,Y,Z+o],[x-o,Y,Z+o]],a=[x-o+rr,Y+r,c],b=[X+o-rr,Y+r,c]
+        poly('tile',tiles,UP,P[3],P[2],b,a);poly('tile',tiles,UP,P[0],a,b,P[1]);poly('tile',tiles,UP,P[0],P[3],a);poly('tile',tiles,UP,P[1],b,P[2])
+        for(const [p,q] of [[P[0],a],[P[3],a],[P[1],b],[P[2],b],[a,b]])beam('solid',0x72503d,[p[0],p[1]+.02,p[2]],[q[0],q[1]+.02,q[2]],.06,6)
+        poly('plaster',white,[0,-1,0],...P.map(p=>[p[0],Y-.03,p[2]]))
+        for(let i=0;i<4;i++){const p=P[i],q=P[(i+1)%4];box('solid',brown,Math.min(p[0],q[0])-.025,Y-.13,Math.min(p[2],q[2])-.025,Math.max(p[0],q[0])+.025,Y+.03,Math.max(p[2],q[2])+.025)}
+        pipe(0xe6e1d4,.045,[X+.42,Y-.12,Z+.38],[X+.42,Y-.3,Z+.36],[X+.1,Y-.62,Z+.1],[X+.1,4.3,Z+.1])
+      }
+      // aerial, solar heater on the front slope
+      beam('iron',0x8c8f90,[21.6,4.7,44],[21.6,6.35,44],.018,5);beam('iron',0x9da0a0,[21.0,6.25,44.1],[22.2,6.33,43.9],.011,4)
+      for(let i=0;i<7;i++){const t=i/6,w=.26-.1*t;beam('iron',0x9da0a0,[21+1.2*t,6.25+.08*t,44.1-.2*t-w],[21+1.2*t,6.25+.08*t,44.1-.2*t+w],.007,3)}
+      {
+        const y=x=>EAVE+(x-e0)*sl+.09
+        poly('blackglass',0x26323b,UP,[17.0,y(17.0),43.0],[17.0,y(17.0),44.4],[18.7,y(18.7),44.4],[18.7,y(18.7),43.0])
+        for(const z of [43.0,43.7,44.4])beam('iron',0xc9cdd0,[17.0,y(17.0)+.01,z],[18.7,y(18.7)+.01,z],.022,4)
+        beam('chrome',0xe4e6e4,[18.95,y(18.95)+.17,42.95],[18.95,y(18.95)+.17,44.45],.23,14);for(const z of [42.95,44.45])ball(18.95,y(18.95)+.17,z,.225,0xd8dbda)
+      }
+
+      // ---------------------------------------------------------------- hipped car porch
+      {
+        const x0=12.9,ey=2.82,z0=Z0+.02,z1=47.42,c=(z0+z1)/2,k=.43,w=(z1-z0)/2,ry=ey+w*k,xe=17.9,t=tiles.map(a=>a*.98)
+        poly('tile',t,UP,[x0,ey,z0],[x0,ey,z1],[x0+w,ry,c])
+        poly('tile',t,UP,[x0,ey,z1],[xe,ey,z1],[xe,ry,c],[x0+w,ry,c])
+        poly('tile',t,UP,[x0,ey,z0],[x0+w,ry,c],[xe,ry,c],[xe,ey,z0])
+        for(const [p,q] of [[[x0,ey,z0],[x0+w,ry,c]],[[x0,ey,z1],[x0+w,ry,c]],[[x0+w,ry,c],[xe,ry,c]]])beam('solid',0x72503d,[p[0],p[1]+.03,p[2]],[q[0],q[1]+.03,q[2]],.07,7)
+        poly('plaster',peach.map(a=>a*.95),[0,-1,0],[x0,ey-.06,z0],[XF,ey-.06,z0],[XF,ey-.06,z1],[x0,ey-.06,z1])
+        box('solid',brown,x0-.03,ey-.18,z0,x0+.02,ey+.03,z1+.02);box('solid',brown,x0-.03,ey-.18,z1-.02,XF,ey+.03,z1+.03)
+        box('solid',gutter,x0-.14,ey-.1,z0,x0-.03,ey+.04,z1+.13);box('solid',gutter,x0-.14,ey-.1,z1+.03,XF,ey+.04,z1+.13)
+        // deep beam on orange columns
+        box('plaster',peach,x0+.36,2.4,z0+.04,x0+.6,ey-.05,z1-.36);box('plaster',peach,x0+.36,2.4,z1-.6,XF,ey-.05,z1-.36);box('plaster',peach,x0+.36,2.4,z0+.04,XF,ey-.05,z0+.16)
+        for(const z of [z0+.05,z1-.62])box('plaster',orange,x0+.33,.2,z,x0+.61,2.4,z+.28)
+        box('plaster',cream,x0+.36,.2,z0+.02,XF,1.5,z0+.12)
+        pipe(0xe6dcc6,.04,[XF-.2,ey-.12,z1+.08],[XF-.2,ey-.32,z1-.02],[XF-.2,.3,z1-.02])
+      }
+      const front=facade(XF,0,-1,0),flank=facade(0,ZW,0,1),rear=facade(XB,0,1,0)       // front u=-z, flank u=-x, rear u=z
+      grille(front,-44.4,1.0,2.1,1.45,0x3a2a20,3)
+      front.rect('solid',0x2a1a13,-46.12,FL-.02,1.0,2.15,0,.03);for(const s of [-1,1])front.rect('solid',0x4b2c1d,-46.12+s*.24,FL,.45,2.08,.03,.025)
+      grille(front,-47.62,1.25,.62,1.1,0x3a2a20,1)
+      front.rail(0xe9e5d8,-44.4,2.62,1.1,.05,.02,.06)
+      grille(flank,-18.6,1.15,1.5,1.25,0x3a2a20,2);grille(flank,-20.9,1.6,.5,.62,0x3a2a20,1);grille(flank,-22.6,1.15,1.3,1.25,0x3a2a20,2)
+      flank.rect('solid',0x4a2a1b,-24.5,FL,.86,2.06,0,.03);flank.rect('solid',0x5e3623,-24.5,FL+.05,.74,1.95,.03,.02)
+      grille(flank,-26.2,1.15,1.1,1.2,0x3a2a20,2)
+      flank.rect('plaster',orange,-20.5,FL-.1,7.8,.3,0,.02)
+      // potted plants and a stack of buckets in the side yard
+      for(const [x,z,r] of [[14.2,48.1,.2],[15.0,48.6,.17],[15.9,48.9,.21],[17.2,49.1,.16]]){beam('solid',0x9b5a3a,[x,FL-.03,z],[x,FL+.27,z],r*.8,9);leaves(x,FL+.62,z,r*1.5,.34,r*1.5,20,.15,.9)}
+
+      // ---------------------------------------------------------------- lean-to awning over the side yard, brown trellis at its end
+      {
+        const x=21.4,X=28.45,y=2.92,Y=2.56,z=ZW,Z=49.45,n=8
+        poly('sheet',[1.08,1.08,1.04],UP,[x,y,z],[X,y,z],[X,Y,Z],[x,Y,Z])
+        box('iron',0xd6d3c8,x,Y-.07,Z-.03,X,Y+.01,Z+.03)
+        for(let i=0;i<=n;i++){const q=x+(X-x)*i/n;beam('iron',0xb9b5a8,[q,y-.03,z],[q,Y-.03,Z],.016,4)}
+        for(const q of [x+.1,23.7,26.1,X-.05])beam('iron',0x8d8778,[q,FL,Z-.05],[q,Y-.03,Z-.05],.024,6)
+        const t=0x8b5a3c
+        for(const [a,b] of [[[26.7,Z],[28.45,Z]],[[28.5,Z],[28.5,48.2]]]){
+          const r=run(a[0],a[1],b[0],b[1])
+          for(const h of [WT+.06,2.12,2.42])r.solid('iron',t,0,r.len,h,h+.03,-.015,.015)
+          for(let i=0;i<=r.len/.13;i++)r.solid('iron',t,i*.13,i*.13+.02,WT,2.44,-.01,.01)
+        }
+      }
+
+      // ---------------------------------------------------------------- back lane side: cream wall on the orange dado, outside stair
+      rear.rect('plaster',orange,45.2,-.05,5.55,1.0,0,.035)
+      box('plaster',orange,XB-.4,-.05,Z0+.12,XB+.035,.95,Z0+.4)
+      grille(rear,46.85,1.45,.86,1.2,0x2f2a26,2);grille(rear,45.35,1.85,.4,.52,0xc9c5ba,1);grille(rear,44.6,1.85,.4,.52,0xc9c5ba,1);grille(rear,43.35,1.4,.86,1.15,0x2f2a26,2)
+      pipe(0xe8e4da,.045,[e1+.07,EAVE-.1,45.9],[e1+.02,EAVE-.32,45.9],[XB+.1,EAVE-.6,45.9],[XB+.1,.2,45.9]);pipe(0xe8e4da,.03,[XB+.06,2.1,44.95],[XB+.06,.3,44.95])
+      box('plaster',orangeTop,XB-.05,.0,47.95,XB+.62,1.04,48.28);box('plaster',orange,XB-.02,1.04,47.9,XB+.04,2.3,48.3)
+      box('cement',0xb58a6c,XB-.05,1.0,48.05,XB+.62,1.1,48.68)
+      for(let i=0;i<5;i++){const z=47.95-(i+1)*.27,y=.98-(i+1)*.17;box('cement',0xa7917b,XB+.035,Math.max(0,y-.2),z,XB+.58,y,z+.3)}
+      poly('plaster',orange,[1,0,0],[XB+.6,.72,47.95],[XB+.6,.92,47.95],[XB+.6,.16,46.55],[XB+.6,0,46.55],[XB+.6,0,46.75])
+      masonry('blocks',[.95,.93,.9],[XB+.03,48.3],[XB+.03,48.66],0,0,1.0,1,[1,0])
+      box('cement',0xb9b09c,29.0,.0,49.4,29.95,.21,49.72)
+
+      // ---------------------------------------------------------------- the verge: trimmed corner trees, palms
+      clippedTree(12.55,50.25,4.75,1.18);clippedTree(14.95,50.95,5.05,1.28)
+      palm(23.0,50.85,3.35,1.75,12,true,.12);palm(26.6,50.95,3.0,1.65,11,true,-.08)
+      beam('iron',0x8c867a,[17.1,0,51.1],[17.1,2.15,51.1],.03,6)
+      buckets=shared
+    }
+
+    // ==================================================================
+    // HOUSE 1375 (corner of Jalan Jiran 3, behind House 1389 across the lane)
+    // Meshes "House 1375 / <material>". +x is the Jalan Jiran 3 front with the
+    // scroll gate, +z the flank on the lower road, -x the back lane.
+    // Pink slotted wall on dark rubble around both visible sides, white
+    // gables, and the red tiled awning hipped around the corner.
+    // ==================================================================
+    function house1375(){
+      const shared=buckets;buckets=house1375Parts
+      scales.apron1375=1
+      const pink=[.93,.80,.81],pier0=[.86,.90,.80],white=[1.26,1.25,1.20],grey=[.98,.99,.97],moss=[.27,.30,.17]
+      const roof=[1.30,1.18,1.06],red=[2.45,.80,.70],silver=0xd9dbd8
+      const X0=55.45,ZS=50.5,XR=34.55,WB=.6,WT=1.86,FL=.45
+      const XF=51.3,ZF=47.7                                                   // front and flank walls of the house
+
+      // ---------------------------------------------------------------- floors, verge
+      box('cement',0xb5ad9d,XR,-.05,42.85,X0-.1,FL,48.9);box('cement',0xb5ad9d,XR,-.05,48.9,53.95,FL,ZS-.05);box('cement',0xb5ad9d,41.5,-.05,40.02,X0-.1,FL,42.85)
+      poly('cement',0xb5ad9d,UP,[53.95,FL,48.9],[X0-.05,FL,48.9],[53.95,FL,ZS-.05])
+      poly('apron1375',0xffffff,UP,[X0-.12,FL+.004,40.3],[X0-.12,FL+.004,44.2],[57.15,.03,44.2],[57.15,.03,40.3])
+      for(const z of [40.3,44.2])poly('cement',0x9c8f7e,[0,0,z<42?-1:1],[X0-.12,0,z],[57.15,0,z],[57.15,.03,z],[X0-.12,FL,z])
+      box('cement',0xaaa593,X0+.1,0,44.2,56.35,.34,44.36)
+      const turf=[1.10,1.22,1.02],gy=.03
+      poly('grass',turf,UP,[34.1,gy,ZS+.1],[53.9,gy,ZS+.1],[X0+.1,gy,48.9],[X0+.1,gy,44.36],[57.1,gy,44.36],[57.1,gy,50.7],[56.2,gy,51.6],[34.1,gy,51.6])
+      poly('cement',[.80,.77,.70],UP,[44.5,gy+.006,ZS+.55],[54.1,gy+.006,ZS+.55],[56.05,gy+.006,48.9],[56.35,gy+.006,48.9],[54.5,gy+.006,51.05],[45.5,gy+.006,51.0])
+
+      // ---------------------------------------------------------------- the wall: rubble, mossy ledge, pink slotted panels
+      const post=(x,z,w=.17)=>{box('plaster',pier0,x-w,.05,z-w,x+w,WT+.05,z+w);box('plaster',pier0.map(a=>a*1.1),x-w-.035,WT+.05,z-w-.035,x+w+.035,WT+.13,z+w+.035)}
+      function slotted(x,z,X,Z,bays){
+        const r=run(x,z,X,Z),B=.13
+        poly('rubble',[1.0,.97,.90],r.n,r.p(0,-.05,.19),r.p(r.len,-.05,.19),r.p(r.len,WB,.13),r.p(0,WB,.13))
+        r.solid('cement',moss,0,r.len,WB-.05,WB+.02,.0,.2)
+        r.solid('cement',[.13,.125,.10],0,r.len,gy,gy+.008,.19,.5);r.solid('cement',[.66,.62,.54],0,r.len,0,.1,.5,.64)      // drain and its kerb
+        for(let k=0;k<bays;k++){
+          const a=k*r.len/bays,b=(k+1)*r.len/bays,n=Math.max(3,Math.round((b-a-.5)/.5)),lo=.98,hi=1.62
+          r.solid('plaster',pink,a,b,WB,lo,-.06,.06);r.solid('plaster',pink,a,b,hi,WT,-.06,.06)
+          r.solid('plaster',pink.map(q=>q*1.06),a,b,WT,WT+.035,-.075,.075)
+          let u=a
+          for(let i=0;i<n;i++){const c=a+.3+(b-a-.6)*(i+.5)/n;r.solid('plaster',pink,u,c-B/2,lo,hi,-.06,.06,true);u=c+B/2}
+          r.solid('plaster',pink,u,b,lo,hi,-.06,.06,true)
+          // settlement cracks and damp under the ledge
+          let q=[a+.5+lotRand()*(b-a-1),WB+.05]
+          for(let i=0;i<5;i++){const t=[q[0]+(lotRand()-.45)*.09,q[1]+.07];const c=(p,w)=>r.p(p[0]+w,p[1],.062);poly('solid',0x4b4340,r.n,c(q,0),c(t,0),c(t,.007),c(q,.007));q=t}
+          if(k)post(...[0,2].map(i=>r.p(a,0,0)[i]))
+        }
+      }
+      slotted(XR,ZS,53.85,ZS,8);slotted(53.85,ZS,X0,48.9,1);slotted(X0,48.9,X0,45.05,2);slotted(XR,48.95,XR,ZS,1)
+      post(XR,ZS,.2);post(53.85,ZS,.2);post(X0,48.9,.2)
+      for(const [x,z,n] of [[46.4,ZS+.15,[0,1]],[50.6,ZS+.15,[0,1]],[X0+.15,46.6,[1,0]],[54.9,49.75,[.7,.7]]])pipe(0xcfcabb,.045,[x,.42,z],[x+n[0]*.22,.4,z+n[1]*.22])
+      // broken planks left in the drain
+      for(const x of [44.8,49.3,51.7])beam('stucco',0x8b7c67,[x,.07,ZS+.55],[x+.35,.52,ZS+.2],.035,4)
+
+      // ---------------------------------------------------------------- gate pier with the letter slot, second pier, scroll gate
+      box('plaster',white,X0-.13,.05,44.18,X0+.13,WT+.08,45.05);box('plaster',white,X0-.18,WT+.08,44.13,X0+.18,WT+.17,45.1)
+      for(const [y,z,w,h] of [[.62,44.3,.3,.2],[1.32,44.85,.12,.25],[.95,44.62,.09,.3],[1.7,44.4,.2,.12]])box('plaster',[.75,.77,.74],X0+.128,y,z,X0+.134,y+h,z+w)   // worn paint
+      box('solid',0x22211f,X0+.13,1.32,44.42,X0+.145,1.36,44.72);box('iron',0xc9c4b4,X0+.13,1.5,44.3,X0+.16,1.6,44.4)
+      ball(X0,WT+.36,44.62,.165,0xb9bab6);box('cement',0xb7b2a4,X0-.08,WT+.17,44.54,X0+.08,WT+.21,44.7)
+      box('plaster',grey,X0-.15,.05,40.03,X0+.15,WT+.02,40.36);box('plaster',white,X0-.19,WT+.02,39.99,X0+.19,WT+.1,40.4)
+      {
+        const a=40.4,b=44.15,m=(a+b)/2,y0=.5,mid=1.06,hi=1.36,x=X0
+        const top=z=>1.72+.42*Math.max(0,1-Math.abs(z-m)/.95)**1.5
+        const curl=(cy,cz,r,s,t)=>{let p;for(let i=0;i<=9;i++){const k=1-i/14,q=[x,cy+t*r*k*Math.sin(i*.62),cz+s*r*k*Math.cos(i*.62)];if(p)beam('iron',silver,p,q,.0075,4);p=q}}
+        for(const [z,Z] of [[a,m-.012],[m+.012,b]]){
+          const w=Z-z,n=13
+          for(const q of [z+.02,Z-.02])box('iron',silver,x-.024,y0,q-.024,x+.024,Math.abs(q-m)<.1?2.24:1.78,q+.024)
+          for(const y of [y0,mid,hi])box('iron',silver,x-.016,y,z,x+.016,y+.03,Z)
+          for(let i=1;i<n;i++){
+            const q=z+w*i/n
+            beam('iron',silver,[x,y0,q],[x,top(q)-.05,q],.0085,5)
+            beam('iron',silver,[x,top(q)-.05,q],[x,top(q)+.05,q],.013,4);poly('iron',silver,[1,0,0],[x,top(q)+.03,q-.022],[x,top(q)+.11,q],[x,top(q)+.03,q+.022])
+            if(i<n-1){curl(1.21,q+w/n*.5,.045,1,1);curl(1.21,q+w/n*.5,.045,-1,-1);if(i%2)for(const s of [-1,1])curl(top(q)-.02,q+s*.035,.03,s,1);curl(y0+.12,q+w/n*.5,.04,i%2?1:-1,-1)}
+          }
+          for(let i=0;i<n;i++)beam('iron',silver,[x,top(z+w*i/n)-.07,z+w*i/n],[x,top(z+w*(i+1)/n)-.07,z+w*(i+1)/n],.012,5)
+        }
+        box('iron',0x9a9c98,x+.02,1.09,m-.07,x+.05,1.2,m+.07)
+      }
+
+      // ---------------------------------------------------------------- two white gabled houses under brown tiles
+      function gabled(x,X,z,Z,h,rise){
+        const m=(x+X)/2,r=h+rise,o=.38,k=rise/((X-x)/2)
+        box('plaster',white,x,FL-.1,z,X,h,Z)
+        for(const [q,n] of [[Z,1],[z,-1]])poly('plaster',white,[0,0,n],[x,h,q],[X,h,q],[m,r,q])
+        for(const s of [-1,1]){
+          const e=[m+s*((X-x)/2+o),h-o*k]
+          poly('tile',roof,UP,[e[0],e[1],z],[e[0],e[1],Z+o],[m,r,Z+o],[m,r,z])
+          poly('plaster',white,[0,-1,0],[e[0],e[1]-.05,Z],[e[0],e[1]-.05,Z+o],[m,r-.05,Z+o],[m,r-.05,Z])
+          // white barge board with the tiles' dark edge above it
+          for(const [q,n] of [[Z+o+.02,1],[Z+o-.03,-1]])poly('plaster',[1.15,1.14,1.1],[0,0,n],[e[0],e[1]-.2,q],[m,r-.2,q],[m,r-.02,q],[e[0],e[1]-.02,q])
+          beam('solid',0x4e3f37,[e[0],e[1]+.02,Z+o],[m,r+.02,Z+o],.05,5)
+          box('solid',0xe9e7df,Math.min(e[0],e[0]-s*.05),e[1]-.16,z,Math.max(e[0],e[0]-s*.05),e[1]+.01,Z+o)
+        }
+        beam('solid',0x5b4940,[m,r+.02,z],[m,r+.02,Z+o],.085,7)
+        const f=facade(0,Z,0,1)                                             // vent holes in the gable
+        for(const [u,y] of [[-.3,.0],[0,.18],[.3,0],[0,-.1]])for(let i=0;i<6;i++){const p=j=>f.at(-m+u+.04*Math.cos(j*Math.PI/3),h+rise*.42+y+.04*Math.sin(j*Math.PI/3),.008);face('solid',0x2f2b27,f.at(-m+u,h+rise*.42+y,.008),p(i),p(i+1))}
+      }
+      gabled(41.3,XF,40.0,ZF,3.42,1.55);gabled(34.75,41.0,42.85,47.2,3.0,.98)
+      box('plaster',white,40.9,FL-.1,42.85,41.4,3.0,47.0)
+      const flank=facade(0,ZF,0,1),flank2=facade(0,47.2,0,1),front=facade(XF,0,1,0),lane=facade(34.75,0,-1,0)
+      grille(flank,-49.4,1.35,1.3,1.05,0x3b3d3f,2);grille(flank,-46.2,1.7,.55,.55,0xdedcd4,1);grille(flank,-43.6,1.35,1.2,1.05,0x3b3d3f,2);flank.ac(-47.6,1.95)
+      grille(flank2,-39.2,1.35,1.2,1.0,0x3b3d3f,2);flank2.rect('solid',0x5a3524,-37.3,FL,.85,2.05,0,.04);grille(flank2,-35.7,1.6,.6,.6,0xdedcd4,1)
+      // front rooms behind the awning: dark sliding windows, door with two gold ornaments
+      grille(front,46.0,1.0,2.0,1.45,0x2b2a28,3);grille(front,43.35,FL+.05,1.25,2.0,0x2b2a28,2);grille(front,41.35,FL+.05,1.5,2.0,0x2b2a28,3)
+      for(const z of [42.98,43.7])front.rect('solid',0xb5562b,z,1.75,.13,.17,.09,.01)
+      front.rail(0xeeeadf,44.6,2.62,1.1,.05,.02,.06)
+      grille(lane,-45.9,1.35,1.2,1.0,0x4d4a45,2);lane.rect('solid',0x39443f,-44.2,FL-.1,.9,2.05,0,.04);lane.rail(0x2b322e,-44.2,1.5,.66,.4,.04,.02);grille(lane,-43.3,1.7,.45,.5,0xdedcd4,1)
+      pipe(0xd9d5c8,.045,[34.62,2.7,46.9],[34.62,.3,46.9])
+      lane.hood(-44.2,2.62,1.3,[1.5,.42,.36])
+
+      // ---------------------------------------------------------------- the red awning, hipped around the corner
+      {
+        const ex=54.5,ez=49.75,y=2.45,k=.28,yf=ZF,H1=y+(ez-yf)*k,xc=ex-(ez-yf),H2=y+(ex-XF)*k,x0=35.0,z0=40.06
+        poly('tile',red,UP,[x0,y,ez],[ex,y,ez],[xc,H1,yf],[x0,H1,yf])
+        poly('tile',red,UP,[ex,y,ez],[ex,y,z0],[XF,H2,z0],[XF,H2,yf],[xc,H1,yf])
+        beam('solid',0x9a3a31,[ex,y+.03,ez],[xc,H1+.03,yf],.065,7)
+        poly('cement',[.5,.48,.45],[0,-1,0],[x0,y-.05,ez],[ex,y-.05,ez],[xc,H1-.05,yf],[x0,H1-.05,yf]);poly('cement',[.5,.48,.45],[0,-1,0],[ex,y-.05,ez],[ex,y-.05,z0],[XF,H2-.05,z0],[XF,H2-.05,yf],[xc,H1-.05,yf])
+        // white fascia, its red paint coming off in patches
+        const F=run(x0,ez,ex,ez),G=run(ex,ez,ex,z0)
+        for(const r of [F,G]){
+          r.solid('solid',0xdfdcd2,0,r.len,y-.17,y+.01,-.02,.025)
+          let u=.1
+          while(u<r.len-.6){const w=.12+lotRand()*.7,h=.03+lotRand()*.08;r.solid('solid',[0x9c3b32,0x8a3029,0xa5483d][Math.floor(lotRand()*3)],u,Math.min(r.len,u+w),y+.012-h,y+.013,.02,.029);u+=w+lotRand()*.8}
+          for(let i=0;i<r.len;i+=.9)if(r===F||true)beam('iron',0x77736a,r.p(i,y-.06,0),r.p(i,y-.06+(r===F?ez-yf:0)*k+(r===G?(Math.min(ex-XF,ez-0))*k*.9:0),-(r===F?ez-yf:2.9)),.016,4)
+        }
+        for(const z of [40.6,44.6,48.6])beam('iron',0xd4d3cc,[ex-.1,FL,z],[ex-.1,y-.1,z],.032,7)
+        for(const x of [36.2,39.4,42.6,45.8,49.0,52.2])beam('iron',0xd4d3cc,[x,FL,ez-.1],[x,y-.1,ez-.1],.03,7)
+        box('plaster',grey,53.6,FL,48.6,53.9,y+.02,48.9)
+        pipe(0xc9cac6,.05,[ex-.02,y-.1,ez+.07],[ex-.04,y-.3,ez+.05],[ex-.12,y-.46,ez-.08],[ex-.12,FL,ez-.08])
+      }
+      // satellite dish on the corner of the wall, rolled mats and pails on the flank
+      beam('iron',0x4b4d4f,[X0-.3,FL,48.3],[X0-.3,2.14,48.3],.028,6);dish(X0-.24,2.3,48.35,[.55,.62,.45],.4,0xa9aeb2)
+      for(const [x,c] of [[43.2,0xd8a83c],[43.9,0xd8b24a],[46.7,0x333638],[47.3,0xe5e3da]])box('solid',c,x-.13,WT+.035,ZS-.09,x+.13,WT+.18,ZS+.09)
+      poly('sheet',[.72,.70,.66],UP,[52.2,1.98,48.4],[55.0,1.98,48.4],[53.9,1.93,49.95],[52.2,1.93,49.95])
+
+      // ---------------------------------------------------------------- street furniture: sign, orange post, bin, pots, little palm, boundary stone
+      const sa=Math.PI/2-.55,sx=56.25,sz=49.55
+      for(const s of [-1,1]){const px=sx+s*.33*Math.cos(sa),pz=sz-s*.33*Math.sin(sa);for(let i=0;i<5;i++)box('solid',i%2?0xf1f0ea:0x1d1e20,px-.035,i*.17,pz-.035,px+.035,(i+1)*.17,pz+.035)}
+      sign(sx+.05*Math.sin(sa),1.0,sz+.05*Math.cos(sa),sa,.98,.25,'#1f49a8','#f4f6fa',['JALAN JIRAN 3']);sign(sx-.05*Math.sin(sa),1.0,sz-.05*Math.cos(sa),sa+Math.PI,.98,.25,'#1f49a8','#f4f6fa',['JALAN JIRAN 3'])
+      { const r=run(sx-.49*Math.cos(sa),sz+.49*Math.sin(sa),sx+.49*Math.cos(sa),sz-.49*Math.sin(sa));r.solid('iron',0x7a8088,0,r.len,.865,1.135,-.035,.035) }
+      beam('solid',0xc4652f,[55.35,0,50.55],[55.35,1.42,50.55],.085,12);beam('solid',0xa9552a,[55.35,0,50.55],[55.35,.08,50.55],.12,12)
+      wheelieBin(56.15,44.75)
+      pot(56.2,46.0,.27,false);pot(56.35,45.35,.24);pot(56.2,48.2,.22);pot(56.65,48.75,.18,false)
+      palm(37.6,51.05,.75,1.9,13,false)
+      box('cement',0x8f8b80,54.75,0,51.12,54.9,.42,51.25)
+      buckets=shared
+    }
+    house1389()
+    house1375()
+    // Poles and cables along the lower road, from the corner of House 1403 to Jalan Jiran 3.
+    {
+      const line=[[3.86,48.72],[20.4,51.0],[34.35,50.93],[54.0,51.25],[56.55,46.75]]
+      for(const i of [1,3,4]){
+        const [x,z]=line[i]
+        beam('cement',i===1?0x9b978a:0x6d665a,[x,0,z],[x,7.0,z],.088,9)
+        for(const y of [6.42,6.86])beam('iron',0x32291e,[x,y,z],[x,y+.06,z],.105,8)
+        box('solid',0x24262a,x-.05,1.42,z+.085,x+.05,1.62,z+.096)
+      }
+      for(let i=1;i<line.length;i++)for(const k of [0,1]){
+        const [x,z]=line[i-1],[X,Z]=line[i],y=(i===1?[6.52,7.12]:i-1===2?[6.04,6.47]:[6.45,6.89])[k],Y=(i===2?[6.04,6.47]:[6.45,6.89])[k],sag=.022*Math.hypot(X-x,Z-z)*(1+.3*k)
+        const w=t=>[x+(X-x)*t,y+(Y-y)*t-4*sag*t*(1-t),z+(Z-z)*t]
+        for(let j=0;j<12;j++)beam('solid',0x241f19,w(j/12),w((j+1)/12),.014,3)
+      }
+    }
+    }
     // An exposed end elevation closes the taller terrace, set back across the passage.
     box('plaster',ivory,-30.51,0,48.17,-20.47,10.79,48.35)
     // The export only has the alley-facing roof slope. Close the opposite
@@ -5157,11 +5643,61 @@ function buildBackLane(){
     c.fillStyle='#8a6e58';for(const x of [0,448])for(const y of [0,448])c.fillRect(x,y,64,64)
   })
   tiles1403('apron1403',1.2,c=>grid(c,4,[214,203,176],'#9a8d74'))
-  for(const [label,parts] of [['Back lane',buckets],['House 1403',house1403Parts]])for(const [id,data] of parts){
+  // House 1389 and House 1375: laterite and concrete blocks, terracotta and brick floors.
+  function lotTexture(id,parts,w,h,draw,opt={}){
+    const cv=document.createElement('canvas');cv.width=cv.height=1024;const c=cv.getContext('2d')
+    let q=id.length*7919;const r=()=>((q=q*48271%2147483647)/2147483647)
+    draw(c,r)
+    const map=new T.CanvasTexture(cv);map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set(1/w,1/h);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
+    mats[id]=new T.MeshStandardMaterial({map,vertexColors:true,side:T.DoubleSide,roughness:.95,...(opt.bump?{bumpMap:map,bumpScale:opt.bump}:{}),...(opt.rough?{roughness:opt.rough}:{})})
+    lit(mats[id],id)
+    if(opt.floor){const d=parts.get(id);for(let i=0;i<d.uv.length/2;i++){d.uv[2*i]=d.position[3*i];d.uv[2*i+1]=d.position[3*i+2]}}
+  }
+  const speck=(c,r,n,cols,a,b)=>{for(let i=0;i<n;i++){c.fillStyle=cols[i%cols.length];const s=a+r()*b;c.fillRect(r()*1024,r()*1024,s,s*(.5+r()))}}
+  lotTexture('laterite',house1389Parts,1.6,1.6,(c,r)=>{
+    // 4 blocks by 8 courses in 1.6 m, burnt orange under black mould
+    c.fillStyle='#3a322a';c.fillRect(0,0,1024,1024)
+    for(let j=0;j<8;j++)for(let i=-1;i<4;i++){
+      const x=i*256+(j%2)*128,y=j*128,k=r(),m=r()*.45+.28
+      const o=[134+k*44,99+k*34,70+k*26],b=[48,43,37],p=o.map((v,q)=>v*(1-m)+b[q]*m)
+      for(const X of [x,x+1024]){c.fillStyle=`rgb(${p.map(Math.round).join()})`;c.fillRect(X+7,y+7,242,114)}
+      for(let n=0;n<34;n++){const f=r();c.fillStyle=f<.45?`rgba(28,24,20,${.12+r()*.3})`:f<.8?`rgba(196,132,82,${.08+r()*.2})`:`rgba(214,190,150,${.06+r()*.16})`;const s=6+r()*30,X=x+10+r()*(236-s),Y=y+10+r()*(108-s*.6);for(const d of [0,1024]){c.beginPath();c.ellipse(X+d+s/2,Y+s*.3,s/2,s*.3,r()*3,0,7);c.fill()}}
+    }
+    speck(c,r,9000,['#1c181455','#c98c5a38','#e6cfa628','#2a241e60'],1.5,4)
+    for(let n=0;n<170;n++){const X=r()*1024,Y=r()*1024,a=20+r()*90,b=30+r()*130;for(const d of [-1024,0,1024]){const g=c.createRadialGradient(0,0,0,0,0,1);g.addColorStop(0,`rgba(20,19,16,${.12+r()*.34})`);g.addColorStop(1,'rgba(20,19,16,0)');c.save();c.translate(X+d,Y);c.scale(a,b);c.fillStyle=g;c.fillRect(-1,-1,2,2);c.restore()}}
+  },{bump:.05})
+  lotTexture('blocks',house1389Parts,1.6,1.6,(c,r)=>{
+    // grey interlocking retaining blocks with rounded shoulders, black in the joints
+    c.fillStyle='#171612';c.fillRect(0,0,1024,1024)
+    for(let j=0;j<8;j++)for(let i=-1;i<5;i++){
+      const x=i*204.8+(j%2)*102.4,y=j*128,k=108+r()*70,m=r()<.3?.55:1
+      for(const X of [x,x+1024]){
+        const g=c.createLinearGradient(X,0,X+204,0);const q=(f)=>`rgb(${[1,.985,.94].map(t=>Math.round(k*m*f*t)).join()})`
+        g.addColorStop(0,q(.5));g.addColorStop(.2,q(1));g.addColorStop(.8,q(1.06));g.addColorStop(1,q(.5));c.fillStyle=g
+        c.beginPath();c.roundRect(X+6,y+9,192,108,26);c.fill()
+      }
+    }
+    speck(c,r,11000,['#12110e4a','#e2ddcf2c','#3c443045','#0f0e0c55'],1.5,5)
+    for(let n=0;n<40;n++){c.fillStyle=`rgba(16,17,12,${.12+r()*.26})`;c.beginPath();c.ellipse(r()*1024,r()*1024,30+r()*120,20+r()*60,r()*3,0,7);c.fill()}
+  },{bump:.05})
+  lotTexture('apron1389',house1389Parts,1.2,1.2,(c,r)=>{
+    for(let j=0;j<4;j++)for(let i=0;i<4;i++){const k=r()*22-11;c.fillStyle=`rgb(${[190,136,108].map(v=>Math.round(v+k)).join()})`;c.fillRect(i*256,j*256,256,256);c.strokeStyle='#8f7461';c.lineWidth=6;c.strokeRect(i*256,j*256,256,256)}
+    speck(c,r,5000,['#5a3a2a22','#f0d8c022'],2,5)
+    for(let n=0;n<16;n++){c.fillStyle=`rgba(70,50,38,${.05+r()*.12})`;c.beginPath();c.ellipse(r()*1024,r()*1024,40+r()*120,20+r()*70,r()*3,0,7);c.fill()}
+  },{floor:1,rough:.62})
+  lotTexture('apron1375',house1375Parts,.92,.92,(c,r)=>{
+    c.fillStyle='#8d7f6b';c.fillRect(0,0,1024,1024)
+    for(let j=0;j<8;j++)for(let i=-1;i<5;i++){const x=i*256+(j%2)*128,k=r()*50-25;for(const X of [x,x+1024]){c.fillStyle=`rgb(${[160,110,78].map(v=>Math.round(v+k)).join()})`;c.fillRect(X+5,j*128+5,246,118)}}
+    speck(c,r,7000,['#3a281a30','#e2c09a28'],2,5)
+  },{floor:1})
+  const crown1389=mats.leaf.clone();crown1389.roughness=1;crown1389.envMapIntensity=.25      // no glare on the clipped crowns
+  crown1389.onBeforeCompile=q=>{q.fragmentShader=q.fragmentShader.replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\nmaterial.specularColor*=.12;material.specularF90=.12;')}
+  lit(crown1389,'crown1389')
+  for(const [label,parts] of [['Back lane',buckets],['House 1403',house1403Parts],['House 1389',house1389Parts],['House 1375',house1375Parts]])for(const [id,data] of parts){
     const g=new T.BufferGeometry()
     for(const name of ['position','normal','color','uv'])g.setAttribute(name,new T.Float32BufferAttribute(data[name],name==='uv'?2:3))
     g.setIndex(data.index)
-    const mesh=new T.Mesh(g,id==='plaster'?(parts===buckets?wash:wash1403):mats[id])
+    const mesh=new T.Mesh(g,id==='plaster'?(parts===buckets?wash:wash1403):id==='leaf'&&parts!==buckets?crown1389:mats[id])
     mesh.name=label+' / '+id
     mesh.castShadow=id!=='laneWire'&&id!=='road'
     mesh.receiveShadow=true
