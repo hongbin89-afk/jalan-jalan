@@ -8677,7 +8677,7 @@ await (async()=>{
   const b=desk();if(!b)return false
   if(R.node&&R.node.context===b.c)return true
   const c=b.c,el=new Audio();el.crossOrigin='anonymous';el.preload='none';el.playsInline=true;R.el=el;R.node=c.createMediaElementSource(el)
-  const hp=c.createBiquadFilter(),pk=c.createBiquadFilter(),lp=c.createBiquadFilter(),g=c.createGain(),n=c.createBufferSource(),nf=c.createBiquadFilter();hp.type='highpass';hp.frequency.value=150;pk.type='peaking';pk.frequency.value=1700;pk.Q.value=.8;pk.gain.value=3.5;lp.type='lowpass';lp.frequency.value=6800;g.gain.value=0;R.g=g;R.node.connect(hp).connect(pk).connect(lp).connect(g).connect(b.in)
+  const hp=c.createBiquadFilter(),pk=c.createBiquadFilter(),lp=c.createBiquadFilter(),g=c.createGain(),n=c.createBufferSource(),nf=c.createBiquadFilter();hp.type='highpass';hp.frequency.value=150;pk.type='peaking';pk.frequency.value=1700;pk.Q.value=.8;pk.gain.value=3.5;lp.type='lowpass';lp.frequency.value=6800;g.gain.value=0;R.g=g;R.ear=c.createAnalyser();R.ear.fftSize=256;R.wave=new Uint8Array(256);R.direct=false;R.dumb=0;R.node.connect(R.ear).connect(hp).connect(pk).connect(lp).connect(g).connect(b.in)
   n.buffer=noise(c);n.loop=true;nf.type='bandpass';nf.frequency.value=2300;nf.Q.value=.5;R.s=c.createGain();R.s.gain.value=0;n.connect(nf).connect(R.s).connect(b.in);n.start()
   el.onplaying=()=>{R.state='on';R.tries=0;radioShow()};el.onwaiting=()=>{if(R.state==='on'){R.state='tuning';R.since=performance.now();radioShow()}};el.onerror=()=>{if(R.playing)lost()};el.onended=()=>{if(R.playing)lost()}
   return true}
@@ -8704,11 +8704,16 @@ await (async()=>{
   if(E.station){if(R.playing!==STATIONS[E.station][2]||farOff>35||day.muted)tune();if(R.state==='tuning'&&R.playing&&performance.now()-R.since>14000)lost()}
   if(!bus)return
   const t=bus.c.currentTime,ext=C.mode==='seated'&&D.view>1,inside=['seated','starting'].includes(C.mode)&&!ext||C.mode==='entering'&&p.y<1.4||C.mode==='leaving'&&p.y<1.4,open=C.angle>.05
-  // outside it comes from the car alone: softer and duller with every step, from the side the car is on, and gone after 18 m
-  inCar(p,A_);const d=Math.hypot(Math.max(0,Math.abs(A_.x)-1.9),Math.max(0,Math.abs(A_.y)-.8)),fall=1/(1+(d/1.7)**2)*lim(1-(d-9)/9,0,1)
-  const f=inside?18000:ext?3600:(open?5200:620)/(1+d*.10),v=inside?1:ext?.62:fall*(open?.72:.40),side=inside||ext?0:lim(-Math.sin(wrap(Math.atan2(-(car.position.x-p.x),-(car.position.z-p.z))-yaw))*.85*Math.min(1,farOff/2.5),-.85,.85)
+  // outside it comes from the car alone: softer and duller with every step, from the side the car is on, and gone at 13 m, three cars away
+  inCar(p,A_);const d=Math.hypot(Math.max(0,Math.abs(A_.x)-1.9),Math.max(0,Math.abs(A_.y)-.8)),fall=1/(1+(d/2.4)**2)*lim((13-d)/8,0,1)
+  const f=inside?18000:ext?3600:(open?5200:620)/(1+d*.10),v=inside?1:ext?.62:fall*(open?.34:.20),side=inside||ext?0:lim(-Math.sin(wrap(Math.atan2(-(car.position.x-p.x),-(car.position.z-p.z))-yaw))*.85*Math.min(1,farOff/2.5),-.85,.85)
   if(Math.abs(f-(bus.ft||0))>8||Math.abs(v-(bus.vt??9))>.002){bus.ft=f;bus.vt=v;bus.f.frequency.setTargetAtTime(f,t,.07);bus.g.gain.setTargetAtTime(v,t,.07)}
   if(bus.pan&&Math.abs(side-(bus.pt||0))>.01){bus.pt=side;bus.pan.pan.setTargetAtTime(side,t,.06)}
+  // some phones play a live station past the mixer: then the player itself is turned down, and silenced out of earshot
+  if(R.el){
+   if(R.state==='on'&&!R.direct&&!R.el.muted&&R.ear&&t-(R.heard||0)>.5){R.heard=t;R.ear.getByteTimeDomainData(R.wave);R.dumb=R.wave.every(x=>x===128)?R.dumb+1:0;if(R.dumb>7)R.direct=true}
+   const far=v<.004;if(R.el.muted!==far)R.el.muted=far
+   const w=R.direct?Math.round(v*62)/100:1;if(w!==R.loud){R.loud=w;R.el.volume=w}}
   if(R.g){const a=R.state==='on'&&E.station?.62:0,z=!E.station?0:R.state==='tuning'?.085:R.state==='lost'?.016:0;if(a!==R.ga){R.ga=a;R.g.gain.setTargetAtTime(a,t,a?.25:.03)}if(z!==R.gz){R.gz=z;R.s.gain.setTargetAtTime(z,t,z?.02:.18)}}}
  document.addEventListener('visibilitychange',()=>{if(E.station)tune()})
  // ---- engine, wheel and needles, every frame while there is power
