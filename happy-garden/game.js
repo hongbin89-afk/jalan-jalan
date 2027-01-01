@@ -3410,7 +3410,7 @@ const hud=document.getElementById('hud'),help=document.getElementById('help'),lo
 document.body.appendChild(r.domElement)
 r.debug.onShaderError=(gl,program,v,f)=>{throw Error(gl.getProgramInfoLog(program)+gl.getShaderInfoLog(f)+gl.getShaderInfoLog(v))}
 const tex={}
-const [buffer,giuZaiBytes,frankBytes,bikerBytes,guardBytes,jazzBytes,bulldog1403Bytes,[rockBytes,armBytes],corollaBytes,myviBytes,hiaceBytes,sagaBytes,iswaraBytes]=await Promise.all([
+const [buffer,giuZaiBytes,frankBytes,bikerBytes,guardBytes,jazzBytes,bulldog1403Bytes,[rockBytes,armBytes],corollaBytes,myviBytes,hiaceBytes,sagaBytes,iswaraBytes,groundBytes]=await Promise.all([
   loadGeometry(),
   binaryAsset('assets/characters/giuzai.glb.deflate'),
   optionalModel('assets/characters/frank.glb.deflate'),
@@ -3424,8 +3424,29 @@ const [buffer,giuZaiBytes,frankBytes,bikerBytes,guardBytes,jazzBytes,bulldog1403
   optionalModel('assets/vehicles/hiace.glb.deflate'),
   optionalModel('assets/vehicles/saga.glb.deflate'),
   optionalModel('assets/vehicles/iswara.glb.deflate'),
+  optionalModel('assets/ground.deflate'),
   loadTextures(T,tex)
 ])
+// The ground beside the roads, measured from the finished street (10 cm cells): how high it is, what is solid, what is only leaves.
+// Verges, footpaths and the lawn by the trees are open to walk, ride and drive on; walls, poles, trunks, pots and bins are not
+const land=(()=>{
+ const NX=880,NZ=770,N=NX*NZ;if(!groundBytes||groundBytes.byteLength<N*1.125)return null
+ const b=new Uint8Array(groundBytes),far=new Float32Array(N),D=Math.SQRT2
+ for(let q=0;q<N;q++)far[q]=b[q]&&b[q]<255?99:0
+ for(let j=1;j<NZ-1;j++)for(let i=1,q=j*NX+1;i<NX-1;i++,q++)if(far[q])far[q]=Math.min(far[q],far[q-1]+1,far[q-NX]+1,far[q-NX-1]+D,far[q-NX+1]+D)
+ for(let j=NZ-2;j>0;j--)for(let i=NX-2,q=j*NX+i;i>0;i--,q--)if(far[q])far[q]=Math.min(far[q],far[q+1]+1,far[q+NX]+1,far[q+NX+1]+D,far[q+NX-1]+D)
+ const open=q=>b[q]>0&&b[q]<255
+ return {
+  // metres to the nearest thing that is in the way, 0 off the map
+  room(x,z){const u=(x+21)*10-.5,v=(z+7)*10-.5,i=Math.floor(u),j=Math.floor(v);if(i<1||j<1||i>NX-3||j>NZ-3)return 0;const a=u-i,c=v-j,q=j*NX+i;return Math.max(0,((far[q]*(1-a)+far[q+1]*a)*(1-c)+(far[q+NX]*(1-a)+far[q+NX+1]*a)*c-.5)*.1)},
+  height(x,z){const u=(x+21)*10-.5,v=(z+7)*10-.5,i=Math.floor(u),j=Math.floor(v);if(i<4||j<4||i>NX-6||j>NZ-6)return null;const a=u-i,c=v-j,q=j*NX+i;let h=0,w=0
+   for(const [o,k] of [[0,(1-a)*(1-c)],[1,a*(1-c)],[NX,(1-a)*c],[NX+1,a*c]])if(open(q+o)){h+=b[q+o]*k;w+=k}
+   if(w<.02){w=0;h=0;for(let r=1;r<4&&!w;r++)for(let m=-r;m<=r;m++)for(let n=-r;n<=r;n++){const o=q+m*NX+n;if(open(o)){h+=b[o];w++}}if(!w)return null}
+   return (h/w-1)*.0125-.12},
+  plant(x,z){const i=Math.floor((x+21)*10),j=Math.floor((z+7)*10);if(i<0||j<0||i>=NX||j>=NZ)return false;const q=j*NX+i;return (b[N+(q>>3)]>>(q&7)&1)===1},
+  // what stopped you there: nothing but the end of the map (''), a post or trunk, or a wall
+  what(x,z){const i=Math.floor((x+21)*10),j=Math.floor((z+7)*10);let n=0,all=0;for(let m=-5;m<=5;m++)for(let k=-5;k<=5;k++){const I=i+k,J=j+m;if(I<0||J<0||I>=NX||J>=NZ)continue;all++;if(b[J*NX+I]===0&&Math.hypot(m,k)<4.6)n++}return !n?'':n<20?'post':'wall'}}
+})()
 const blocks=[[.745,-4.224,Math.cos(-.354),Math.sin(-.354),2.365,1.17],[-12.98,2.235,-1,-.008,2.705,1.22],[-18.62,-12.8,0,-1,2.38,1.055],[5.126,24.221,0,-1,2.47,1.151],[5.36,8.95,0,-1,2.36,1.08],[-5.815,2.105,-1,-.01,2.28,1.04],[-13.655,-4.40,1,0,2.41,1.15],[36.4,2.38,-1,.012,2.36,1.08],[42.7,2.34,-1,-.01,2.28,1.04],[48.9,2.42,-1,.008,2.36,1.08],[51.2,-2.62,1,.02,2.36,1.08],[69.4,2.55,-1,.02,2.705,1.22],[75.8,2.42,-1,0,2.28,1.04],[82.2,2.4,-1,0,2.36,1.08],[19.86,3.30,-1,.012,1.95,.98],[10.37,13.94,.018,1,2.60,1.13]]
 for(let [i,z] of [8.691,13.871,19.16,33.19,39].entries())if(i!==1)blocks.push([10.497,z,i%2?.029:-.034,1,i===3?2.65:2.47,1.15])
 blocks.push([64.35,38.6,0,1,2.45,1.05],[64.55,48.2,0,1,2.42,1.05],[64.45,25.2,0,1,2.2,1.0]) // parked along Jalan Jiran 3: Vios, W124, red Proton
@@ -3444,7 +3465,7 @@ if(id==='Kelisa_purple_coat')materials[id].color.multiplyScalar(.5)    // midnig
 // ---- time of day: shared light, sky and clouds ----------------------------------------------
 const phone=matchMedia('(pointer:coarse)').matches,V3=(x,y,z)=>new T.Vector3(x,y,z)
 const LAMPS=phone?7:12,SPOTS=phone?1:3
-const U={nL:{value:Array.from({length:LAMPS},()=>new T.Vector4(0,-99,0,1))},nC:{value:Array.from({length:LAMPS},()=>new T.Vector4())},nOn:{value:0},nSun:{value:V3(0,1,0)},nGlow:{value:V3(0,0,0)},frankOn:{value:0},frankMap:{value:null},frankM:{value:new T.Matrix4()},dogOn:{value:0},dogMap:{value:null},dogM:{value:new T.Matrix4()},bikeOn:{value:0},bikeMap:{value:null},bikeM:{value:new T.Matrix4()},carOn:{value:0},carM:{value:new T.Matrix4()},hOn:{value:0},hK:{value:new T.Vector2()},hA:{value:V3(0,0,0)},hB:{value:V3(0,0,0)},hD:{value:V3(1,0,0)},hU:{value:V3(0,1,0)},hT:{value:V3(0,0,0)}}
+const U={nL:{value:Array.from({length:LAMPS},()=>new T.Vector4(0,-99,0,1))},nC:{value:Array.from({length:LAMPS},()=>new T.Vector4())},nOn:{value:0},nSun:{value:V3(0,1,0)},nGlow:{value:V3(0,0,0)},frankOn:{value:0},frankMap:{value:null},frankM:{value:new T.Matrix4()},dogOn:{value:0},dogMap:{value:null},dogM:{value:new T.Matrix4()},bikeOn:{value:0},bikeMap:{value:null},bikeM:{value:new T.Matrix4()},carOn:{value:0},carM:{value:new T.Matrix4()},carInOn:{value:0},carIn:{value:new T.Matrix4()},hOn:{value:0},hK:{value:new T.Vector2()},hA:{value:V3(0,0,0)},hB:{value:V3(0,0,0)},hD:{value:V3(1,0,0)},hU:{value:V3(0,1,0)},hT:{value:V3(0,0,0)}}
 s.fog=new T.FogExp2(0xbfc0bc,.0108)
 let key=new T.DirectionalLight(0xffe4b6,2.915);key.position.set(25,57,28);key.target.position.set(-11,0,7)
 key.castShadow=true
@@ -8834,8 +8855,8 @@ await (async()=>{
    const m=D.v*h_;let turn=m*Math.tan(E.steer*CAR.ratio)/CAR.base;along(m,turn);let bad=tight(...to_)
    if(bad&&!(bad<=tight(D.x,D.z,D.yaw)+1e-6)){
     let ok=false;for(const k of [0,.006,.016,.035]){for(let g=0;g<2&&!ok;g++){along(m*.8,(g?-1:1)*(E.steer<0?-1:1)*k);if(!tight(...to_))ok=true}if(ok)break}      // along a wall it slides, scraping off speed
-    if(ok)D.v*=.94
-    else{const hit=Math.abs(D.v);if(hit>.5){bump(hit);D.v*=-.10}else D.v=0;to_[0]=D.x;to_[1]=D.z;to_[2]=D.yaw}}
+    if(ok){D.v*=.94;if(Math.abs(D.v)>.7)grind(Math.abs(D.v))}
+    else{along(m,turn);const hit=Math.abs(D.v),w=touching(...to_);if(!w.kind){D.v*=hit>.4?.80:0;const t=performance.now();if(t-endAt>6000){endAt=t;say('This is as far as the street goes for now')}}else if(hit>.45){bump(hit,w);D.v*=hit>2?-.16:-.06}else D.v=0;to_[0]=D.x;to_[1]=D.z;to_[2]=D.yaw}}
    const gone=Math.hypot(to_[0]-D.x,to_[1]-D.z)*Math.sign(D.v||m);D.x=to_[0];D.z=to_[1];D.turned+=wrap(to_[2]-D.yaw);D.yaw=wrap(to_[2]);spin_-=gone/.289}
   // jammed between two things with a foot on the pedal: a little to and fro until it stands free again
   D.jam=foot&&Math.abs(D.v)<.12&&gap>.35&&!people(D.x,D.z,Math.cos(D.yaw),-Math.sin(D.yaw),.1)?D.jam+h_:0
@@ -8847,7 +8868,36 @@ await (async()=>{
    if(ok){D.x=to_[0];D.z=to_[1];D.turned+=wrap(to_[2]-D.yaw);D.yaw=wrap(to_[2]);spin_-=.007*u*dir/.289;D.v=0}}
   D.still=D.v?0:D.still+h_;D.acc+=((D.v-was)/h_-D.acc)*near(h_,7)}
  let spin_=0,slope=0,tiltP=0,tiltR=0,bodyP=0,bodyR=0,bodyPv=0,bodyRv=0,bodyH=0,bodyHv=0,hitAt=0
- function bump(v){bodyPv-=Math.sign(D.v)*Math.min(.9,v*.22);D.bumps++;const t=performance.now();if(t-hitAt<250)return;hitAt=t;const k=Math.min(1,.25+v*.14);hearIn([[0,'sine',74,.26,.75*k,40],[0,'n',480,.16,.60*k],[.01,'n',1900,.09,.22*k,0,1.4],[.06,'n',3100,.16,.07*k,0,4]])}
+// A knock: the body dips on its springs, your head is thrown forward and comes back, things rattle. Harder the faster it was
+ const jolt={t:9,s:0,f:1,side:0,x:0,y:0,z:0,p:0,r:0}
+ function touching(x,z,a){                                             // which corner met it, and what it was
+  const c=Math.cos(a),q=-Math.sin(a);let n=0,side=0,end=0,kind='',hx=0,hz=0
+  for(const d of ROWS)for(const e of COLS){if(!e&&Math.abs(d)<1.4)continue;const X=x+d*c-e*q,Z=z+d*q+e*c;if(clear(X,Z))continue;n++;side+=Math.sign(e);end+=Math.sign(d);hx=X;hz=Z
+   if(!kind&&blocks.some(([a_,b_,u,v,w,k])=>Math.abs((X-a_)*u-(Z-b_)*v)<w&&Math.abs((X-a_)*v+(Z-b_)*u)<k))kind='car'}
+  if(!kind)kind=paved(hx,hz)?'post':land?land.what(hx,hz):'wall'
+  return {n,side:n?side/n:0,end:n?end/n:0,kind}}
+ function bump(v,w){
+  D.bumps++;const now=performance.now(),k=Math.min(1,Math.pow(Math.max(0,v-.25)/8.5,.62));if(now-hitAt<220&&k<jolt.s)return;hitAt=now
+  Object.assign(jolt,{t:0,s:k,f:Math.sign(D.v)||1,side:w.side});bodyPv-=jolt.f*1.25*k;bodyRv+=w.side*.75*k;bodyHv+=.55*k;try{navigator.vibrate?.(Math.round(25+90*k))}catch(e){}
+  const l=[[0,'sine',78-14*k,.30,.35+.60*k,36],[0,'n',420,.17,.28+.50*k],[.012,'n',1700,.10,.10+.26*k,0,1.4]]
+  if(w.kind==='car')l.push([.01,'n',2700,.20,.10+.34*k,0,2.2],[.05,'triangle',214,.22,.10+.20*k,150],[.09,'n',4200,.26,.03+.16*k,0,5])
+  else if(w.kind==='post')l.push([.004,'triangle',318,.55,.08+.24*k,296],[.004,'sine',742,.38,.03+.11*k,716])
+  else l.push([.02,'n',900,.22,.12+.34*k,0,.8],[.10,'n',2300,.20,.02+.09*k,0,2])
+  for(let i=0;i<2+4*k;i++)l.push([.07+.06*i+.03*Math.random(),'n',2600+2400*Math.random(),.035,(.025+.07*k)*(1-i*.13),0,6])        // the dash, the key, the tissue box
+  hearIn(l)}
+ // scraping along something: a grating noise and a tremble for as long as it lasts
+ let grindAt=0
+ function grind(v){const now=performance.now();jolt.g=Math.min(1,v/5);if(now-grindAt<85)return;grindAt=now;const k=.06+.16*jolt.g;hearIn([[0,'n',1100+700*Math.random(),.13,k,0,1.6],[0,'n',3100+900*Math.random(),.11,k*.45,0,3]])}
+ function shaken(dt){
+  const j=jolt;if(j.t>1.3&&!(j.g>0)){if(!j.s&&!j.on)return false;j.s=0;j.on=false;j.x=j.y=j.z=j.p=j.r=0;return true}
+  j.on=true;j.t+=dt;j.g=Math.max(0,(j.g||0)-dt*5);const t=j.t,e=Math.exp(-5.2*t)*j.s,throw_=j.s*(t/.075)*Math.exp(1-t/.075),back=j.s*.35*Math.max(0,Math.sin((t-.2)*9))*Math.exp(-5*t),w=performance.now()/1000,g=j.g*.0035
+  j.x=j.f*(.115*throw_-.05*back)+g*Math.sin(w*71);j.y=-.035*throw_+.016*e*Math.sin(74*t)+g*Math.sin(w*97);j.z=j.side*.05*throw_+.010*e*Math.sin(61*t)
+  j.p=-j.f*(.115*throw_-.04*back)+.020*e*Math.sin(83*t)+g*.9*Math.sin(w*83);j.r=j.side*.060*throw_+.034*e*Math.sin(58*t)+g*Math.sin(w*59);return true}
+ // through a bush: leaves along the doors
+ let leafAt=0
+ function rustle(){if(!land||Math.abs(D.v)<.25)return;const now=performance.now();if(now-leafAt<95)return;const c=Math.cos(D.yaw),q=-Math.sin(D.yaw);let n=0;for(const [d,e] of [[2,.6],[2,0],[2,-.6],[.9,.8],[.9,-.8],[-.6,.8],[-.6,-.8],[-2,.6],[-2,-.6]])if(land.plant(D.x+d*c-e*q,D.z+d*q+e*c))n++
+  if(!n)return;leafAt=now;D.v*=1-.006*n;const k=Math.min(1,Math.abs(D.v)/5)*(.05+.022*n);hearIn([[0,'n',3300+1500*Math.random(),.15,k,0,.9],[.04,'n',6000,.09,k*.5,0,1.5]])}
+ let endAt=0
  // ---- four wheels on the ground, the body on its springs above them
  const floor=(lx,lz,c,q)=>{const x=D.x+lx*c-lz*q,z=D.z+lx*q+lz*c;return (raised(x+.11*c,-z-.11*q)+raised(x-.11*c,-z+.11*q))/2}
  function stance(dt,sharp){
@@ -8860,7 +8910,7 @@ await (async()=>{
  function place(){
   car.position.set(D.x,D.y+.004+bodyH,D.z);car.rotation.set(tiltR+bodyR,D.yaw,slope+bodyP,'YZX');car.updateMatrix()
   for(const o of hubs){o.w.position.y=CAR.y0-(o.x*bodyP-o.z*bodyR)-bodyH;o.w.rotation.set(0,o.front?E.steer*CAR.ratio:0,spin_);o.w.updateMatrix()}
-  car.updateMatrixWorld(true);AHEAD=wrap(D.yaw-Math.PI/2)
+  car.updateMatrixWorld(true);U.carIn.value.copy(car.matrixWorld).invert();U.carInOn.value=1;AHEAD=wrap(D.yaw-Math.PI/2)
   const c=Math.cos(D.yaw),q=-Math.sin(D.yaw);mine[0]=D.x-.05*c;mine[1]=D.z-.05*q;mine[2]=c;mine[3]=-q
   for(const g of glasses)aim_(g)
   carry()
@@ -8908,6 +8958,10 @@ await (async()=>{
   if(k||stop_){at(1.92,.60,.63,U.hA.value);at(1.92,-.60,.63,U.hB.value);way_(1,0,0,U.hD.value);way_(0,0,1,U.hU.value);at(-2.06,0,.72,U.hT.value);U.hK.value.set(k,k*.5+stop_*1.5*(.10+.90*day.dark))}
   for(const o of glows){const f=o.userData.front,n=f?k:k*.5+stop_;o.visible=n>0;if(!n)continue
    o.getWorldPosition(A_);B_.subVectors(cam.position,A_);const d=B_.length();way_(f?1:-1,0,f?-.03:0,D_);const face_=Math.max(0,B_.dot(D_)/d),w=(.25+.75*day.dark)*n*face_*face_;o.scale.setScalar((f?.50:.42)*(1+.035*d));o.updateMatrix();o.updateMatrixWorld(true);o.material.color.setRGB(...(f?[1.5*w,1.25*w,.85*w]:[1.1*w,.06*w,.03*w]))}}
+ // ---- leaves and grass stay outside the cabin when it stands in a bush
+ {const seen=new Set();for(const n of ['leaf','solid','Dracaena_emerald','New_growth','Carpet_grass','Carpet_grass_green','Ixora_red','Hibiscus_print','Forked_bark','floral'])if(mats[n])seen.add(mats[n]);s.traverse(o=>{const m=o.material;if(o.isMesh&&m?.isMeshStandardMaterial&&m.alphaTest>0&&o.parent===s)seen.add(m)})
+  for(const m of seen){const was=m.onBeforeCompile,key_was=m.customProgramCacheKey;m.customProgramCacheKey=()=>key_was.call(m)+'|cabin';m.onBeforeCompile=(q,rr)=>{was.call(m,q,rr);q.uniforms.carInOn=U.carInOn;q.uniforms.carIn=U.carIn;const own_=q.fragmentShader.includes('varying vec3 nW');if(!own_)return;q.fragmentShader=q.fragmentShader.replace('varying vec3 nW;','varying vec3 nW;uniform float carInOn;uniform mat4 carIn;').replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
+   if(carInOn>.5){vec3 c=(carIn*vec4(nW,1.)).xyz;if(c.y>.20&&c.y<1.33&&abs(c.z)<.77-max(0.,c.y-.82)*.44&&c.x<.90-max(0.,c.y-.84)*1.70&&c.x>-1.88+max(0.,c.y-.92)*1.75)discard;}`)};m.needsUpdate=true}}
  // ---- somebody at the wheel, for when you look from outside: the arms are yours already
  const pilot=new T.Group();pilot.name='Driver / head';pilot.visible=false;pilot.matrixAutoUpdate=false;{
   const mat=(c,q)=>{const m=new T.MeshStandardMaterial({color:c,roughness:q,metalness:0,envMap:cube.texture,envMapIntensity:.35,side:T.DoubleSide,shadowSide:T.DoubleSide});lit(m,'');return m},skin=mat(0x9c6a48,.62),hair=mat(0x0e0c0b,.72),ball=new T.SphereGeometry(1,24,18)
@@ -8926,7 +8980,7 @@ await (async()=>{
   const p=cam.position,n=D.view,x0=p.x,y0=p.y,z0=p.z,a0=yaw,b0=pitch;let o=wrap(yaw-base)
   base=wrap(base+wrap(AHEAD-base)*(n===1?1:near(dt,n===2?5.5:2.8)));idle=drag||Math.abs(wrap(o-offWas))>.003?0:idle+dt
   let cramped=false;const f=viewFov(n);if(Math.abs(cam.fov-f)>.05){cam.fov=f;adjust()}
-  if(n===1){o=lim(o,-1.6,1.6);if(Math.abs(D.v)>1&&idle>1.1)o*=Math.exp(-dt*2.4);pitch=lim(pitch,-.5,.5);yaw=wrap(base+o);at(.84,0,1.17,p)}
+  if(n===1){o=lim(o,-1.6,1.6);if(Math.abs(D.v)>1&&idle>1.1)o*=Math.exp(-dt*2.4);pitch=lim(pitch,-.5,.5);yaw=wrap(base+o);at(.84,0,1.17,p);if(jolt.on)p.y+=jolt.y*.8}
   else{
    asked=lim(asked+pitch-shown_,-1.2,-.03);at(n===2?-.15:0,0,n===2?1.22:.80,A_)
    const want=(n===2?4.5:6.3)*(cam.aspect<1?1.18:1),cp=Math.cos(asked)*want,room=openAir(A_.x,A_.z,Math.sin(yaw),Math.cos(yaw),cp);cramped=room<cp*.74
@@ -8934,7 +8988,7 @@ await (async()=>{
    yaw=wrap(base+o);far_=far_?far_+(room-far_)*near(dt,room<far_?12:2.4):room
    // a wall close behind: it rises and looks down instead of coming into the car
    const tall=Math.max(-Math.sin(asked)*want,far_<cp-.05?Math.sqrt(Math.max(0,(want*.84)**2-far_*far_)):0);pitch=shown_=-Math.atan2(tall,far_)
-   p.set(A_.x+Math.sin(yaw)*far_,A_.y+tall,A_.z+Math.cos(yaw)*far_);p.y=Math.max(p.y,raised(p.x,-p.z)+.35)}
+   p.set(A_.x+Math.sin(yaw)*far_,A_.y+tall,A_.z+Math.cos(yaw)*far_);p.y=Math.max(p.y,raised(p.x,-p.z)+.35);if(jolt.on)p.y+=jolt.y*.7}
   offWas=o
   return Math.abs(p.x-x0)+Math.abs(p.y-y0)+Math.abs(p.z-z0)+Math.abs(wrap(yaw-a0))+Math.abs(pitch-b0)>1e-5}
  // ---- every frame while you sit in it
@@ -8953,6 +9007,7 @@ await (async()=>{
    if(D.wish&&!D.v&&D.still>.25){const w=D.wish;D.wish=null;can=3;w()}
    shake=E.gas>.02||E.rpm>1100?.0005*(E.rpm/6500)+.0002*E.gas+.0003*Math.min(1,Math.abs(D.v)/8):0}
   else shake=0
+  rustle();if(shaken(dt))moved=true
   if(run(dt))moved=true;if(lampsNow(dt))moved=true
   // the guard stands where you want to go: after a moment he steps aside
   D.held=on&&f&&!D.v&&guard?.mind&&apart(guard.mind.x,guard.mind.z,D.x,D.z,Math.cos(D.yaw),-Math.sin(D.yaw))<.95?D.held+dt:Math.max(0,D.held-dt*.3);if(D.held>1.6){D.held=0;guard.mind.makeWay?.(D.x,D.z,D.yaw)}
@@ -9032,7 +9087,7 @@ await (async()=>{
    if(turn||nod){yaw+=lim(turn,-1,1)*dt*1.7;pitch+=lim(nod,-1,1)*dt*1.1;changed=true}
    let o=wrap(yaw-AHEAD);o=lim(o,-2.35,2.62);if(Math.abs(D.v)>1.2){idle=drag||Math.abs(o-offWas)>.003?0:idle+dt;if(idle>1.6)o*=Math.exp(-dt*2)}offWas=o;yaw=AHEAD+o;pitch=lim(pitch,-1.18,.92)
    const back=ease((Math.abs(o)-1.25)/1.1),x=EYE[0]+.055*Math.cos(o)-.055+.13*back,y=EYE[1]+.075*Math.sin(o)+(o>0?.17:-.02)*back,z=EYE[2]+.01*back-.03*lim(-pitch-.5,0,1)
-   at(x,y,z,A_);if(A_.distanceToSquared(p)>1e-9){if(loose)p.copy(A_);else p.lerp(A_,near(dt,14));if(A_.distanceToSquared(p)<1e-7)p.copy(A_);changed=true}
+   at(x,y,z,A_);if(A_.distanceToSquared(p)>1e-9){if(loose){p.copy(A_);if(jolt.on)p.add(way_(jolt.x,-jolt.z,jolt.y,D_))}else p.lerp(A_,near(dt,14));if(A_.distanceToSquared(p)<1e-7)p.copy(A_);changed=true}
    const f=fovInside();if(Math.abs(cam.fov-f)>.05){cam.fov=f;adjust()}
    can=D.wish?0:3;prompt_();return changed?2:1}
   can=bicycle?.on||bicycle?.beside_?0:offer(p)
@@ -9043,13 +9098,16 @@ await (async()=>{
   const inside=['seated','starting','entering','leaving'].includes(C.mode),open=C.mode==='opening';script=null;quiet_();reach(cam.position,0,0);tilt=stoop=0;C.lift=0
   hang(open?WIDE:0);C.mode=open?'open':'shut';solid_(open);domeOn(open);muffle(false);mirrors(false);day.sunSoon();can=0;prompt_();if(inside)pitch=lim(pitch,-.3,.3)}
  function show(){if(C.mode==='seated'&&D.view<2&&(slope||tiltR||bodyP||bodyR)){q1.setFromAxisAngle(Y_.set(0,1,0),-D.yaw);cam.quaternion.premultiply(q2.copy(car.quaternion).multiply(q1))}beams();shadow();if(patch?.visible)patch.material.color.setHex(0x0d0d11).multiplyScalar(1-.8*day.dark)
-  const t=D.view>1?0:tilt+(shake&&C.mode!=='open'&&C.mode!=='shut'?shake*(Math.sin(performance.now()*.19)+Math.sin(performance.now()*.117)):0);if(t)cam.quaternion.multiply(q1.setFromAxisAngle(Z_.set(0,0,1),t))}
+  const t=D.view>1?0:tilt+(shake&&C.mode!=='open'&&C.mode!=='shut'?shake*(Math.sin(performance.now()*.19)+Math.sin(performance.now()*.117)):0);if(t)cam.quaternion.multiply(q1.setFromAxisAngle(Z_.set(0,0,1),t))
+  // the head nods and rolls in the car's own direction, wherever you are looking
+  if(jolt.on&&C.mode==='seated'){const k=D.view<1?1:D.view<2?.6:.22,o=yaw-AHEAD;cam.quaternion.multiply(q1.setFromEuler(E_.set((jolt.p*Math.cos(o)+jolt.r*Math.sin(o))*k,0,(jolt.r*Math.cos(o)-jolt.p*Math.sin(o))*k)))}}
+ const E_=new T.Euler()
  hang(0);keyHome();wheels();pedal();run(0)
  glass_('cabin mirror',[-Math.sin(.30),Math.cos(.30),0],[Math.sin(.10)*Math.cos(.30),Math.sin(.10)*Math.sin(.30),Math.cos(.10)],[-6,.05,1.12],[512,136])
  glass_('door glass',[0,1,0],[0,0,1],[-12,-2.1,.80],[288,168]);glass_('body glass',[0,1,0],[0,0,1],[-12,2.1,.80],[288,168])
  redCar=Object.assign(C,{tick,show,sounds,E,bus:desk,R,choose,horn,range,STATIONS,wanted,mirror,mirrors,glasses,rehearse(on){for(const g of glasses)g.mesh.material=on?g.live:g.plain;pilot.visible=on;for(const o of [lit_.H,lit_.T,...glows])if(o)o.visible=on},leave,act,group:car,door,cabin,pane,own,dome})
  for(const [n,f] of Object.entries({busy:()=>!!script,can:()=>can,ask:()=>ask,hint:()=>hint}))Object.defineProperty(C,n,{get:f})
- Object.assign(C,{at,hung,inTheWay,spotTaken,gate,STAND,EYE,D,CAR,setView,tight,nearest,people,round,dynamic,stance,park,VIEWS,ready:true,who:()=>C.mode==='seated'&&D.view?at(...EYE,whoAt):null})
+ Object.assign(C,{at,hung,inTheWay,spotTaken,gate,STAND,EYE,D,CAR,setView,tight,nearest,people,round,dynamic,stance,park,VIEWS,ready:true,jolt,touching,who:()=>C.mode==='seated'&&D.view?at(...EYE,whoAt):null})
  const whoAt=V3(0,0,0);for(const [n,f] of Object.entries({AHEAD:()=>AHEAD,rolling,away:()=>D.away,about:()=>D.away||rolling()?both:null,loose:()=>loose}))Object.defineProperty(C,n,{get:f})
 })().catch(err=>console.error('Red Iswara',err))
 /* The security guard at the Jalan Jiran 2 checkpoint.
@@ -9446,8 +9504,24 @@ if(mode===1)display(0)}
 canvas.onpointermove=e=>{if(joystick&&e.pointerId===joystick[0]){joystick[3]=(e.clientX-joystick[1])/58;joystick[4]=(joystick[2]-e.clientY)/58}
 if(drag&&drag[0]===e.pointerId){yaw-=(e.clientX-drag[1])*.004;pitch=Math.max(-1.45,Math.min(1.45,pitch-(e.clientY-drag[2])*.004));drag[1]=e.clientX;drag[2]=e.clientY;dirty=true}}
 canvas.onlostpointercapture=e=>{if(joystick?.[0]===e.pointerId)joystick=null;if(drag?.[0]===e.pointerId)drag=null}
+// the roads and drives themselves, drawn by hand
+function paved(x,z){
+ const y=-z,lane=x> -19.405&&x< -16.872&&y< -LANE_GATE-.36
+ const drive=Math.abs(x+1.04)<1.76||Math.abs(x+5.28)<1.609||Math.abs(x+14.24)<1.777||Math.abs(x-7.668)<1.566||Math.abs(x-13.056)<.94
+ // Both junctions and the rear lane join the lower road at the end of the terraces.
+ const branch=Math.abs(x-7.8)<3.16&&z<57.42
+ const passage=x> -19.64&&x< -17.24&&z<54
+ const alley=x>backLane.right+.40&&x<backLane.left-.40&&z<backLane.cross
+ const rear=x> -20.02&&x<63.28&&z>backLane.end+.34&&z<57.42
+ const third=Math.abs(x-backLane.jiran3)<2.88&&z> -3.15&&z<57.42
+ const corner=x>=56.4&&x<backLane.jiran3&&Math.abs(z)<3.15
+ if((x<=-19.88&&!rear)||(!lane&&y>=(drive?5.316:4.842)))return false
+ if(x>=56.4&&!corner&&!third&&!rear)return false
+ return !(z>=4.07&&!branch&&!passage&&!alley&&!rear&&!third)
+}
 function raised(x,y){
  const z=-y
+ if(land&&z>-5.75&&!paved(x,z)){const h=land.height(x,z);if(h!==null)return h}
  if(z>backLane.street&&z<backLane.end&&x>backLane.right&&x<backLane.left)return laneSurface(x,z)
  if(x<4.4&&z>=backLane.end)return hillHeight(x)
  if(x< -16.6&&z>32.31)return passageHeight(z)
@@ -9470,20 +9544,11 @@ function clear(x,z,bare=false){
   if(x>1.02&&y>8.751)return false
   return true
  }
- const lane=x> -19.405&&x< -16.872&&y< -LANE_GATE-.36
- const drive=Math.abs(x+1.04)<1.76||Math.abs(x+5.28)<1.609||Math.abs(x+14.24)<1.777||Math.abs(x-7.668)<1.566||Math.abs(x-13.056)<.94
- // Both junctions and the rear lane join the lower road at the end of the terraces.
- const branch=Math.abs(x-7.8)<3.16&&z<57.42
- const passage=x> -19.64&&x< -17.24&&z<54
- const alley=x>backLane.right+.40&&x<backLane.left-.40&&z<backLane.cross
- const rear=x> -20.02&&x<63.28&&z>backLane.end+.34&&z<57.42
- const third=Math.abs(x-backLane.jiran3)<2.88&&z> -3.15&&z<57.42
- const corner=x>=56.4&&x<backLane.jiran3&&Math.abs(z)<3.15
- if((x<=-19.88&&!rear)||(!lane&&y>=(drive?5.316:4.842)))return false
- if(x>=56.4&&!corner&&!third&&!rear)return false
- if(z>=4.07&&!branch&&!passage&&!alley&&!rear&&!third)return false
+ const road=paved(x,z),off=land?land.room(x,z):0
+ if(!road&&off<(bare===true?.05:.26))return false
  if(bare===true)return true
  if(blocks.some(([a,b,u,v,w,d])=>Math.abs((x-a)*u-(z-b)*v)<w&&Math.abs((x-a)*v+(z-b)*u)<d))return false
+ if(off>=.26)return true
  return ![[-9.91,4.68],[-9.11,3.92],[3.223,3.81],[5.179,3.571],[16.065,3.86],[4.38,4.422],[5.969,5.027],[14.72,4.46],[19.7,5.02],[3.74,4.85],[-16.24,4.85],[23.72,4.85],[3.13,4.24],[-3.61,4.51],[-13.18,-4.5],[3.611,-4.546],[12.23,-4.676],[4.013,-4.283],[3.205,-4.81],[11.76,-4.77],[12.7,-4.582],[43.72,4.85],[24.35,3.71],[28.75,3.66],[16.95,4.2],[17.4,3.96],[23.7,4.66],[29.15,4.61],[29.75,4.4],[45.2,4.71],[44.1,4.41],[45.95,4.6],[56.6,4.5]].some(([a,b])=>Math.hypot(x-a,y-b)<.543)
 }
 // One picture by day and one with the street lamps on, with nothing left out: afterwards no program, texture or model is new to the graphics card.
@@ -9531,7 +9596,7 @@ const cycling=bicycle?.tick(dt,k,p)||0,incar=redCar&&!cycling?redCar.tick(dt,k,p
 if(!riding&&!clear(p.x,p.z)){const [x,z]=safeSpot(p.x,p.z);p.x=x;p.z=z;dirty=true}
 let spin=riding?0:k('ArrowLeft')-k('ArrowRight');yaw+=spin*dt*1.59
 let f=riding?0:k('KeyW')-k('KeyS')+k('ArrowUp')-k('ArrowDown')+(joystick?.[4]||0),d=riding?0:k('KeyD')-k('KeyA')+(joystick?.[3]||0),v=dt*((k('ShiftLeft')||k('ShiftRight'))?4.84:2.32)/Math.max(1,Math.hypot(f,d))
-if(f||d){dist+=v*Math.hypot(f,d);if(current>=0){cam.fov=58;adjust();current=-1}let x=p.x+v*(d*Math.cos(yaw)-f*Math.sin(yaw)),z=p.z-v*(f*Math.cos(yaw)+d*Math.sin(yaw));if(clear(x,p.z))p.x=x;if(clear(p.x,z))p.z=z;p.y=1.676+raised(p.x,-p.z)+.019*Math.sin(9*dist);dirty=true}
+if(f||d){dist+=v*Math.hypot(f,d);if(current>=0){cam.fov=58;adjust();current=-1}let x=p.x+v*(d*Math.cos(yaw)-f*Math.sin(yaw)),z=p.z-v*(f*Math.cos(yaw)+d*Math.sin(yaw));if(clear(x,p.z))p.x=x;if(clear(p.x,z))p.z=z;{const y=1.676+raised(p.x,-p.z)+.019*Math.sin(9*dist),e=y-p.y;p.y=Math.abs(e)>.5||Math.abs(e)<.03?y:p.y+Math.sign(e)*Math.max(.03,Math.abs(e)*Math.min(1,dt*13))}dirty=true}
 for(let [code,remaining] of held){if(remaining<=dt)held.delete(code);else held.set(code,remaining-dt)}
 const you=redCar?.who?.()||p;if(dirty||spin)dirty=true;if(giuZai.tick(dt,you))dirty=true;if(bulldog1403?.tick(dt,you))dirty=true;if(day.tick(dt,dirty,p))dirty=true;if(lunch?.tick(day.hour,frankDt,you))dirty=true;if(biker?.tick(frankDt,you))dirty=true;if(guard?.tick(frankDt,you))dirty=true;if(dirty){cam.rotation.set(pitch,yaw,0,'YXZ');bicycle?.show();redCar?.show();sky.position.copy(cam.position);giuZai.show();bulldog1403?.show();lunch?.show();biker?.show();guard?.show();frankShadow();redCar?.mirror();r.setRenderTarget(target);r.render(s,cam);r.setRenderTarget(null);r.render(post,ortho);if(photo){let a=document.createElement('a');a.download='Jiran6-'+Date.now()+'.jpg';a.href=r.domElement.toDataURL('image/jpeg',.96);a.click();photo=false}dirty=false}
 queueFrame()}
