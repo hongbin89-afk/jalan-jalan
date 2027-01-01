@@ -3427,10 +3427,17 @@ const [buffer,giuZaiBytes,frankBytes,bikerBytes,guardBytes,jazzBytes,bulldog1403
   optionalModel('assets/ground.deflate'),
   loadTextures(T,tex)
 ])
+// ==================================================================
+// THE HILL. Jalan Jiran 6 climbs from the first junction to the corner of Jalan Jiran 3 and falls again towards Jalan Jiran 4;
+// Jalan Jiran 3 runs down from that corner to the lower road. Everything that was built level is set on it by reshape().
+// ==================================================================
+const slope=(t,e)=>t<=0?0:t>=1?1:t<e?t*t/(2*e*(1-e)):t>1-e?1-(1-t)*(1-t)/(2*e*(1-e)):(t-e/2)/(1-e)
+const ridge=x=>x<=22?0:x<59?2.6*slope((x-22)/37,.25):x<=66?2.6:2.6-1.35*slope((x-66)/102,.14)
+const rise=(x,z)=>x<=22||z>=41?0:ridge(x)*(z<=4?1:1-slope((z-4)/37,.22))
 // The ground beside the roads, measured from the finished street (10 cm cells): how high it is, what is solid, what is only leaves.
 // Verges, footpaths and the lawn by the trees are open to walk, ride and drive on; walls, poles, trunks, pots and bins are not
 const land=(()=>{
- const NX=880,NZ=770,N=NX*NZ;if(!groundBytes||groundBytes.byteLength<N*1.125)return null
+ const NX=1930,NZ=930,N=NX*NZ;if(!groundBytes||groundBytes.byteLength<N*1.125)return null
  const b=new Uint8Array(groundBytes),far=new Float32Array(N),D=Math.SQRT2
  for(let q=0;q<N;q++)far[q]=b[q]&&b[q]<255?99:0
  for(let j=1;j<NZ-1;j++)for(let i=1,q=j*NX+1;i<NX-1;i++,q++)if(far[q])far[q]=Math.min(far[q],far[q-1]+1,far[q-NX]+1,far[q-NX-1]+D,far[q-NX+1]+D)
@@ -3438,19 +3445,17 @@ const land=(()=>{
  const open=q=>b[q]>0&&b[q]<255
  return {
   // metres to the nearest thing that is in the way, 0 off the map
-  room(x,z){const u=(x+21)*10-.5,v=(z+7)*10-.5,i=Math.floor(u),j=Math.floor(v);if(i<1||j<1||i>NX-3||j>NZ-3)return 0;const a=u-i,c=v-j,q=j*NX+i;return Math.max(0,((far[q]*(1-a)+far[q+1]*a)*(1-c)+(far[q+NX]*(1-a)+far[q+NX+1]*a)*c-.5)*.1)},
-  height(x,z){const u=(x+21)*10-.5,v=(z+7)*10-.5,i=Math.floor(u),j=Math.floor(v);if(i<4||j<4||i>NX-6||j>NZ-6)return null;const a=u-i,c=v-j,q=j*NX+i;let h=0,w=0
+  room(x,z){const u=(x+21)*10-.5,v=(z+22)*10-.5,i=Math.floor(u),j=Math.floor(v);if(i<1||j<1||i>NX-3||j>NZ-3)return 0;const a=u-i,c=v-j,q=j*NX+i;return Math.max(0,((far[q]*(1-a)+far[q+1]*a)*(1-c)+(far[q+NX]*(1-a)+far[q+NX+1]*a)*c-.5)*.1)},
+  height(x,z){const u=(x+21)*10-.5,v=(z+22)*10-.5,i=Math.floor(u),j=Math.floor(v);if(i<4||j<4||i>NX-6||j>NZ-6)return null;const a=u-i,c=v-j,q=j*NX+i;let h=0,w=0
    for(const [o,k] of [[0,(1-a)*(1-c)],[1,a*(1-c)],[NX,(1-a)*c],[NX+1,a*c]])if(open(q+o)){h+=b[q+o]*k;w+=k}
    if(w<.02){w=0;h=0;for(let r=1;r<4&&!w;r++)for(let m=-r;m<=r;m++)for(let n=-r;n<=r;n++){const o=q+m*NX+n;if(open(o)){h+=b[o];w++}}if(!w)return null}
    return (h/w-1)*.0125-.12},
-  plant(x,z){const i=Math.floor((x+21)*10),j=Math.floor((z+7)*10);if(i<0||j<0||i>=NX||j>=NZ)return false;const q=j*NX+i;return (b[N+(q>>3)]>>(q&7)&1)===1},
+  plant(x,z){const i=Math.floor((x+21)*10),j=Math.floor((z+22)*10);if(i<0||j<0||i>=NX||j>=NZ)return false;const q=j*NX+i;return (b[N+(q>>3)]>>(q&7)&1)===1},
   // what stopped you there: nothing but the end of the map (''), a post or trunk, or a wall
-  what(x,z){const i=Math.floor((x+21)*10),j=Math.floor((z+7)*10);let n=0,all=0;for(let m=-5;m<=5;m++)for(let k=-5;k<=5;k++){const I=i+k,J=j+m;if(I<0||J<0||I>=NX||J>=NZ)continue;all++;if(b[J*NX+I]===0&&Math.hypot(m,k)<4.6)n++}return !n?'':n<20?'post':'wall'}}
+  what(x,z){const i=Math.floor((x+21)*10),j=Math.floor((z+22)*10);let n=0,all=0;for(let m=-5;m<=5;m++)for(let k=-5;k<=5;k++){const I=i+k,J=j+m;if(I<0||J<0||I>=NX||J>=NZ)continue;all++;if(b[J*NX+I]===0&&Math.hypot(m,k)<4.6)n++}return !n?'':n<20?'post':'wall'}}
 })()
-const blocks=[[.745,-4.224,Math.cos(-.354),Math.sin(-.354),2.365,1.17],[-12.98,2.235,-1,-.008,2.705,1.22],[-18.62,-12.8,0,-1,2.38,1.055],[5.126,24.221,0,-1,2.47,1.151],[5.36,8.95,0,-1,2.36,1.08],[-5.815,2.105,-1,-.01,2.28,1.04],[-13.655,-4.40,1,0,2.41,1.15],[36.4,2.38,-1,.012,2.36,1.08],[42.7,2.34,-1,-.01,2.28,1.04],[48.9,2.42,-1,.008,2.36,1.08],[51.2,-2.62,1,.02,2.36,1.08],[69.4,2.55,-1,.02,2.705,1.22],[75.8,2.42,-1,0,2.28,1.04],[82.2,2.4,-1,0,2.36,1.08],[19.86,3.30,-1,.012,1.95,.98],[10.37,13.94,.018,1,2.60,1.13]]
+const blocks=[[.745,-4.224,Math.cos(-.354),Math.sin(-.354),2.365,1.17],[-12.98,2.235,-1,-.008,2.705,1.22],[-18.62,-12.8,0,-1,2.38,1.055],[5.126,24.221,0,-1,2.47,1.151],[5.36,8.95,0,-1,2.36,1.08],[-5.815,2.105,-1,-.01,2.28,1.04],[-13.655,-4.40,1,0,2.41,1.15],[19.86,3.30,-1,.012,1.95,.98],[10.37,13.94,.018,1,2.60,1.13]]
 for(let [i,z] of [8.691,13.871,19.16,33.19,39].entries())if(i!==1)blocks.push([10.497,z,i%2?.029:-.034,1,i===3?2.65:2.47,1.15])
-blocks.push([64.35,38.6,0,1,2.45,1.05],[64.55,48.2,0,1,2.42,1.05],[64.45,25.2,0,1,2.2,1.0]) // parked along Jalan Jiran 3: Vios, W124, red Proton
-blocks.push([69.3,33.95,1,0,2.2,1.0],[86.5,33.95,1,0,2.4,1.05],[93.4,30.05,1,0,2.2,1.05],[106.5,33.95,1,0,2.2,1.05]) // and down Jalan Jiran 5
 const materials={}
 let cursor=0
 function take(n,integer=false){const arr=new (integer?Uint32Array:Float32Array)(buffer,cursor,n);cursor+=4*n;return arr}
@@ -3698,7 +3703,7 @@ function streetPieces(mesh,camera) {
     const b=boxes[i]
     if (!streetView.intersectsBox(b) || lane && behindTerraces(b,p)) continue
     let k=0
-    if (near && L) { const d=b.distanceToPoint(p); while (k<DETAIL.length && d>DETAIL[k][0]) k++ }
+    if (near && L) { const d=b.distanceToPoint(p); while (k<DETAIL.length && d>DETAIL[k][0]*(q.copy?.7:1)) k++ } else if (L && q.copy) k=1          // the shadow of a copy needs no wheel nuts
     if (k) put(L[k-1][i],L[k-1][i+1]-L[k-1][i]); else put(i*B,Math.min(B,q.whole-i*B))
   }
   q.n=n
@@ -3706,7 +3711,7 @@ function streetPieces(mesh,camera) {
 }
 // Once everything stands in its place: cut the big batches into pieces, and give the cars their simpler versions for the distance.
 function prepareDetail() {
-  const car=/^(Vios|Iswara|Wira|Camry|Kelisa|W124|Vitara|Smoked)_/, parked=/^(Jazz|Corolla|Myvi|Hiace|Saga|Red Iswara) \/ (?!lettering)/, seen=new Map(), v=new T.Vector3()
+  const car=/^(Vios|Iswara|Wira|Camry|Kelisa|W124|Vitara|Smoked)_/, parked=/^(Jazz|Corolla|Myvi|Hiace|Saga|Red Iswara|Parked) \/ (?!lettering)/,shared=new Map(), seen=new Map(), v=new T.Vector3()
   for (const id in mats) seen.set(mats[id],id)
   s.updateMatrixWorld()
   s.traverse(mesh=>{
@@ -3714,14 +3719,14 @@ function prepareDetail() {
     const g=mesh.geometry, P=g.attributes.position, own=parked.test(mesh.name)
     if (!mesh.streetBounds && !own || g.index.count<3*streetBlock) return
     const m=mesh.material; if (m.transparent && m.side===T.DoubleSide && !m.forceSinglePass) return
-    const full=g.index.array, whole=full.length
+    const twin=own&&shared.get(g),full=twin?twin.full:g.index.array, whole=full.length
     if (own) {
       const boxes=mesh.streetBounds=[]
       for (let i=0;i<whole;i+=streetBlock) { const b=new T.Box3(); for (let j=i;j<Math.min(whole,i+streetBlock);j++) b.expandByPoint(v.fromBufferAttribute(P,full[j]).applyMatrix4(mesh.matrixWorld)); boxes.push(b) }
       mesh.onBeforeRender=streetDraw; mesh.onBeforeShadow=streetShadow; mesh.onAfterRender=mesh.onAfterShadow=restoreStreet
     }
-    let levels=null, all=full
-    if (own || car.test(seen.get(m)||'') && !/lamp_lens|plate/.test(seen.get(m))) {
+    let levels=twin?twin.levels:null, all=twin?twin.all:full
+    if (!twin) if (own || car.test(seen.get(m)||'') && !/lamp_lens|plate/.test(seen.get(m))) {
       const parts=[full], N=g.attributes.normal, C=g.attributes.color, U_=P.count; let at=whole; levels=[]
       for (const [,cell] of DETAIL) {
         const rep=new Int32Array(U_), cells=new Map(), out=[], begin=new Uint32Array(mesh.streetBounds.length+1); rep.fill(-1)
@@ -3740,8 +3745,9 @@ function prepareDetail() {
       all=new full.constructor(at); let o=0; for (const q of parts) { all.set(q,o); o+=q.length }
       const index=new T.BufferAttribute(all,1); if (!g.boundingSphere) g.computeBoundingSphere(); g.setIndex(index)
     }
+    if (own&&!twin) shared.set(g,{full,levels,all})
     const n=mesh.streetBounds.length+1
-    mesh.streetRuns={levels,whole,n:0,type:all.BYTES_PER_ELEMENT===4?5125:5123,start:new Int32Array(n),count:new Int32Array(n)}
+    mesh.streetRuns={levels,whole,copy:!!mesh.parent?.userData.parked,n:0,type:all.BYTES_PER_ELEMENT===4?5125:5123,start:new Int32Array(n),count:new Int32Array(n)}
     g.setDrawRange(0,whole)
   })
 }
@@ -4137,17 +4143,18 @@ if(id==='solid' && (key==='EastRoad'||key==='Jiran2'))flowerBeds(g)
 let mesh=new T.Mesh(g,mats[id]);mesh.castShadow=!['glass','Smoked_safety_glass','Kelisa_lamp_cover','wear','mesh'].includes(id);mesh.receiveShadow=true
 if(/^(Iswara|Vitara|Wira|Camry|Kelisa|W124|Vios_silver)/.test(id))mesh.customDepthMaterial=settled    // the gently curved bonnet and roof otherwise pick up shadow stripes
 if(key==='Suzuki'){hidden.push(mesh);mesh.visible=false}
+mesh.userData.key=key
 if(materials[id].opacity)mesh.renderOrder=2
 prepareStreet(mesh)
 s.add(mesh)
 }
 // Build static scenery directly into batches. A door, grille or pipe has no
 // separate scene node or draw call. Reuse the street's UVs, light and shadow passes.
-const lowerLamps=[27.57,53.94,67.12],kitchenLights=[],sideLamps=[[72.6,6.40,33.35],[97.2,6.40,33.35]]      // the last two on Jalan Jiran 5
+const lowerLamps=[27.57,53.94,67.12],kitchenLights=[],sideLamps=[[72.6,6.40,33.35],[97.2,6.40,33.35]],westWin=[],west={}      // the last two on Jalan Jiran 5
 function buildBackLane(){
   const {right:R,left:L,end:E}=backLane
   let buckets=new Map()
-  const house1403Parts=new Map(), house1389Parts=new Map(), house1375Parts=new Map(), jiran3Parts=new Map(), alleyParts=new Map(), palette=new Map()
+  const house1403Parts=new Map(), house1389Parts=new Map(), house1375Parts=new Map(), jiran3Parts=new Map(), alleyParts=new Map(), westParts=new Map(), palette=new Map()
   const scales={road:2.48,grass:2.1,cement:2.28,plaster:3.1,tile:2.1,sheet:2.2,stucco:1.7}
   let seed=1364
   const rand=()=>((seed=seed*16807%2147483647)/2147483647)
@@ -5537,7 +5544,7 @@ function buildBackLane(){
     function jiran3East(){
       const shared=buckets;buckets=jiran3Parts
       scales.fieldstone=1
-      const X0=63.7,W=65.5,FAR=123,GY=.016,RY=.013
+      const X0=63.7,W=65.5,FAR=171.6,GY=.016,RY=.013
       const A1=[42.3,45.4],J5=[29.3,34.7],N5=35.1,S5=28.9,A2=[20.0,22.9]            // alley, road, building lines of Jalan Jiran 5, alley
       const turf=[1.10,1.22,1.02],tar=[.50,.50,.51],old=[.86,.83,.78],white=[1.30,1.29,1.25],chalky=[1.12,1.11,1.07],moss=[.27,.30,.17]
       const stone=[1.16,1.14,1.09],orange=[1.55,.62,.09],red=0x9c2f22,brown=[1.25,1.05,.92],terra=[3.05,1.28,.98]
@@ -5547,7 +5554,6 @@ function buildBackLane(){
       // ---------------------------------------------------------------- ground
       lay('road',tar,X0-.06,J5[0],FAR,J5[1],RY)
       lay('road',old,X0-.06,A1[0],FAR,A1[1],RY);lay('road',old.map(a=>a*.92),X0-.06,A2[0],FAR,A2[1],RY)
-      lay('road',tar,FAR,19.9,FAR+6,51.7,RY)
       for(const [z,Z] of [[A2[1],J5[0]],[J5[1],A1[0]],[A1[1],51.72]])lay('grass',turf,X0,z,FAR,Z,GY)
       lay('grass',turf,X0,19.6,W-.4,A2[0],GY)
       // tarmac swept round the corners of the junction and frayed at the alley mouths
@@ -5563,7 +5569,7 @@ function buildBackLane(){
       for(let k=0;k<60;k++){const x=vary(X0,75),z=vary(45.3,50.9),a=lotRand()*6,l=.07;poly('solid',pick([0x8a6a2c,0x6f4f22,0xa98a3c]),UP,[x,GY+.004,z],[x+l*Math.cos(a),GY+.012,z+l*Math.sin(a)],[x+l*1.9*Math.cos(a+.25),GY+.004,z+l*1.9*Math.sin(a+.25)])}      // mango leaves
       // stop line, centre dashes and the two-way turn arrow of the lane coming out
       const mark=(...p)=>poly('solid',0xd2cfc2,UP,...p.map(([x,z])=>[x,RY+.007,z]))
-      for(let x=68.6;x<FAR;x+=3.6)mark([x,31.95],[x+1.7,31.95],[x+1.7,32.05],[x,32.05])
+      for(let x=68.6;x<165;x+=3.6)mark([x,31.95],[x+1.7,31.95],[x+1.7,32.05],[x,32.05])
       mark([64.15,32.05],[64.35,32.05],[64.35,34.6],[64.15,34.6])
       mark([70.6,33.27],[70.6,33.43],[68.0,33.43],[68.0,33.27])
       for(const s of [-1,1]){
@@ -5676,8 +5682,6 @@ function buildBackLane(){
         if(kerb)lay('cement',[.80,.78,.73],gx[0],kerb[0],gx[1],kerb[1],.03);else lay('cement',[.80,.78,.73],gx[0],Math.min(z(-.12),s>0?J5[1]:J5[0]),gx[1],Math.max(z(-.12),s>0?J5[1]:J5[0]),GY+.005)
         if(near&&i%2)wheelieBin(lw[0]+1.1,z(-.33)-s*.05,pick([0x2f6b42,0x3b6a86]))
       }
-      for(let i=0;i<7;i++)terrace(i,77.4+6.5*i,77.4+6.5*(i+1),N5,1,A1[0]-.08-N5)
-      for(let i=0;i<7;i++)terrace(i,76.4+6.6*i,76.4+6.6*(i+1),S5,-1,S5-A2[1]-.05)
 
       // ---------------------------------------------------------------- the row on the lower road. First the corner house: orange wall, red gates,
       // mango trees, a white house with a lattice; then the dark grey one with the balcony; then single-storey terraces to the far end
@@ -5753,7 +5757,7 @@ function buildBackLane(){
         wheelieBin(77.6,51.42,0x3f7a5c);beam('solid',0x3b3f42,[76.9,.02,51.5],[76.9,.38,51.5],.2,12)
       }
       // ---------------------------------------------------------------- single-storey terraces on to the far end
-      for(let i=0;i<6;i++)terrace(i,83.4+6.55*i,83.4+6.55*(i+1),51.08,-1,5.55,[51.1,51.74])
+      for(let i=0;i<13;i++)terrace(i,83.4+6.55*i,83.4+6.55*(i+1),51.08,-1,5.55,[51.1,51.74])
       for(const x of [85.6,87.6])beam('solid',0xd9973a,[x,2.5,49.9],[x,2.22,49.9],.14,8)
       plant(84.1,.02,51.45,.15,.8);plant(90.6,.02,51.45,.14,1.0);plant(97.6,.02,51.4,.15,.6);plant(103.9,.02,51.45,.15,.9);wheelieBin(92.3,51.44);wheelieBin(105.2,51.44,0x2f6b42)
       {                                                                          // the layered ketapang by the pole
@@ -5761,73 +5765,9 @@ function buildBackLane(){
       // road bump in front of the grey house
       for(let i=0;i<5;i++)for(const [a,b] of [[52.0,54.6],[55.1,57.5]])poly('solid',0xc9962f,UP,[77.2+i*1.15,lowTar+.006,a],[77.6+i*1.15,lowTar+.006,a],[77.6+i*1.15,lowTar+.006,b],[77.2+i*1.15,lowTar+.006,b])
 
-      // ---------------------------------------------------------------- the cream house at the second junction gets its gate: closed, in the colour of its railing
-      {
-        const gate=[1.30,1.12,.80],x0=64.57,a=12.72,b=16.30,c=0xd9bd92
-        for(const q of [a,b]){box('cement',[.86,.84,.79],x0-.18,-.05,q-.17,x0+.18,1.74,q+.17);box('cement',[1.02,1.0,.95],x0-.23,1.74,q-.22,x0+.23,1.83,q+.22)}
-        const m=(a+b)/2;for(const [p,q] of [[a+.19,m-.02],[m+.02,b-.19]]){
-          for(const u of [p,q-.05])box('iron',c,x0-.022,.13,u,x0+.022,1.62,u+.05)
-          for(const y of [.16,.74,1.50])box('iron',c,x0-.018,y,p,x0+.018,y+.05,q)
-          for(let u=p+.15;u<q-.08;u+=.125)box('iron',c,x0-.010,.18,u-.014,x0+.010,1.60,u+.014)
-          box('sheet',gate,x0+.004,.21,p+.05,x0+.012,.74,q-.05)}
-        box('iron',0x3a3b3c,x0-.05,.92,m-.10,x0-.02,.97,m+.10);box('solid',0xb08d3c,x0-.065,.82,m-.03,x0-.035,.91,m+.03)
-        for(const u of [a+.19,b-.24])for(const y of [.35,1.3])beam('iron',0x6a6c6c,[x0-.02,y,u+.02],[x0-.02,y+.1,u+.02],.024,6)
-      }
-
-      // ---------------------------------------------------------------- the corner lot: grey-white wall with the creeper, bushy tree, brown-tiled house
-      {
-        const grey=[1.02,1.03,1.02],f=run(W,A2[1]+.05,W,S5),g=run(W,S5,72.2,S5),h=run(76.4,A2[1]+.05,W,A2[1]+.05)
-        for(const [r,t] of [[f,1.78],[g,1.62],[h,1.78]]){r.solid('plaster',grey,0,r.len,-.02,t,-.08,.08);r.solid('plaster',grey.map(a=>a*1.12),0,r.len,t,t+.05,-.1,.1);r.solid('cement',[.55,.54,.48],0,r.len,-.02,.14,.08,.10)}
-        for(const [x,z,t] of [[W,A2[1]+.05,2.05],[W,S5,1.85],[72.3,S5,1.95],[76.2,S5,1.95]]){box('plaster',grey,x-.17,-.02,z-.17,x+.17,t,z+.17);box('plaster',white,x-.21,t,z-.21,x+.21,t+.08,z+.21)}
-        for(let k=0;k<30;k++){const u=72.5+k*.12;if(u<76)box('iron',0x4a3226,u-.03,.12,S5-.02,u+.03,1.6,S5+.02)}
-        for(const y of [.3,1.35])box('iron',0x3a271d,72.4,y,S5-.035,76.1,y+.05,S5+.035)
-        leaves(W-.02,1.78,24.0,.22,.30,.95,90,.13,.85);leaves(W-.08,1.38,24.3,.10,.36,.45,40,.11,.75);leaves(W+.1,1.95,23.3,.3,.25,.5,40,.14,.95)
-        const x=68.4,X=76.3,z=A2[1]+.35,Z=26.9,E=3.0,R=4.65,mz=(z+Z)/2,w=[1.30,1.24,1.06],o=.4
-        box('plaster',w,x,-.05,z,X,E,Z);poly('plaster',w,[-1,0,0],[x,E,z],[x,E,Z],[x,R,mz])
-        for(const [q,e] of [[Z,1],[z,-1]])poly('tile',brown,UP,[x-o,E-.12,q+e*o],[X,E-.12,q+e*o],[X,R,mz],[x-o,R,mz])
-        for(const [q,e] of [[Z,1],[z,-1]]){beam('solid',0x4f3a2e,[x-o,E-.14,q+e*o],[x-o,R+.02,mz],.06,4);box('solid',0x5b4334,x-o,E-.25,q+e*o-.03,X,E-.08,q+e*o+.03);poly('plaster',chalky.map(a=>a*.7),[0,-1,0],[x-o,E-.17,q+e*o],[X,E-.17,q+e*o],[X,E+.02,q],[x-o,E+.02,q])}
-        beam('solid',0x4a382e,[x-o,R+.03,mz],[X,R+.03,mz],.08,6)
-        const k=facade(x,0,-1,0),n=facade(0,Z,0,1),a=facade(0,z,0,-1)
-        grille(k,-25.9,1.2,1.35,1.2,0xe2e0d8,2);grille(k,-24.1,1.55,.7,.7,0xe2e0d8,1);k.ac(-24.9,2.2);night.east.win.push([x-.1,1.8,25.9,1.35,1.2,0,-1,1])
-        grille(n,-70.3,1.0,1.9,1.3,0xe2e0d8,3);n.rect('solid',0x3d2a20,-73.6,.1,1.2,2.1,0,.04);night.east.win.push([70.3,1.65,Z+.1,1.9,1.3,2,1,1])
-        grille(a,70.4,1.5,1.1,.9,0xcfcdc4,2);a.rect('solid',0x4c5a55,73.4,.1,.9,2.0,0,.04);a.ac(71.9,2.2)
-        beam('iron',0x8c8f90,[73,R-.2,mz],[73,R+1.5,mz],.018,5);beam('iron',0x9da0a0,[72.4,R+1.4,mz],[73.7,R+1.42,mz],.01,4);for(let i=0;i<7;i++)beam('iron',0x9da0a0,[72.45+i*.2,R+1.4,mz-.32+i*.02],[72.45+i*.2,R+1.4,mz+.32-i*.02],.006,3)
-        // dark bushy tree at the corner
-        beam('stucco',0x5b4a38,[67.0,-.05,27.7],[67.0,2.2,27.7],.12,7);for(const [p,q,y,r] of [[0,0,3.6,1.25],[-.7,.5,2.8,.95],[.8,.3,2.9,1.0],[.2,-.7,3.0,.95],[-.2,.1,4.6,.8]]){ball(67+p,y,27.7+q,r*.46,0x0f170c);leaves(67+p,y,27.7+q,r,r*.8,r,95,.24,.62)}
-        // broken culvert ring left on the grass, planks by the wall
-        beam('cement',0xc4c1b6,[64.55,0,27.45],[64.55,.46,27.45],.23,14);for(let i=0;i<14;i++)poly('cement',0xaaa79c,UP,[64.55,.462,27.45],[64.55+.23*Math.cos(i*Math.PI/7),.462,27.45+.23*Math.sin(i*Math.PI/7)],[64.55+.23*Math.cos((i+1)*Math.PI/7),.462,27.45+.23*Math.sin((i+1)*Math.PI/7)])
-        for(const q of [0,.16])beam('stucco',0x8b7c67,[64.95,.05,26.0+q],[65.25,.05,26.9+q],.045,4)
-      }
-
-      // ---------------------------------------------------------------- second alley: the rubble retaining wall with the cream railing
-      {
-        const r=run(64.95,19.98,82.4,19.98),cream=[1.32,1.20,.86]
-        poly('fieldstone',stone.map(a=>a*.92),r.n,r.p(0,-.02,.16),r.p(r.len,-.02,.16),r.p(r.len,1.5,.03),r.p(0,1.5,.03));poly('fieldstone',stone.map(a=>a*.92),[-1,0,0],[64.95,-.02,19.6],[64.95,-.02,20.14],[64.95,1.5,20.01],[64.95,1.5,19.6])
-        r.solid('plaster',cream,0,r.len,1.5,1.6,-.16,.08)
-        for(let u=0;u<=r.len+.01;u+=r.len/7)r.solid('plaster',cream,u-.11,u+.11,1.6,2.42,-.15,.07)
-        r.solid('plaster',cream,0,r.len,2.32,2.42,-.10,.02)
-        for(let u=.24;u<r.len;u+=.24)r.solid('plaster',cream,u-.035,u+.035,1.6,2.32,-.07,-.01,false)
-        for(let k=0;k<5;k++){const x=66+k*3.6;pipe(0x8d8a80,.04,[x,.55,20.05],[x,.52,20.25])}
-        // backs of the houses that face Jalan Jiran 6
-        for(let i=0;i<6;i++){
-          const x=83.0+i*6.7,b=facade(0,19.35,0,1);if(x>FAR-5)break
-          b.rect('plaster',walls[(i+2)%5],-(x+3.3),-.05,6.6,3.0,0,.12)
-          b.rect('solid',0x4c5a55,-(x+1.3),.1,.9,2.0,.12,.04);grille({rect:(...a)=>b.rect(...a.slice(0,6),a[6]+.12,a[7]),rail:(c,u,y,w,h,d=.062,t=.026)=>b.rail(c,u,y,w,h,d+.12,t)},-(x+3.6),1.3,1.2,1.0,0xcfcdc4,2)
-          pipe(0xb9b6aa,.045,[x+6.2,2.9,19.55],[x+6.2,.1,19.55])
-        }
-      }
-
-      // ---------------------------------------------------------------- end of the views: a two-storey row across the far end
-      box('plaster',[1.24,1.18,1.02],FAR+7.6,-.05,19,FAR+15,6.1,52);poly('tile',brown,UP,[FAR+7.2,6.05,18.7],[FAR+7.2,6.05,52.3],[FAR+11.3,7.9,52.3],[FAR+11.3,7.9,18.7])
-      box('sheet',[1.5,.46,.38],FAR+5.9,2.7,19,FAR+7.6,2.85,52)
-      {const f=facade(FAR+7.6,0,-1,0);for(let k=0;k<5;k++)for(const y of [1.0,3.9]){const z=22.2+k*6.6;f.rect('blackglass',0x20272b,-z-1.4,y,1.9,1.35,0,.03);f.rect('blackglass',0x20272b,-z+1.4,y,1.5,1.35,0,.03);for(const q of [-1.4,1.4])f.rail(0xe2e0d8,-z+q,y-.05,2.0,.06,.03,.05);night.east.win.push([FAR+7.5,y+.68,z+1.4,1.9,1.35,0,-1,1])}
-       for(let k=0;k<=5;k++)box('plaster',[1.3,1.28,1.2],FAR+5.9,0,18.9+k*6.6,FAR+7.6,2.7,19.05+k*6.6)}
-      for(const [x,z,h] of [[FAR+4.6,27.4,5.2],[FAR+4.8,36.6,5.8],[FAR+4.4,47.4,5.0]])mango(x,z,h,2.1)
-      for(const [x,z] of [[90.4,28.7],[99.6,35.3],[109.8,28.6]])clippedTree(x,z,4.2,1.25)
-
       // ---------------------------------------------------------------- poles, street lamps and cables
       const poleAt=(x,z,h=7.5)=>{beam('cement',0x8f8a7d,[x,-.1,z],[x,h,z],.09,9);for(const y of [h-1.0,h-.55])beam('iron',0x32291e,[x,y,z],[x,y+.06,z],.105,8);box('solid',0x24262a,x-.10,1.42,z-.05,x-.092,1.62,z+.05)}
-      const posts=[[66.0,5.35,8.0],[64.35,28.15,7.6],[72.6,34.98,7.4],[97.2,34.98,7.4],[121.4,34.98,7.4]]
+      const posts=[[56.1,5.0,7.6],[64.35,28.15,7.6],[72.6,34.98,7.4],[97.2,34.98,7.4],[121.4,34.98,7.4]]
       for(const p of posts.slice(1))poleAt(...p)
       for(const [x,z] of sideLamps.map(p=>[p[0],34.98])){beam('iron',0x8d877e,[x,5.9,z],[x,6.45,z-.62],.034,5);beam('iron',0x8d877e,[x,6.45,z-.62],[x,6.52,z-1.5],.032,5);box('iron',0x6a716d,x-.13,6.45,z-1.98,x+.13,6.59,z-1.25)}
       for(let i=1;i<posts.length;i++)for(const k of [0,1]){
@@ -5910,6 +5850,7 @@ function buildBackLane(){
       buckets=shared
     }
     backAlley1374()
+    {const shared=buckets;buckets=westParts;buildWest({V3,parts:westParts,batch,scales,box,beam,face,poly,tint,facade,run,ball,grille,dish,leaves,palm,pipe,wheelieBin,sign:(...a)=>{sign(...a);s.children.at(-1).userData.west=true},streetName:(...a)=>streetName(...a),rise,win:westWin,out:west});buckets=shared}
     // Poles and cables along the lower road, from the corner of House 1403 to Jalan Jiran 3.
     {
       const line=[[3.86,48.72],[20.4,51.0],[34.35,50.93],[54.0,51.25],[56.55,46.75]]
@@ -6024,6 +5965,7 @@ function buildBackLane(){
       const u0=lo(0),U=hi(0),h0=lo(1),h1=hi(1),off=hi(2)+.0006,w=(U-u0)/2,t=(U-u0)*.31,mid=(u0+U)/2,hh=h1-h0
       const bowl=(cy,ry,rx,a,b)=>Array.from({length:15},(_,i)=>{const q=a+(b-a)*i/14,k=(r1,r2)=>[Math.cos(q)*r1,cy+Math.sin(q)*r2];return [k(rx,ry),k(rx-t,ry-t*.80)]})
       const strokes=[bowl(h1-hh*.268,hh*.268,w*.94,2.75,-1.45),bowl(h0+hh*.292,hh*.292,w,1.45,-2.80)]
+      if(numbered===6)strokes.splice(0,2,bowl(h0+hh*.325,hh*.325,w,-3.1416,3.1416),bowl(h0+hh*.5,hh*.5,w,.80,3.30))
       if(numbered===5)strokes.splice(0,2,bowl(h0+hh*.325,hh*.325,w,2.05,-2.70),[[[-w*.72,h1],[-w*.72,h1-t*.8]],[[w*.86,h1],[w*.86,h1-t*.8]]],[[[-w*.80,h1],[-w*.80+t*.9,h1]],[[-w*.92,h0+hh*.44],[-w*.92+t*.9,h0+hh*.50]]])
       for(const side of [1,-1])for(const line of strokes)for(let i=1;i<line.length;i++){
         const at=([a,y])=>[x+dx*(mid+a)*side-dz*off*side,y+H(x),z+dz*(mid+a)*side+dx*off*side]
@@ -6286,15 +6228,35 @@ function buildBackLane(){
     speck(c,r,9000,['#1c1b1638','#f2ede02c','#6b5a3a30','#22251a40'],2,5)
     for(let k=0;k<46;k++){c.fillStyle=`rgba(22,22,17,${.06+r()*.16})`;c.beginPath();c.ellipse(r()*1024,r()*1024,30+r()*110,20+r()*70,r()*3,0,7);c.fill()}
   },{bump:.05})
+  // Houses of west.js: diamond vent blocks, small porch squares, interlocking pavers
+  lotTexture('breeze',westParts,1,1,(c,r)=>{
+    c.clearRect(0,0,1024,1024);c.fillStyle='#d8d2c2';c.fillRect(0,0,1024,1024)
+    for(let j=0;j<4;j++)for(let i=0;i<4;i++){const x=i*256,y=j*256
+      c.fillStyle=['#ded8c8','#d2ccbb','#dad4c5','#cec8b8'][(i*3+j)%4];c.fillRect(x+4,y+4,248,248)
+      c.globalCompositeOperation='destination-out'
+      for(const [a,b] of [[64,64],[192,64],[64,192],[192,192]]){c.beginPath();c.moveTo(x+a,y+b-44);c.lineTo(x+a+44,y+b);c.lineTo(x+a,y+b+44);c.lineTo(x+a-44,y+b);c.fill()}
+      c.beginPath();c.arc(x+128,y+128,25,0,7);c.fill();c.globalCompositeOperation='source-over'
+      c.strokeStyle='#8f8878';c.lineWidth=5;c.strokeRect(x+2,y+2,252,252)}
+  });mats.breeze.alphaTest=.5;mats.breeze.transparent=false
+  lotTexture('squares',westParts,1.2,1.2,(c,r)=>{
+    for(let j=0;j<4;j++)for(let i=0;i<4;i++){const k=r()*18-9;c.fillStyle=`rgb(${[176,170,160].map(v=>Math.round(v+k)).join()})`;c.fillRect(i*256,j*256,256,256);c.strokeStyle='#7f796d';c.lineWidth=7;c.strokeRect(i*256,j*256,256,256)}
+    speck(c,r,4200,['#3a352c22','#f4efe422'],2,5)
+    for(let n=0;n<18;n++){c.fillStyle=`rgba(60,54,44,${.05+r()*.13})`;c.beginPath();c.ellipse(r()*1024,r()*1024,40+r()*130,20+r()*80,r()*3,0,7);c.fill()}
+  },{rough:.72})
+  lotTexture('paver',westParts,.92,.92,(c,r)=>{
+    c.fillStyle='#6d675c';c.fillRect(0,0,1024,1024)
+    for(let j=0;j<8;j++)for(let i=-1;i<5;i++){const x=i*256+(j%2)*128,k=r()*44-22;for(const X of [x,x+1024]){c.fillStyle=`rgb(${[150,142,130].map(v=>Math.round(v+k)).join()})`;c.fillRect(X+5,j*128+5,246,118)}}
+    speck(c,r,6000,['#2c281f30','#e8e2d428'],2,5)
+  })
   const crown1389=mats.leaf.clone();crown1389.roughness=1;crown1389.envMapIntensity=.25      // no glare on the clipped crowns
   crown1389.onBeforeCompile=q=>{q.fragmentShader=q.fragmentShader.replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\nmaterial.specularColor*=.12;material.specularF90=.12;')}
   lit(crown1389,'crown1389')
-  for(const [label,parts] of [['Back lane',buckets],['House 1403',house1403Parts],['House 1389',house1389Parts],['House 1375',house1375Parts],['Jalan Jiran 3 east',jiran3Parts],['Back alley 1374',alleyParts]])for(const [id,data] of parts){
+  for(const [label,parts] of [['Back lane',buckets],['House 1403',house1403Parts],['House 1389',house1389Parts],['House 1375',house1375Parts],['Jalan Jiran 3 east',jiran3Parts],['Back alley 1374',alleyParts],['West',westParts]])for(const [id,data] of parts){
     const g=new T.BufferGeometry()
     for(const name of ['position','normal','color','uv'])g.setAttribute(name,new T.Float32BufferAttribute(data[name],name==='uv'?2:3))
     g.setIndex(data.index)
     const mesh=new T.Mesh(g,id==='plaster'?(parts===buckets?wash:wash1403):id==='leaf'&&parts!==buckets?crown1389:mats[id])
-    mesh.name=label+' / '+id
+    mesh.name=label+' / '+id;if(parts===westParts)mesh.userData.west=true
     mesh.castShadow=id!=='laneWire'&&id!=='road'
     mesh.receiveShadow=true
     prepareStreet(mesh)
@@ -6303,42 +6265,122 @@ function buildBackLane(){
 }
 buildBackLane()
 
-// More parked cars for Jalan Jiran 3 and 5: copies of cars already standing in the street, some in another colour.
-function copyCar(model,[x,z,X,Z],to,paint){
-  for(const mesh of [...s.children]){
-    if(!mesh.isMesh||!mesh.geometry.index)continue
-    const id=Object.keys(mats).find(k=>k.startsWith(model+'_')&&mats[k]===mesh.material)
-    if(!id)continue
-    const a=mesh.geometry.attributes,ix=mesh.geometry.index.array,p=a.position,map=new Map(),index=[],data={position:[],normal:[],uv:[],color:[]},cos=Math.cos(to.yaw),sin=Math.sin(to.yaw)
-    const inside=i=>{const u=p.getX(i),v=p.getZ(i);return u>x&&u<X&&v>z&&v<Z&&p.getY(i)<2}
-    for(let i=0;i<ix.length;i+=3){
-      if(!inside(ix[i])||!inside(ix[i+1])||!inside(ix[i+2]))continue
-      for(let k=i;k<i+3;k++){
-        const j=ix[k]
-        if(!map.has(j)){
-          map.set(j,map.size)
-          const u=p.getX(j)-(x+X)/2,v=p.getZ(j)-(z+Z)/2,n=a.normal.getX(j),m=a.normal.getZ(j),r=a.color.getX(j),q=a.color.getY(j),b=a.color.getZ(j),l=Math.max(r,q,b),c=paint&&/_(coat|faded_roof)$/.test(id)?paint.map(k=>k*l):[r,q,b]
-          data.position.push(to.x+u*cos+v*sin,p.getY(j)+(to.y||0),to.z+v*cos-u*sin);data.normal.push(n*cos+m*sin,a.normal.getY(j),m*cos-n*sin)
-          data.uv.push(a.uv.getX(j),a.uv.getY(j));data.color.push(...c)
-        }
-        index.push(map.get(j))
+// More parked cars for Jalan Jiran 3, 5 and 6: copies of the models already standing in the street, some in another colour.
+// The batched ones are lifted out of the street here, before it is set on the hill. All copies of a model share one set of points.
+const carKit=(()=>{
+  const kit={}
+  for(const [name,model,[x,z,X,Z],axle] of [['Vios','Vios',[4.0,6.3,6.8,11.6],1.275],['Vios2','Vios',[97.0,1.1,102.1,3.7],1.27],['Iswara','Iswara',[73.3,1.1,78.3,3.7],1.19],['Camry','Camry',[66.6,1.3,72.2,3.95],1.33],['W124','W124',[9.3,11.5,11.5,16.4],1.4]]){
+    const parts=[],along=Z-z>X-x,cx=(x+X)/2,cz=(z+Z)/2
+    for(const mesh of s.children){
+      if(!mesh.isMesh||!mesh.geometry.index)continue
+      const id=Object.keys(mats).find(k=>k.startsWith(model+'_')&&mats[k]===mesh.material);if(!id)continue
+      const a=mesh.geometry.attributes,ix=mesh.geometry.index.array,p=a.position,map=new Map(),index=[],d={position:[],normal:[],uv:[],color:[]}
+      const inside=i=>{const u=p.getX(i),v=p.getZ(i);return u>x&&u<X&&v>z&&v<Z&&p.getY(i)<2}
+      for(let i=0;i<ix.length;i+=3){
+        if(!inside(ix[i])||!inside(ix[i+1])||!inside(ix[i+2]))continue
+        for(let k=i;k<i+3;k++){const j=ix[k];if(!map.has(j)){map.set(j,map.size);const u=p.getX(j)-cx,v=p.getZ(j)-cz,n=a.normal.getX(j),m=a.normal.getZ(j)
+          d.position.push(along?v:u,p.getY(j),along?-u:v);d.normal.push(along?m:n,a.normal.getY(j),along?-n:m);d.uv.push(a.uv.getX(j),a.uv.getY(j));d.color.push(a.color.getX(j),a.color.getY(j),a.color.getZ(j))}index.push(map.get(j))}
+      }
+      if(!index.length)continue
+      const g=new T.BufferGeometry();for(const k in d)g.setAttribute(k,new T.Float32BufferAttribute(d[k],k==='uv'?2:3));g.setIndex(index)
+      parts.push({g,id,material:mesh.material,cast:mesh.castShadow,order:mesh.renderOrder,depth:mesh.customDepthMaterial})
+    }
+    let lo=9,hi=-9,wide=0;for(const q of parts){q.g.computeBoundingBox();const b=q.g.boundingBox;lo=Math.min(lo,b.min.x);hi=Math.max(hi,b.max.x);wide=Math.max(wide,b.max.z,-b.min.z)}
+    for(const q of parts){
+      q.g.translate(-(lo+hi)/2,0,0)
+      if(/_(coat|faded_roof)$/.test(q.id)){                               // bare shell for the paint shop: the baked colour leaves only its light and shade
+        const c=q.g.attributes.color,P=q.g.attributes.position,bare=new Float32Array(c.array.length);for(let i=0;i<c.count;i++)bare.fill(.72+.28*Math.min(1,Math.max(0,(P.getY(i)-.15)/.6)),3*i,3*i+3)
+        q.bare=new T.BufferGeometry();for(const n of ['position','normal','uv'])q.bare.setAttribute(n,q.g.attributes[n]);q.bare.setAttribute('color',new T.BufferAttribute(bare,3));q.bare.setIndex(q.g.index)
       }
     }
-    if(!index.length)continue
-    const g=new T.BufferGeometry();for(const k in data)g.setAttribute(k,new T.Float32BufferAttribute(data[k],k==='uv'?2:3));g.setIndex(index)
-    const copy=new T.Mesh(g,mesh.material);copy.name='Jalan Jiran 3 east / '+id;copy.castShadow=mesh.castShadow;copy.receiveShadow=true;copy.renderOrder=mesh.renderOrder
-    if(mesh.customDepthMaterial)copy.customDepthMaterial=mesh.customDepthMaterial
-    prepareStreet(copy);s.add(copy)
+    kit[name]={parts,half:(hi-lo)/2,wide,axle}
   }
+  return kit
+})()
+const coats=new Map(),patchPaint=new T.MeshBasicMaterial({map:tex.shade,transparent:true,vertexColors:true,color:0x060709,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3})
+function coated(m,id,paint){                                             // the same paint shop, another colour
+  if(!paint||!/_(coat|faded_roof)$/.test(id))return m
+  const key=id+paint.join();let c=coats.get(key);if(c)return c
+  c=m.clone();c.onBeforeCompile=m.onBeforeCompile;c.customProgramCacheKey=m.customProgramCacheKey;c.envMap=m.envMap;c.envMapIntensity=m.envMapIntensity
+  c.roughness=Math.max(.34,m.roughness);c.metalness=Math.min(.18,m.metalness);c.color.setRGB(...paint);coats.set(key,c);return c
 }
-copyCar('Vios',[4.2,6.6,6.6,11.3],{x:64.35,z:38.6,yaw:0})
-copyCar('W124',[9.3,11.5,11.5,16.4],{x:64.55,z:48.2,yaw:0},[.30,.32,.34])
-copyCar('Iswara',[73.6,1.2,78.0,3.5],{x:64.45,z:25.2,yaw:Math.PI/2})
-copyCar('Iswara',[73.6,1.2,78.0,3.5],{x:69.3,z:33.95,yaw:0},[.03,.03,.035])
-copyCar('Camry',[66.9,1.5,71.9,3.8],{x:86.5,z:33.95,yaw:0},[.30,.33,.36])
-copyCar('Vios',[97.4,1.2,101.7,3.5],{x:93.4,z:30.05,yaw:Math.PI})
-copyCar('Vios',[97.4,1.2,101.7,3.5],{x:106.5,z:33.95,yaw:0},[.12,.16,.30])
-
+// yaw in degrees: 0 along the road, heading west. inside = [u0,u1] stands on the porch floor of that plot
+function parkCopy(model,x,z,deg,paint=null,floor=null){
+  const yaw=deg*Math.PI/180,own={Corolla:/^Toyota Corolla SEG/,Hiace:/^Toyota Hiace/,Saga:/^Proton Saga/}[model],kit=carKit[model];let car,half=2.15,wide=.85,axle=1.2
+  if(own){const o=s.children.find(q=>own.test(q.name));if(!o)return;car=o.clone(true);half=model==='Hiace'?2.34:2.12
+    if(paint)car.traverse(q=>{if(q.isMesh&&/_coat$/.test(q.name))q.material=coated(q.material,q.name,paint)})}
+  else{if(!kit?.parts.length)return;({half,wide,axle}=kit);car=new T.Group()
+    for(const q of kit.parts){const m=new T.Mesh(paint&&q.bare||q.g,coated(q.material,q.id,paint));m.name='Parked / '+q.id;m.castShadow=q.cast;m.receiveShadow=true;m.renderOrder=q.order;if(q.depth)m.customDepthMaterial=q.depth;car.add(m)}
+    if(!kit.patch){                                                       // the soft shade under the body and at the tyres, in one piece
+      const pos=[],uv=[],col=[],ix=[];for(const [w,l,a,b,c] of [[wide*2+.86,half*2+.7,.62,0,0],[wide*2+.04,half*2-.2,.72,0,0],...[1,-1].flatMap(i=>[1,-1].map(j=>[.52,.62,.8,j*(wide-.11),i*axle]))]){const n=pos.length/3;for(const [u,v] of [[0,0],[1,0],[1,1],[0,1]]){pos.push(c+(u-.5)*l,.018,b+(.5-v)*w);uv.push(u,v);col.push(1,1,1,a)}ix.push(n,n+1,n+2,n,n+2,n+3)}
+      const g=kit.patch=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setAttribute('color',new T.Float32BufferAttribute(col,4));g.setIndex(ix)}
+    const p=new T.Mesh(kit.patch,patchPaint);p.renderOrder=1;car.add(p)}
+  car.name='Parked '+model;car.userData.parked=true
+  const f=V3(Math.cos(yaw),0,-Math.sin(yaw)),r_=V3(Math.sin(yaw),0,Math.cos(yaw)),at=(a,b)=>floor??raised(x+f.x*a+r_.x*b,-(z+f.z*a+r_.z*b)),t=wide-.14
+  const A=at(axle,t),B=at(axle,-t),C=at(-axle,t),D=at(-axle,-t),front=f.clone().multiplyScalar(2*axle).setY((A+B-C-D)/2).normalize(),side=r_.clone().multiplyScalar(2*t).setY((A+C-B-D)/2),up=side.cross(front).normalize(),right=front.clone().cross(up).normalize()
+  car.matrixAutoUpdate=true;car.position.set(x,(A+B+C+D)/4+(own?.002:0),z);car.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(front,up,right))
+  s.add(car);car.updateMatrixWorld(true);car.traverse(o=>{o.matrixAutoUpdate=false})
+  blocks.push([x,z,Math.cos(yaw),Math.sin(yaw),half+.02,wide+.14])
+}
+const DARKGREY=[.055,.06,.065],BLACK=[.012,.013,.015],MAROON_=[.16,.012,.018],NAVY=[.018,.03,.085],TEAL=[.05,.16,.16],GOLD=[.42,.36,.25],PEARL=[.62,.62,.60],BRICK=[.36,.03,.02],SKY=[.20,.32,.46],SILVER=[.42,.44,.46]
+function parkWest(){for(const c of west.cars||[])parkCopy(...c)}
+// ==================================================================
+// SETTING THE OLD STREET ON THE HILL. Long pieces are divided, what has been rebuilt is cut away, the rest moves up with the ground.
+// ==================================================================
+function reshape(){
+  const SITE=new Set(['Street','EastRoad','Surroundings','Cars','Back alley 1374'])
+  // [names, x, X, z, Z, only above this height]
+  const gone=[[SITE,36.28,200,-23.4,-3.2],[SITE,56.5,200,-60,-23.4],[SITE,23.95,36.28,-9,5,5.2],[SITE,36.28,200,-3.35,3.35],[SITE,63.72,200,3.2,19.99],[SITE,34.2,57.1,3.2,6.6],[SITE,41.7,57.1,6.6,40.03],[SITE,34,200,3,45,5.2],[new Set(['Back lane']),41.69,57.2,4,40.03],[new Set(['Cars']),34,200,-60,60]]
+  const V=['position','normal','uv','color']
+  for(const mesh of [...s.children]){
+    const g=mesh.geometry
+    if(!mesh.isMesh||mesh.isInstancedMesh||mesh.userData.west||!g?.index||mesh.material.isMeshBasicMaterial&&!mesh.streetBounds)continue
+    const old=g.attributes.position;let hi=-1e9;for(let i=0;i<old.count;i++){const x=old.getX(i);if(x>hi)hi=x}
+    if(hi+mesh.position.x<=22)continue
+    const key=mesh.userData.key||mesh.name.split(' / ')[0]
+    if(!mesh.streetBounds){if(mesh.position.x>22)mesh.position.y+=rise(mesh.position.x,mesh.position.z),mesh.updateMatrixWorld(true);continue}
+    const names=V.filter(n=>g.attributes[n]),size=names.map(n=>g.attributes[n].itemSize),off=[0];for(const n of size)off.push(off.at(-1)+n)
+    const W=off.at(-1),data=[],n0=old.count,src=names.map(n=>g.attributes[n])
+    const at=i=>i*W,num=new Map();let count=0
+    const take=i=>{let j=num.get(i);if(j===undefined){num.set(i,j=count++);for(let q=0;q<names.length;q++)for(let k=0;k<size[q];k++)data.push(src[q].array[i*size[q]+k])}return j}
+    const mix=(a,b,t)=>{const A=at(a),B=at(b);for(let k=0;k<W;k++)data.push(data[A+k]+(data[B+k]-data[A+k])*t);return count++}
+    const X=i=>data[at(i)],Y=i=>data[at(i)+1],Z=i=>data[at(i)+2]
+    let tris=[];const ix=g.index.array;for(let i=0;i<ix.length;i+=3)tris.push(take(ix[i]),take(ix[i+1]),take(ix[i+2]))
+    // cut away
+    for(const [who,x,x1,z,z1,top] of gone){
+      if(!who.has(key)||hi<x)continue
+      const left=[]
+      for(let i=0;i<tris.length;i+=3){
+        const t=[tris[i],tris[i+1],tris[i+2]],xs=t.map(X),zs=t.map(Z),a=Math.min(...xs),b=Math.max(...xs),c=Math.min(...zs),d=Math.max(...zs)
+        if(b<=x+1e-4||a>=x1-1e-4||d<=z+1e-4||c>=z1-1e-4||top!==undefined&&Math.min(...t.map(Y))<top){left.push(...t);continue}
+        if(a>=x-1e-4&&b<=x1+1e-4&&c>=z-1e-4&&d<=z1+1e-4)continue
+        let piece=t                                                         // keep what lies beyond each side in turn
+        for(const [get,at_,sign] of [[X,x,-1],[X,x1,1],[Z,z,-1],[Z,z1,1]]){
+          const out=[],in_=[];for(let k=0;k<piece.length;k++){const p=piece[k],q=piece[(k+1)%piece.length],u=(get(p)-at_)*sign,v=(get(q)-at_)*sign;(u>0?out:in_).push(p);if(u>1e-6&&v<-1e-6||u<-1e-6&&v>1e-6){const m=mix(p,q,u/(u-v));out.push(m);in_.push(m)}}
+          for(let k=2;k<out.length;k++)left.push(out[0],out[k-1],out[k])
+          piece=in_;if(piece.length<3)break
+        }
+      }
+      tris=left
+    }
+    // divide what would not follow the ground
+    const mids=new Map(),H=i=>rise(X(i),Z(i)),bent=(a,b)=>{const x=X(a),z=Z(a),u=X(b)-x,w=Z(b)-z;if(Math.abs(u)+Math.abs(w)<.7)return 0;const p=rise(x,z),q=rise(x+u,z+w);let e=0;for(const t of [.25,.5,.75])e=Math.max(e,Math.abs(rise(x+u*t,z+w*t)-p-(q-p)*t));return e>.006?Math.hypot(u,w):0}
+    const half=(a,b)=>{const k=a<b?a*4194304+b:b*4194304+a;let m=mids.get(k);if(m===undefined)mids.set(k,m=mix(a,b,.5));return m},done=[]
+    for(const stack=tris;stack.length;){const c=stack.pop(),b=stack.pop(),a=stack.pop(),p=bent(a,b),q=bent(b,c),r_=bent(c,a);if(!p&&!q&&!r_)done.push(a,b,c);else if(p>=q&&p>=r_){const m=half(a,b);stack.push(a,m,c,m,b,c)}else if(q>=r_){const m=half(b,c);stack.push(a,b,m,a,m,c)}else{const m=half(c,a);stack.push(a,b,m,m,b,c)}}
+    // move up. The houses of 23 to 36 m stand level on their plots, only their feet follow the slope
+    const flat=(x,z)=>z<-23.4&&x>-18.55&&x<56.6?-18.55+7.51*(Math.floor((x+18.55)/7.51)+.5):z<-5.62&&z>-23.4&&x>23.1&&x<36.3?(x<29.7?26.4:33):null
+    for(let i=0;i<count;i++){const k=at(i),x=data[k],y=data[k+1],z=data[k+2],h=rise(x,z),m=flat(x,z);let dy=h;if(m!==null){const t=Math.min(1,Math.max(0,(y-.02)/.26));dy=h+(rise(m,z)-h)*t}data[k+1]=y+dy}
+    const fresh=new T.BufferGeometry()
+    for(let q=0;q<names.length;q++){const a=new Float32Array(count*size[q]);for(let i=0;i<count;i++)for(let k=0;k<size[q];k++)a[i*size[q]+k]=data[i*W+off[q]+k];fresh.setAttribute(names[q],new T.BufferAttribute(a,size[q]))}
+    fresh.setIndex(new T.BufferAttribute(new Uint32Array(done),1));mesh.geometry=fresh;if(done.length)prepareStreet(mesh);else s.remove(mesh)
+  }
+  for(const w of [...night.win,...night.east.win])w[1]+=rise(w[0],w[2])
+  for(const p of kitchenLights)p[1]+=rise(p[0],p[2])
+  for(const p of sideLamps)p[1]+=rise(p[0],34.98)
+  night.win=night.win.filter(([x,y,z])=>!(x>36.3&&z<-3&&z>-23.3||x>56.5&&z<-23||x>63&&z<19.99||x>41.7&&z>3&&z<40))
+  night.east.win=night.east.win.filter(([x,y,z])=>!(x>63.7&&z<19.99)).concat(westWin)
+}
+reshape()
 
 // Approximate the contact occlusion of the offline renders along the sloped driveways.
 function shade(x,y,z,w,l,yaw,strength,sloped,flat=false){
@@ -6471,7 +6513,7 @@ const now=K[0].map(x=>Array.isArray(x)?[...x]:x)
 function table(e){let i=1;while(i<K.length-1&&K[i][0]<e)i++;const a=K[i-1],b=K[i],t=Math.min(1,Math.max(0,(e-a[0])/(b[0]-a[0])));for(let j=1;j<a.length;j++){if(Array.isArray(a[j]))for(let k=0;k<3;k++)now[j][k]=a[j][k]+(b[j][k]-a[j][k])*t;else now[j]=a[j]+(b[j]-a[j])*t}}
 
 // Street lamps. Sodium, on the poles that stand along each road; Jiran 2 gets the same arm on its own poles.
-const SODIUM=V3(1,.50,.115),street=[[3.74,6.3,-3.32],[-16.24,6.3,-3.32],[3.83,6.3,8.0,1],[23.72,6.3,-3.32],[-26.17,7.7,-2.06],[5.42,6.3,24.79,2],[43.7,6.3,-3.32],[-40.33,8.92,2.06],[5.42,6.3,43.13,2],[-54.49,10.14,-2.06],[-68.65,11.35,2.06],...night.east.lamps,...lowerLamps.map(x=>[x,6.29,57.2]),...sideLamps].map((p,i)=>({at:V3(p[0],p[1],p[2]),arm:p[3],on:19+i*.0085,level:0,color:V3(0,0,0),near:0}))
+const SODIUM=V3(1,.50,.115),street=[[3.74,6.3,-3.32],[-16.24,6.3,-3.32],[3.83,6.3,8.0,1],[23.72,6.3,-3.32],[-26.17,7.7,-2.06],[5.42,6.3,24.79,2],[43.7,6.3,-3.32],[-40.33,8.92,2.06],[5.42,6.3,43.13,2],[-54.49,10.14,-2.06],[-68.65,11.35,2.06],...west.lamps,...lowerLamps.map(x=>[x,6.29,57.2]),...sideLamps].map((p,i)=>({at:V3(p[0],p[1]+(i<11?rise(p[0],p[2]):0),p[2]),arm:p[3],on:19+i*.0085,level:0,color:V3(0,0,0),near:0}))
 street[2].at.set(5.22,6.58,6.44)      // this pole already carries its own lamp head
 const iron=new T.MeshStandardMaterial({color:0x5d615e,roughness:.55,metalness:.5});lit(iron,'arm')
 for(const l of street)if(l.arm&&l!==street[2]){const {x,z}=l.at,X=3.83,curve=new T.CatmullRomCurve3([V3(X,5.55,z),V3(X+.42,6.12,z),V3(x-.55,6.43,z),V3(x-.2,6.44,z)]),pipe=new T.Mesh(new T.TubeGeometry(curve,14,.026,7),iron),head=new T.Mesh(new T.BoxGeometry(.72,.12,.25),iron);head.position.set(x,6.43,z)
@@ -6596,7 +6638,7 @@ const shades=[];s.traverse(o=>{if(o.isMesh&&o.material.isMeshBasicMaterial&&o.ma
 const moonHour=h=>h<12?h+24:h
 // Keep the one directional shadow map centred on the walking area, including the lower road.
 function follow(p){
-  const x=-11+9*Math.max(0,Math.min(8,Math.round((p.x-9)/6)))
+  const x=p.x>61.5?61+9*Math.round((Math.min(p.x,175)-57)/9):-11+9*Math.max(0,Math.min(8,Math.round((p.x-9)/6)))
   const z=7+9*Math.max(0,Math.round((p.z-10)/9))
   if(sunAim.x===x&&sunAim.z===z)return false
   sunAim.set(x,0,z)
@@ -7131,7 +7173,7 @@ function frankRoute(clear, choose = Math.random) {
     wait: 0, watching: 0, distance: 0, passed: false, done: false,
     sidesteps: 0, turn: 0, step
   };
-  const stops = [{x:7.8, z:.55, dog:true}, {x:55.9, z:.55, end:true}];
+  const stops = [{x:7.8, z:.55, dog:true}, {x:214, z:.55, end:true}];
   const dist = (a,b) => Math.hypot(b.x-a.x,b.z-a.z);
   const heading = (a,b) => Math.atan2(b.x-a.x,b.z-a.z);
   let avoid = null;
@@ -7411,7 +7453,7 @@ const bikerPath = (() => {
   const radius = 3.4
   const approach = 13 - (.55 + radius)
   const exit = approach + radius * Math.PI / 2
-  const end = exit + 55.9 - (7.8 + radius)
+  const end = exit + 214 - (7.8 + radius)
   function at(distance) {
     const arc = Math.max(0, Math.min(Math.PI / 2, (distance - approach) / radius))
     const x = 7.8 + radius * (1 - Math.cos(arc)) + Math.max(0, distance - exit)
@@ -9505,7 +9547,7 @@ function safeSpot(x,z){
  return [0,0]
 }
 function adjust(){let t=Math.tan(cam.fov*Math.PI/360);uniforms.fov.value.set(t*cam.aspect,t);cam.updateProjectionMatrix();dirty=true}
-function view(i){bicycle?.leave();redCar?.leave();let [x,y,z,a,b,f]=views[i];current=i;cam.fov=2*Math.atan(Math.tan(f*Math.PI/360)*Math.max(1,1.77778/Math.max(.95,cam.aspect)))*180/Math.PI;[x,z]=safeSpot(x,z);cam.position.set(x,y,z);yaw=a;if(typeof document!=='undefined')document.getElementById('outside').hidden=i!==11;pitch=b;adjust()}
+function view(i){bicycle?.leave();redCar?.leave();let [x,y,z,a,b,f]=views[i];current=i;cam.fov=2*Math.atan(Math.tan(f*Math.PI/360)*Math.max(1,1.77778/Math.max(.95,cam.aspect)))*180/Math.PI;[x,z]=safeSpot(x,z);y+=rise(x,z);cam.position.set(x,y,z);yaw=a;if(typeof document!=='undefined')document.getElementById('outside').hidden=i!==11;pitch=b;adjust()}
 // Eco targets a 30 Hz walking cadence and avoids rendering the whole
 // display at Retina density. Full uses the original desktop settings.
 const quality = document.getElementById('quality')
@@ -9605,6 +9647,7 @@ canvas.onpointermove=e=>{if(joystick&&e.pointerId===joystick[0]){joystick[3]=(e.
 if(drag&&drag[0]===e.pointerId){yaw-=(e.clientX-drag[1])*.004;pitch=Math.max(-1.45,Math.min(1.45,pitch-(e.clientY-drag[2])*.004));drag[1]=e.clientX;drag[2]=e.clientY;dirty=true}}
 canvas.onlostpointercapture=e=>{if(joystick?.[0]===e.pointerId)joystick=null;if(drag?.[0]===e.pointerId)drag=null}
 // the roads and drives themselves, drawn by hand
+const WEST_END=168.6          // the walker stops here, just before Jalan Jiran 4
 function paved(x,z){
  const y=-z,lane=x> -19.405&&x< -16.872&&y< -LANE_GATE-.36
  const drive=Math.abs(x+1.04)<1.76||Math.abs(x+5.28)<1.609||Math.abs(x+14.24)<1.777||Math.abs(x-7.668)<1.566||Math.abs(x-13.056)<.94
@@ -9614,18 +9657,22 @@ function paved(x,z){
  const alley=x>backLane.right+.40&&x<backLane.left-.40&&z<backLane.cross
  const rear=x> -20.02&&x<63.28&&z>backLane.end+.34&&z<57.42
  const third=Math.abs(x-backLane.jiran3)<2.88&&z> -3.15&&z<57.42
- const corner=x>=56.4&&x<backLane.jiran3&&Math.abs(z)<3.15
+ if(x>34.2)return third||rear||x<WEST_END&&Math.abs(z)<3.18
  if((x<=-19.88&&!rear)||(!lane&&y>=(drive?5.316:4.842)))return false
- if(x>=56.4&&!corner&&!third&&!rear)return false
  return !(z>=4.07&&!branch&&!passage&&!alley&&!rear&&!third)
 }
 function raised(x,y){
  const z=-y
- if(land&&z>-5.75&&!paved(x,z)){const h=land.height(x,z);if(h!==null)return h}
+ if(land&&(z>-5.75||x>36.3)&&!paved(x,z)){const h=land.height(x,z);if(h!==null)return h}        // the map already stands on the hill
+ return level(x,y)+rise(x,z)
+}
+function level(x,y){
+ const z=-y
  if(z>backLane.street&&z<backLane.end&&x>backLane.right&&x<backLane.left)return laneSurface(x,z)
  if(x<4.4&&z>=backLane.end)return hillHeight(x)
  if(x< -16.6&&z>32.31)return passageHeight(z)
  if(z>=backLane.end||z>backLane.street&&x>57)return .012
+ if(x>34.2)return 0
  if(y< -3.3 && (Math.abs(x-7.8)<3.4 || Math.abs(x+18.48)<1.835))return .017
  if(Math.abs(x-roadBump.x)<roadBump.half&&Math.abs(z)<roadBump.wide)return hump(x,z)
  if(x>-19.52&&x< -16.76)return Math.min(.105,Math.max(0,.056+(y-4.452)*.043))
@@ -9647,7 +9694,7 @@ function clear(x,z,bare=false){
  const road=paved(x,z),off=land?land.room(x,z):0
  if(!road&&off<(bare===true?.05:.26))return false
  if(bare===true)return true
- if(blocks.some(([a,b,u,v,w,d])=>Math.abs((x-a)*u-(z-b)*v)<w&&Math.abs((x-a)*v+(z-b)*u)<d))return false
+ if(blocks.some(([a,b,u,v,w,d])=>Math.abs(x-a)<3.6&&Math.abs(z-b)<3.6&&Math.abs((x-a)*u-(z-b)*v)<w&&Math.abs((x-a)*v+(z-b)*u)<d))return false
  if(off>=.26)return true
  return ![[-9.91,4.68],[-9.11,3.92],[3.223,3.81],[5.179,3.571],[16.065,3.86],[4.38,4.422],[5.969,5.027],[14.72,4.46],[19.7,5.02],[3.74,4.85],[-16.24,4.85],[23.72,4.85],[3.13,4.24],[-3.61,4.51],[-13.18,-4.5],[3.611,-4.546],[12.23,-4.676],[4.013,-4.283],[3.205,-4.81],[11.76,-4.77],[12.7,-4.582],[43.72,4.85],[24.35,3.71],[28.75,3.66],[16.95,4.2],[17.4,3.96],[23.7,4.66],[29.15,4.61],[29.75,4.4],[45.2,4.71],[44.1,4.41],[45.95,4.6],[56.6,4.5]].some(([a,b])=>Math.hypot(x-a,y-b)<.543)
 }
@@ -9700,7 +9747,7 @@ if(f||d){dist+=v*Math.hypot(f,d);if(current>=0){cam.fov=58;adjust();current=-1}l
 for(let [code,remaining] of held){if(remaining<=dt)held.delete(code);else held.set(code,remaining-dt)}
 const you=redCar?.who?.()||p;if(dirty||spin)dirty=true;if(giuZai.tick(dt,you))dirty=true;if(bulldog1403?.tick(dt,you))dirty=true;if(day.tick(dt,dirty,p))dirty=true;if(lunch?.tick(day.hour,frankDt,you))dirty=true;if(biker?.tick(frankDt,you))dirty=true;if(guard?.tick(frankDt,you))dirty=true;if(dirty){cam.rotation.set(pitch,yaw,0,'YXZ');bicycle?.show();redCar?.show();sky.position.copy(cam.position);giuZai.show();bulldog1403?.show();lunch?.show();biker?.show();guard?.show();frankShadow();redCar?.mirror();r.setRenderTarget(target);r.render(s,cam);bloom.run();r.setRenderTarget(null);r.render(post,ortho);if(photo){let a=document.createElement('a');a.download='Jiran6-'+Date.now()+'.jpg';a.href=r.domElement.toDataURL('image/jpeg',.96);a.click();photo=false}dirty=false}
 queueFrame()}
-prepareDetail();day.resetClock();day.all(cam.position);frame(0);rehearse();loading.hidden=true;hud.hidden=false;pad.hidden=false;day.panel.hidden=false;focusGame();timer=setTimeout(()=>display(0),5900)
+parkWest();prepareDetail();day.resetClock();day.all(cam.position);frame(0);rehearse();loading.hidden=true;hud.hidden=false;pad.hidden=false;day.panel.hidden=false;focusGame();timer=setTimeout(()=>display(0),5900)
 }
 play().catch(err=>{document.getElementById('load').textContent=err.message;console.error(err)})
 
