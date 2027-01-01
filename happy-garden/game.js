@@ -9280,7 +9280,7 @@ async function createGuard({T,scene,loader,bytes,day,clear,shade,light,hidden,ca
   }
   const ambient=shadow(.95,.84,.5);
   const soles=['l','r'].map(side=>({bone:body.getObjectByName('foot_'+side),patch:shadow(.21,.47,.84)}));
-  // ---------------------------------------------------------------- talking: X. Always hello, then one of two questions, then the two refusals
+  // ---------------------------------------------------------------- talking: each X is one line. Always hello, then one of two questions, then the two refusals. Leave, and it starts from hello again
   // The clips are cut to the speech. open and round are how far the jaw and the lips go, 40 a second, measured from the sound itself
   const LINES={"hello":{"t":1.06,"on":0.15,"off":0.8,"open":"0000009kmpqxuvwwwyxvtspmkhc8676321000000000","round":"00000004dhgcerzzzzzzzzzzzzzzzzq900000000000"},"ask1":{"t":1.61,"on":0.1,"off":1.42,"open":"00000437pwxxxurpnnommljihggja5213li95qwmb638mlkmooe7kvsnb63110000","round":"00004941akqvzzzzzzzzzzzzzzzq90008oo8121000003dh70257ca30000000000"},"ask2":{"t":1.46,"on":0.08,"off":1.33,"open":"0000lvvuwwwwvuvtqmd77dnuyzzyxwvqh9nuja52asja5etokghgb531100","round":"000005gqurmjgc67ityzzzyxyzzzzzzypefe62011100005hqj501000000"},"no1":{"t":2.92,"on":0.05,"off":2.6,"open":"0089526rvtg97rttrxwkecmtse742ftxthd84210000000000000000000000002qkhjrrnehrrkfrvvrkcamre7329d6kvrd73gmih94211000000000","round":"004630004738jhab849kpql700004dotvvuo800000000000000000000000000248d967de6002459ca9bca510000004gl908f80000000000000000"},"no2":{"t":4.18,"on":0.1,"off":4.0,"open":"00002ownjnvxywnmqvuuuuttsqonga53110000luwwwxxxxwvtsqponmmmg8421pvruxwwmjgqtlb531mvuomuwja52dtuurnloooic8876311000001jfdfplb531ntmh956rvka531etxtpuwtpokfqqkhd94211000000","round":"00000005a500018e60000000000000000000028a656310000002589acb7200000000006b6036300000232000009ona8iuq9004acjvq9000000005hi70000000000000000000245agb307mtk61138ca3000000000"}};
   const read=(str,t)=>{const x=t*40,i=Math.floor(x),f=x-i,g=k=>k<0||k>=str.length?0:parseInt(str[k],36)/35;return g(i)*(1-f)+g(i+1)*f};
@@ -9303,12 +9303,12 @@ async function createGuard({T,scene,loader,bytes,day,clear,shade,light,hidden,ca
   const ready=()=>{const q=day.audio;return !q||day.muted||Object.keys(voices).length===5};
   function start(){
     if(talk.on||!asked)return false;
-    const list=['hello',random()<.5?'ask1':'ask2','no1','no2'];
-    Object.assign(talk,{on:true,list,k:0,t:-1,line:'',wait:.25,said:[]});mind.talking=true;return true;
+    if(talk.k>=talk.list.length){talk.list=['hello',random()<.5?'ask1':'ask2','no1','no2'];talk.k=0;talk.said=[]}
+    Object.assign(talk,{on:true,t:-1,line:'',wait:talk.k?.10:.25,clock:0});mind.talking=true;return true;
   }
-  function end(){if(talk.src){try{talk.src.stop()}catch(e){}talk.src=null}talk.on=false;talk.line='';talk.t=-1;mind.talking=false}
+  function end(){if(talk.src){try{talk.src.stop()}catch(e){}talk.src=null}talk.on=false;talk.line='';talk.t=-1;talk.list=[];talk.k=0;mind.talking=false}
   function speakOn(dt,far){
-    if(!talk.on)return;
+    if(!talk.on){if(talk.list.length&&far>6)end();return}                  // between lines he waits for you; gone means gone
     if(!talk.line){
       if(mind.waving>.25||Math.abs(Math.atan2(Math.sin(mind.want-mind.yaw),Math.cos(mind.want-mind.yaw)))>.6||!ready()&&talk.clock<4){talk.clock+=dt;return}      // finishes the wave and turns to you first
       if((talk.wait-=dt)>0)return;
@@ -9322,8 +9322,7 @@ async function createGuard({T,scene,loader,bytes,day,clear,shade,light,hidden,ca
     place_();
     if(talk.t>=L.off+.12){                                                 // the speech is over, whatever is left of the clip
       talk.k++;talk.src=null;talk.line='';talk.t=-1;
-      // after hello a breath; after the question he waits for an answer; between the refusals hardly a pause
-      talk.wait=[0,.30,1.15,.38][talk.k]??0;if(talk.k>=talk.list.length)end();
+talk.on=false;if(talk.k>=talk.list.length)end();
     }
   }
   // the hand: a small lift of the right forearm, and little beats with the words
@@ -9337,7 +9336,7 @@ async function createGuard({T,scene,loader,bytes,day,clear,shade,light,hidden,ca
     const k=talk.line,L=LINES[k],live=k&&talk.t>=L.on-.12&&talk.t<L.off,t=talk.t;
     const open=k?read(L.open,t+.02):0,rnd=k?read(L.round,t+.02):0,to=(n,v,r)=>{talk[n]+=(v-talk[n])*(1-Math.exp(-dt*r))};
     to('jaw',open*.62,open*.62>talk.jaw?34:24);to('round',rnd*.8,18);
-    const ask=k==='ask1'||k==='ask2',no=k==='no1'||k==='no2',idle=talk.on&&!k&&talk.k>1;
+    const ask=k==='ask1'||k==='ask2',no=k==='no1'||k==='no2',idle=false;
     to('lift',live?(ask?.50:k==='no1'?.74:no?.62:0):idle?.22:0,live?5.2:3.2);to('palm',no?1:ask?-.55:0,5);
     to('beat',live?open:0,9);to('shake',k==='no1'&&live?1:no&&live&&t<1.3?.5:0,5);to('brow',ask?1:k==='hello'?.45:0,6);
     talk.clock_=(talk.clock_||0)+dt;
@@ -9436,9 +9435,10 @@ async function createGuard({T,scene,loader,bytes,day,clear,shade,light,hidden,ca
   talkB.onclick=()=>{start();focusGame()};
   function offer(d){
     const wide=redCar?.mode==='seated'||bicycle?.on;asked=!talk.on&&d<(wide?4.6:3.2)&&Math.abs(Math.atan2(Math.sin(yaw-mind.want),Math.cos(yaw-mind.want)))<(wide?2.2:1.25);
+    const words=talk.list.length?'　Continue':'　Talk to guard';if(talkB.lastChild.textContent!==words)talkB.lastChild.textContent=words;
     const show_=asked&&mode!==-1;if(ask_.hidden===show_)ask_.hidden=!show_;ask_.style.bottom=document.querySelector('.carAsk:not(#guardAsk):not([hidden]):not(.side)')?'74px':'';ask_.classList.toggle('up',mode===1);
   }
-  addEventListener('keydown',e=>{if((e.code==='KeyX'||e.key==='x'||e.key==='X')&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&(asked||talk.on)){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)start()}},true);
+  addEventListener('keydown',e=>{if((e.code==='KeyX'||e.key==='x'||e.key==='X')&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&(asked||talk.on||talk.list.length&&near_<4.6)){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)start()}},true);
   pose(0,new T.Vector3(0,1.7,54));
   return {group,body,tick,show,mind,clips,pose,talk,start,voices,LINES,ask:ask_,mic:()=>mic};
 }
