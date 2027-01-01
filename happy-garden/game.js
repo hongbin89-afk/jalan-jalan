@@ -8787,7 +8787,7 @@ await (async()=>{
    const o=find(n),a=o.geometry,ix=a.index,p=a.attributes.position,list=[];for(let i=0;i<ix.count;i+=3){const z=p.getZ(ix.getX(i))+p.getZ(ix.getX(i+1))+p.getZ(ix.getX(i+2));if(z*m>0)list.push(ix.getX(i),ix.getX(i+1),ix.getX(i+2))}
    const b=new T.BufferGeometry();for(const k in a.attributes)b.setAttribute(k,a.attributes[k]);b.setIndex(list)
    const q=new T.Mesh(b,o.material);q.name=o.name+' back';q.castShadow=q.receiveShadow=true;q.position.set(1.19,-CAR.y0,-.69*m);q.matrixAutoUpdate=false;q.updateMatrix();g.add(q)}
-  g.matrixAutoUpdate=false;model.add(g);hubs.push({w:g,x:-1.19,z:.69*m,front:false})}
+  g.matrixAutoUpdate=false;g.updateMatrix();model.add(g);g.updateMatrixWorld(true);hubs.push({w:g,x:-1.19,z:.69*m,front:false})}
  for(const n of ['body alloy','body rubber'])find(n).visible=false
  for(const q of hubs)q.w.rotation.order='YZX'
  const casters=[];car.traverse(o=>{if(o.isMesh&&o.visible&&o.castShadow){casters.push(o);o.layers.enable(21)}})
