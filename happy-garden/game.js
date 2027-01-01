@@ -6691,6 +6691,10 @@ function* approach(){
  for(let t=8+9*rnd(),k=2.5+3*rnd();t>0&&around();t-=dt){if(Math.abs(wrap(toYou()-M.h))>.5)yield* face(toYou)
   if((k-=dt)<0){k=3.5+4*rnd();if(!(rnd()<.45&&(yield* bark()))){yield* once('Watch');play('Idle')}}yield}
  yield* hold(.8+rnd());M.look=0;yield* day('home')}
+// A car horn: up he gets, looks for it, and tells it off
+function* honked(){
+ M.look=1;yield* up();M.doing='horn';yield* face(toYou);yield* once('Watch');play('Idle');cool=0;if(rnd()<.75)yield* bark()
+ yield* hold(1.5+2*rnd());M.look=0;yield* day(rnd()<.5?'wander':'home')}
 // You walked right up to him: he gets up and gives way
 function* giveWay(){
  M.look=1;yield* up();M.doing='give way';const pick=SPOTS.concat(HOME).filter(q=>Math.hypot(q.x-px,q.y-py)>2.3).sort((a,b)=>Math.hypot(a.x-M.x,a.y-M.y)-Math.hypot(b.x-M.x,b.y-M.y))
@@ -6713,7 +6717,7 @@ function step(d,x,y){
  script.next()}
 let wasJunction=true
 start(rnd()<.62?'rest':'wander')
-return Object.assign(M,{away,step,start,force(q){bag.push(q)},refresh(){moved++;for(let i=0;i<open.length;i++)open[i]=free(gx(i),gy(i))?1:0}})}
+return Object.assign(M,{away,step,start,force(q){bag.push(q)},honk(){if(!locked&&away<16&&M.doing!=='horn'){next=null;M.v=M.w=0;if(!M.down&&M.clip!=='Idle')play('Idle');script=honked()}},refresh(){moved++;for(let i=0;i<open.length;i++)open[i]=free(gx(i),gy(i))?1:0}})}
 // ---- end of his mind
 const solo=new T.Scene();solo.matrixWorldAutoUpdate=false
 function drawAlone(group,ink,lens){group.updateWorldMatrix(true,true);solo.children=[group];solo.overrideMaterial=ink;try{r.render(solo,lens)}finally{solo.children=[]}}
@@ -8253,7 +8257,7 @@ await (async()=>{
  clock()
  model.traverse(o=>{
   if(!o.isMesh)return
-  const [part,id]=o.name.split('_'),lining=part==='cabin'||['vinyl','fabric','carpet'].includes(id)
+  const [part,id]=o.name.split('_'),lining=['cabin','steer','key','tag','gas'].includes(part)||['vinyl','fabric','carpet'].includes(id)
   o.receiveShadow=true;o.castShadow=true
   if(id==='clear'){o.material=pane;o.castShadow=false;o.renderOrder=3}
   else if(id==='clock'){o.material=new T.MeshBasicMaterial({map:clockMap,side:T.DoubleSide});o.castShadow=o.receiveShadow=false}
@@ -8276,32 +8280,39 @@ await (async()=>{
   else gate[4]=gate[5]=-9
   giuZai?.mind?.refresh?.()}
  // ---------------------------------------------------------------- your right arm, borrowed from the cyclist
- const limb=bicycle?.limbs||null,arms=bicycle?.arms||null,armR=limb?.side[1];let armOn=false,armK=0,lefts=[]
+ const limb=bicycle?.limbs||null,arms=bicycle?.arms||null,armR=limb?.side[1];let armOn=false,twoArms=false,armK=0,lefts=[]
  const palm=(fx,fy,fz,ux,uy,uz,out)=>{                                                       // fingers along f, back of the hand towards u: the turn from the resting hand
   X_.set(fx,fy,fz).normalize();Y_.set(ux,uy,uz).addScaledVector(X_,-X_.dot(Y_)).normalize();Z_.crossVectors(X_,Y_);return out.setFromRotationMatrix(M_.makeBasis(X_,Y_,Z_)).multiply(REST)}
  const REST=new T.Quaternion().setFromAxisAngle(V3(0,0,1),.22)
  const grip={at:V3(0,0,0),q:new T.Quaternion(),open:1,back:.10,low:.03}
- function borrow(on){
+ function borrow(on,two=false){
+  if(limb&&armOn&&on&&two!==twoArms){twoArms=two;for(const o of lefts)o.visible=two}
   if(!limb||armOn===on)return
+  twoArms=two
   armOn=on
-  if(on){s.add(arms);arms.traverse(o=>{o.matrixAutoUpdate=true});lefts=[...arms.children.filter(o=>o.name.startsWith('Rider / left')),limb.hour,limb.minute].filter(Boolean);for(const o of lefts)o.visible=false;arms.visible=true}
-  else{for(const o of lefts)o.visible=true;arms.visible=false;arms.position.set(0,0,0);arms.rotation.set(0,0,0);for(const o of armR.morph)o.morphTargetInfluences[0]=o.morphTargetInfluences[1]=0;bicycle.arms.parent!==bicycle.frame&&bicycle.frame.add(arms);arms.traverse(o=>{o.updateMatrix();o.matrixAutoUpdate=false});arms.updateMatrixWorld(true)}}
+  if(on){s.add(arms);arms.traverse(o=>{o.matrixAutoUpdate=true});lefts=[...arms.children.filter(o=>o.name.startsWith('Rider / left')),limb.hour,limb.minute].filter(Boolean);for(const o of lefts)o.visible=two;arms.visible=true}
+  else{for(const o of lefts)o.visible=true;arms.visible=false;arms.position.set(0,0,0);arms.rotation.set(0,0,0);for(const l of limb.side)for(const o of l.morph)o.morphTargetInfluences[0]=o.morphTargetInfluences[1]=0;bicycle.arms.parent!==bicycle.frame&&bicycle.frame.add(arms);arms.traverse(o=>{o.updateMatrix();o.matrixAutoUpdate=false});arms.updateMatrixWorld(true)}}
  // k: 0 hanging, 1 on the grip. facing: where your body points, as a camera yaw. lean: how far the shoulder goes out with the hand
  function reach(p,k,facing,lean=0,tall=1.535){
   if(!limb)return
-  borrow(k>.002);if(!armOn)return
-  const {rest,bones,lu,lf,d0,d1}=armR,b=facing+Math.PI/2;arms.rotation.y=b;arms.position.set(p.x+.06*Math.cos(b),p.y-tall,p.z-.06*Math.sin(b));arms.updateMatrix();arms.matrixWorld.copy(arms.matrix)
-  const e=ease(k);limb.torso.position.copy(limb.waist);limb.torso.quaternion.identity()
+  if(k<=.002){borrow(false);return}
+  pose(p,facing,tall,false);limbTo(armR,grip,k,lean)
+  const l=limb.side[0];l.bones[0].position.copy(l.rest[0]);l.bones[0].quaternion.identity()}
+ function pose(p,facing,tall,two){
+  borrow(true,two);const b=facing+Math.PI/2;arms.rotation.y=b;arms.position.set(p.x+.06*Math.cos(b),p.y-tall,p.z-.06*Math.sin(b));arms.updateMatrix();arms.matrixWorld.copy(arms.matrix)
+  limb.torso.position.copy(limb.waist);limb.torso.quaternion.identity()}
+ function limbTo(sd,grip,k,lean){
+  const {rest,bones,lu,lf,d0,d1,m}=sd,b=arms.rotation.y
+  const e=ease(k)
   const S=A_.copy(rest[0]);W_.copy(grip.at).applyMatrix4(M_.copy(arms.matrix).invert());q1.setFromAxisAngle(V3(0,1,0),-b).multiply(grip.q)
-  B_.set(S.x+.16,S.y-.44,S.z+.03);W_.lerp(B_,1-e);q2.identity().slerp(q1,e)
+  B_.set(S.x+.16,S.y-.44,S.z+.03*m);W_.lerp(B_,1-e);q2.identity().slerp(q1,e)
   D_.subVectors(W_,S);let d=D_.length();D_.divideScalar(d);const far=(lu+lf)*.985;if(d>far){const o=Math.min(d-far,.16+lean);S.addScaledVector(D_,o);d-=o;if(d>far){W_.copy(S).addScaledVector(D_,far);d=far}}
-  const x=(lu*lu+d*d-lf*lf)/(2*d),y=Math.sqrt(Math.max(0,lu*lu-x*x));G_.set(-.25,-.80,.55);G_.addScaledVector(D_,-G_.dot(D_)).normalize();const E=B_.copy(S).addScaledVector(D_,x).addScaledVector(G_,y)
+  const x=(lu*lu+d*d-lf*lf)/(2*d),y=Math.sqrt(Math.max(0,lu*lu-x*x));G_.set(-.25,-.80,.55*m);G_.addScaledVector(D_,-G_.dot(D_)).normalize();const E=B_.copy(S).addScaledVector(D_,x).addScaledVector(G_,y)
   bones[0].position.copy(S);bones[0].quaternion.setFromUnitVectors(d0,X_.subVectors(E,S).normalize())
   // the forearm takes half of the turn of the hand
   const f=X_.subVectors(W_,E).normalize();q3.setFromUnitVectors(d1,f);const half=q1.copy(q3).invert().premultiply(q2);let w=2*Math.atan2(half.x*f.x+half.y*f.y+half.z*f.z,half.w);w=wrap(w)
   bones[1].position.copy(E);bones[1].quaternion.setFromAxisAngle(f,w*.5).multiply(q3);bones[2].position.copy(W_);bones[2].quaternion.copy(q2)
-  const l=limb.side[0];l.bones[0].position.copy(l.rest[0]);l.bones[0].quaternion.identity()
-  for(const o of armR.morph){o.morphTargetInfluences[0]=0;o.morphTargetInfluences[1]=1-(1-grip.open)*e}}
+  for(const o of sd.morph){o.morphTargetInfluences[0]=0;o.morphTargetInfluences[1]=1-(1-grip.open)*e}}
  // under the flap of the handle, palm up; round the back edge of the door; on the arm rest inside
  const inward=(a,out)=>{hung(0,-.76,1,G_,a);hung(0,.24,1,out,a);return out.sub(G_)}
  function onHandle(){const n=inward(C.angle,D_);palm(n.x,.42,n.z,n.x*.42,-1,n.z*.42,grip.q);hung(-.112,-.842-.018*C.lift,.728+.004*C.lift,grip.at).addScaledVector(n,-.082);grip.open=.40}
@@ -8311,12 +8322,12 @@ await (async()=>{
  const CATCH=[.10,.70]
  // ---------------------------------------------------------------- sounds, made on the spot
  let hiss=null,veil=null
- function hear(list){
+ function hear(list,to){
   const q=day.audio;if(!q||day.muted)return
   const {c,out}=q,now=c.currentTime+.005
   if(!hiss){hiss=c.createBuffer(1,c.sampleRate,c.sampleRate);const d=hiss.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
   for(const [at_,kind,f,len,vol,f2,Q] of list){
-   const t=now+at_,g=c.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+Math.min(.004,len*.2));g.gain.exponentialRampToValueAtTime(.0004,t+len);g.connect(out);let o
+   const t=now+at_,g=c.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+Math.min(.004,len*.2));g.gain.exponentialRampToValueAtTime(.0004,t+len);g.connect(to||out);let o
    if(kind==='n'){o=c.createBufferSource();o.buffer=hiss;const w=c.createBiquadFilter();w.type=Q?'bandpass':'lowpass';w.frequency.setValueAtTime(f,t);if(f2)w.frequency.exponentialRampToValueAtTime(f2,t+len);w.Q.value=Q||.7;o.connect(w).connect(g);o.start(t,Math.random()*.5)}
    else{o=c.createOscillator();o.type=kind;o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+len);o.connect(g);o.start(t)}
    o.stop(t+len+.02)}}
@@ -8443,7 +8454,7 @@ await (async()=>{
  let glow=0,glowTo=0
  function domeOn(on){glowTo=on?1:0;at(-.30,0,1.27,G_);dome.value.set(G_.x,G_.y,G_.z,dome.value.w)}
  // ---------------------------------------------------------------- the prompt. Same look as the one for the bicycle
- const css=document.createElement('style');css.textContent='.carAsk{position:absolute;z-index:2;left:50%;bottom:24px;transform:translateX(-50%);display:flex;gap:7px;transition:opacity .4s}.carAsk button{background:#111614b8;border:1px solid #ffffff48;border-radius:6px;padding:9px 14px;margin:0;font-size:12px;white-space:nowrap}.carAsk button:hover{background:#614d35}.carAsk.up{bottom:158px}.carAsk.side,.carAsk.side.up{left:auto;right:20px;transform:none;bottom:48px}#carHint{position:absolute;z-index:2;left:50%;top:22px;transform:translateX(-50%);font-size:12px;color:#fffd;background:#131512a0;border-radius:6px;padding:7px 12px;white-space:nowrap;pointer-events:none;transition:opacity .8s}@media(max-width:720px){.carAsk,.carAsk.up,.carAsk.side,.carAsk.side.up{bottom:50px;left:152px;right:auto;transform:none;gap:5px}.carAsk button{padding:9px 11px}#carHint{top:16px;white-space:normal;width:88vw;text-align:center}}@media(max-height:490px){.carAsk,.carAsk.up,.carAsk.side,.carAsk.side.up{left:50%;right:auto;transform:translateX(-50%);bottom:12px}}'
+ const css=document.createElement('style');css.textContent='.carAsk{position:absolute;z-index:2;left:50%;bottom:24px;transform:translateX(-50%);display:flex;gap:7px;transition:opacity .4s}.carAsk button{background:#111614b8;border:1px solid #ffffff48;border-radius:6px;padding:9px 14px;margin:0;font-size:12px;white-space:nowrap}.carAsk.side{flex-wrap:wrap;justify-content:flex-end;width:318px}#carHorn{touch-action:none;user-select:none;-webkit-user-select:none}#carRadio{flex:1 0 100%;box-sizing:border-box;background:#111614b8;border:1px solid #ffffff48;border-radius:6px;padding:8px 12px 7px;font-size:12px;color:#fff}#carRadio div{display:flex;justify-content:space-between;margin-bottom:4px}#carRadio b{font:600 12px/1.3 Inter,system-ui,sans-serif;letter-spacing:0;text-shadow:none;color:#8df0be}#carRadio input{display:block;width:100%;height:22px;margin:0;accent-color:#8df0be;cursor:pointer;touch-action:none}.carAsk button:hover{background:#614d35}.carAsk.up{bottom:158px}.carAsk.side,.carAsk.side.up{left:auto;right:20px;transform:none;bottom:48px}#carHint{position:absolute;z-index:2;left:50%;top:22px;transform:translateX(-50%);font-size:12px;color:#fffd;background:#131512a0;border-radius:6px;padding:7px 12px;white-space:nowrap;pointer-events:none;transition:opacity .8s}@media(max-width:720px){.carAsk,.carAsk.up,.carAsk.side,.carAsk.side.up{bottom:50px;left:152px;right:auto;transform:none;gap:5px}.carAsk button{padding:9px 11px}.carAsk.side{width:auto;left:10px;right:10px;top:58px;bottom:auto;justify-content:flex-start}.carAsk.side.up{width:auto;left:10px;right:10px;top:auto;bottom:214px;justify-content:flex-start}#carHint{top:16px;white-space:normal;width:88vw;text-align:center}}@media(max-height:490px){.carAsk,.carAsk.up,.carAsk.side,.carAsk.side.up{left:50%;right:auto;transform:translateX(-50%);bottom:12px}}'
  document.head.append(css)
  const ask=document.createElement('div'),yes=document.createElement('button'),shutB=document.createElement('button'),hint=document.createElement('div');ask.className='carAsk';ask.hidden=true;hint.id='carHint';hint.hidden=true;yes.id='carDoor';shutB.id='carShut';yes.innerHTML='<kbd>Y</kbd><span></span>';shutB.innerHTML='<kbd>I</kbd><span>　Close door</span>';ask.append(yes,shutB);document.body.append(ask,hint)
  let said='',hintFor=0,sat=0
@@ -8451,14 +8462,14 @@ await (async()=>{
  function welcome(){if(++sat<=2)say(phone?'Drag to look around':'Drag, or use the arrow keys, to look around',5)}
  let can=0                                                                                 // 1 open, 2 get in, 3 get out, 4 only shut
  function prompt_(){
-  const code=mode===-1?0:can,now=code+(mode===1?'u':'');if(now===said)return;said=now
-  ask.hidden=!code;yes.hidden=code===4;yes.lastChild.textContent='　'+['','Open door','Get in','Get out',''][code];shutB.hidden=!(code===2||code===4);ask.classList.toggle('up',mode===1);ask.classList.toggle('side',code===3)}
+  const code=mode===-1?0:can,now=code+(mode===1?'u':'')+(E.on?'e':'');if(now===said)return;said=now
+  ask.hidden=!code;yes.hidden=code===4;yes.lastChild.textContent='　'+['','Open door','Get in','Get out',''][code];shutB.hidden=!(code===2||code===4);ask.classList.toggle('up',mode===1);ask.classList.toggle('side',code===3);if(!dial_.parentNode)ask.append(engB,hornB,dial_);engB.hidden=hornB.hidden=code!==3;dial_.style.display=code===3?'':'none';engB.lastChild.textContent=E.on?'　Stop engine':'　Start car'}
  function act(second){
   if(script||!can)return false
   if(second){if(can!==2&&can!==4)return false;const no=blockedShut();if(no){say(no);return true}script=closing()}
   else if(can===1){const no=inTheWay();if(no){say(no);return true}script=opening()}
   else if(can===2){const no=spotTaken();if(no){say(no);return true}script=entering()}
-  else if(can===3){const no=inTheWay()||spotTaken();if(no){say(no);return true}script=leaving()}
+  else if(can===3){const no=inTheWay()||spotTaken();if(no){say(no);return true}horn(false);script=E.on?function*(){yield* stopping(true);yield* leaving()}():leaving()}
   else return false
   can=0;prompt_();stop();return true}
  const blockedShut=()=>{const g=giuZai?.mind;if(!g)return '';inCar(A_.set(g.x,0,-g.y),B_);const u=B_.x-HINGE[0],v=B_.y-HINGE[1];return Math.hypot(u,v)<1.45&&v<.05&&Math.atan2(-v,-u)>-.1&&Math.atan2(-v,-u)<WIDE+.3?'GiuZai is in the way of the door':''}
@@ -8467,6 +8478,207 @@ await (async()=>{
   if(e.metaKey||e.ctrlKey||e.altKey||e.repeat||bicycle?.on||bicycle?.beside_)return
   const k=e.key.toLowerCase();if(e.code==='KeyY'||k==='y'){if(act(false)){e.preventDefault();focusGame()}}
   else if(e.code==='KeyI'||k==='i'){if(act(true)){e.preventDefault();focusGame()}}},true)
+ // ================================================================ sitting in it: the key, the engine, the wheel, the horn and the radio
+ const steerN=node('steer'),keyN=node('key'),tagN=node('tag'),gasN=node('gas'),rims=[node('wheelL'),node('wheelR')],lockAt=keyN.position.clone(),ringAt=tagN.position.clone()
+ const spin=new T.Vector3(-Math.cos(.4538),Math.sin(.4538),0),settle_=n=>{n.updateMatrix();n.updateMatrixWorld(true)}
+ const E={key:'seat',on:false,power:false,rpm:0,gas:0,steer:0,twist:0,temp:.04,fuel:0,horn:false,starter:0,station:0}
+ const UPS=[.4384,0,.8988],AXS=[-.8988,0,.4384],HUB=[.262,-.365,.792]
+ const way_=(x,y,z,out)=>{at(0,0,0,G_);return at(x,y,z,out).sub(G_)}
+ // ---- the key: on the passenger seat, in a hand, or in the lock
+ const bed=V3(.05,.4775,-.29),lie=.7
+ function keyPlace(pos,k,held){                                    // k: 0 lying flat, 1 upright as in the lock
+  q1.setFromAxisAngle(Y_.set(0,1,0),lie);q2.setFromAxisAngle(X_.set(1,0,0),Math.PI/2);keyN.quaternion.copy(q1).multiply(q2).slerp(q3.identity(),k)
+  if(k>=1)keyN.quaternion.setFromAxisAngle(X_.set(1,0,0),E.twist)
+  keyN.position.copy(pos);tagN.position.set(-.048,-.012*k,0);if(k<1)tagN.position.set(-.048,0,0).applyAxisAngle(Y_.set(0,1,0),lie*(1-k)).add(Z_.set(0,-.012*k,0));tagN.position.add(pos)
+  q2.setFromAxisAngle(Z_.set(0,0,1),-Math.PI/2);tagN.quaternion.copy(q1).multiply(q2).slerp(q3.identity(),k);if(held)tagN.quaternion.multiply(q2.setFromAxisAngle(X_.set(1,0,0),.25*Math.sin(held*9)*Math.exp(-held*1.6)))
+  settle_(keyN);settle_(tagN)}
+ const keyHome=()=>E.key==='lock'?keyPlace(lockAt,1):keyPlace(bed,0)
+ // ---- both hands. gL and gR are where they should be
+ const gL={at:V3(0,0,0),q:new T.Quaternion(),open:0},gR={at:V3(0,0,0),q:new T.Quaternion(),open:0},from_={at:V3(0,0,0),q:new T.Quaternion(),open:0},seatAt=V3(0,0,0)
+ let kL=0,kR=0,press_=0,fromR=1
+ function onRim(g,left){
+  const hold=1.25*Math.tanh(E.steer/1.25),a=(left?.10:Math.PI-.10)-hold,c=Math.cos(a),q=Math.sin(a),rx=UPS[0]*q,ry=c,rz=UPS[2]*q
+  way_(-AXS[0]*.93+rx*.22,ry*.22,-AXS[2]*.93+rz*.22,D_);way_(rx*.90+AXS[0]*.34,ry*.90,rz*.90+AXS[2]*.34,B_);palm(D_.x,D_.y,D_.z,B_.x,B_.y,B_.z,g.q)
+  at(HUB[0]+rx*.190,HUB[1]+ry*.190,HUB[2]+rz*.190,g.at).addScaledVector(X_,-.100).addScaledVector(Y_,.016);g.open=0}
+ function onHub(g){
+  way_(UPS[0]*.75-AXS[0]*.30,.58,UPS[2]*.75-AXS[2]*.30,D_);way_(AXS[0],0,AXS[2],B_);palm(D_.x,D_.y,D_.z,B_.x,B_.y,B_.z,g.q)
+  at(HUB[0]+AXS[0]*.022,HUB[1]-.005,HUB[2]+AXS[2]*.022,g.at).addScaledVector(X_,-.070).addScaledVector(Y_,.038-.010*press_);g.open=.9}
+ function pinch(g,x,y,z,fx,fy,fz,ux,uy,uz,open){way_(fx,fy,fz,D_);way_(ux,uy,uz,B_);palm(D_.x,D_.y,D_.z,B_.x,B_.y,B_.z,g.q);at(x,y,z,g.at).addScaledVector(X_,-.128).addScaledVector(Y_,.030);g.open=open}
+ const onKey=g=>{const w=E.twist;pinch(g,.352,-.478,.664,.96,.10,-.20,.10,-.55*Math.cos(w)+.8*Math.sin(w),.80*Math.cos(w)+.55*Math.sin(w),.25)}
+ const mix=(g,a,k)=>{g.at.lerp(a.at,1-k);g.q.slerp(a.q,1-k);g.open+=(a.open-g.open)*(1-k)}, keep=(a,g)=>{a.at.copy(g.at);a.q.copy(g.q);a.open=g.open}
+ function arms2(lean=.16){
+  at(...EYE,seatAt);const any=kL>.002||kR>.002;if(!any){if(armOn)borrow(false);return}
+  pose(seatAt,AHEAD,1.50,kL>.002);limbTo(limb.side[0],gL,kL,lean);limbTo(armR,gR,kR,lean)}
+ // after every change of hands: on the rim while the engine runs, on the hub for the horn
+ function hands(dt){
+  if(!limb)return false
+  const L=E.on?1:0,R=E.on||E.horn?1:0,P=E.horn?1:0,was=kL+kR*3+press_*7+fromR*11;kL=step_(kL,L,dt*2.6);kR=step_(kR,R,dt*(E.horn?6:2.6));press_=step_(press_,P,dt*(P?8:4));fromR=step_(fromR,1,dt*2.4)
+  const moved=Math.abs(was-(kL+kR*3+press_*7+fromR*11))>1e-6||E.steer!==handSteer;if(!moved)return false
+  handSteer=E.steer;onRim(gL,true)
+  if(!E.on)onHub(gR);else{onRim(gR,false);if(press_>0){keep(hubG,gR);onHub(gR);mix(gR,hubG,ease(press_))}}
+  if(fromR<1)mix(gR,from_,ease(fromR));arms2();return true}
+ const hubG={at:V3(0,0,0),q:new T.Quaternion(),open:0},step_=(a,b,d)=>a<b?Math.min(b,a+d):Math.max(b,a-d);let handSteer=0
+ // ---- the instruments
+ const card=(x,y,z,rot)=>{const g=new T.Group(),b=Math.sin(rot),a=Math.cos(rot);g.quaternion.setFromRotationMatrix(M_.makeBasis(X_.set(0,0,1),Y_.set(b,a,0),Z_.set(-a,b,0)));g.position.set(x,z,-y);car.add(g);return g}
+ const clusterG=card(.548,-.365,.918,.22),PXW=.352/1024,PXH=.092/256,ink_=new T.MeshBasicMaterial({color:0xff5a20,side:T.DoubleSide}),capM=new T.MeshBasicMaterial({color:0x101113})
+ function needle(x,y,len){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute([-len*.18,0,0, 0,-.0011,0, len,0,0, 0,.0011,0],3));g.setIndex([0,1,2,0,2,3]);const o=new T.Mesh(g,ink_);o.position.set((x-512)*PXW,(128-y)*PXH,.0016);o.name='Red Iswara needle';clusterG.add(o);const c=new T.Mesh(new T.CircleGeometry(len>.02?.0036:.0018,18),capM);c.position.copy(o.position);c.position.z+=.0004;c.name='Red Iswara needle cap';clusterG.add(c);return o}
+ const nV=needle(280,131,91*PXW),nR=needle(530,131,84*PXW),nF=needle(735,90,40*PXW),nT=needle(735,201,40*PXW),turnN=(o,deg)=>{o.rotation.z=deg/57.2958}
+ const lamps={};{const map=own.dials?.map
+  for(const [i,n] of ['oil','chg','brake','belt'].entries()){const x=825+80*(i%2),y=46+59*(i>>1),w=71,hh=42,g=new T.PlaneGeometry(w*PXW,hh*PXH),u=g.attributes.uv,a=x/1024,b=(x+w)/1024,c=y/512,d=(y+hh)/512;u.setXY(0,a,c);u.setXY(1,b,c);u.setXY(2,a,d);u.setXY(3,b,d)
+   const o=new T.Mesh(g,new T.MeshBasicMaterial({map,color:new T.Color(7,5,4),toneMapped:false}));o.position.set((x+w/2-512)*PXW,(128-y-hh/2)*PXH,.0012);o.visible=false;o.name='Red Iswara warning lamp';clusterG.add(o);lamps[n]=o}}
+ // the face of the dials is lit from behind when the key is on
+ const backLit=new T.Mesh(new T.PlaneGeometry(.352,.092),new T.MeshBasicMaterial({map:own.dials?.map,blending:T.AdditiveBlending,transparent:true,depthWrite:false,color:0}));{const u=backLit.geometry.attributes.uv;u.setXY(0,0,0);u.setXY(1,1,0);u.setXY(2,0,.5);u.setXY(3,1,.5);backLit.position.z=.0008;backLit.visible=false;backLit.name='Red Iswara dial light';clusterG.add(backLit)}
+ const lcd=document.createElement('canvas');lcd.width=256;lcd.height=48;const lcdMap=new T.CanvasTexture(lcd);lcdMap.colorSpace=T.SRGBColorSpace
+ const lcdO=new T.Mesh(new T.PlaneGeometry(.0985,.0182),new T.MeshBasicMaterial({map:lcdMap}));lcdO.position.set(0,.0132,.0012);lcdO.name='Red Iswara radio display';card(.4125,.045,.607,.04).add(lcdO)
+ const STATIONS=[['Off','',''],['988','98.8','https://playerservices.streamtheworld.com/api/livestream-redirect/988_FMAAC.aac'],['MY FM','101.8','https://stream.rcs.revma.com/hc3unrtbv4uvv'],['Lite','105.7','https://stream.rcs.revma.com/bn4ex8sbv4uvv']]
+ let fresh=false
+ function lcdDraw(text){const g=lcd.getContext('2d');g.fillStyle='#060a08';g.fillRect(0,0,256,48);if(text){g.font='700 30px ui-monospace,Menlo,Consolas,monospace';g.textAlign='center';g.textBaseline='middle';g.fillStyle='#6df0ae';g.shadowColor='#2fbf7c';g.shadowBlur=6;g.fillText(text,128,25,244);g.shadowBlur=0}lcdMap.needsUpdate=true;fresh=true}
+ lcdDraw('')
+ // ---- what you hear of the car. Its own way to the speakers, so the closed door only muffles the street
+ let bus=null
+ function desk(){
+  const q=day.audio;if(!q)return null
+  if(bus&&bus.c===q.c)return bus
+  const c=q.c,f=c.createBiquadFilter(),g=c.createGain();f.type='lowpass';f.frequency.value=18000;f.Q.value=.4;g.gain.value=1;f.connect(g).connect(c.destination);bus={c,f,g,in:f};return bus}
+ const noise=c=>{if(!hiss||hiss.sampleRate!==c.sampleRate){hiss=c.createBuffer(1,c.sampleRate,c.sampleRate);const d=hiss.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}return hiss}
+ let motor=null
+ function motorOn(){
+  const b=desk();if(!b||motor)return
+  const c=b.c,sr=c.sampleRate,fire=sr/50,n=Math.round(fire*32),buf=c.createBuffer(1,n,sr),d=buf.getChannelData(0),amp=[1,.86,.95,.80]                       // four cylinders at 1500 rpm, eight turns of the cam
+  for(let k=0;k<32;k++){const a=amp[k%4]*(1+.10*(Math.random()-.5)),s0=Math.round(k*fire);for(let i=0;i<fire*2.4;i++){const t=i/sr,x=Math.min(1,i/18);d[(s0+i)%n]+=a*x*(.62*Math.sin(6.2832*92*t)*Math.exp(-t*62)+.40*Math.sin(6.2832*178*t)*Math.exp(-t*95)+.22*Math.sin(6.2832*395*t)*Math.exp(-t*150)+.10*Math.sin(6.2832*910*t)*Math.exp(-t*260)+.07*(Math.random()*2-1)*Math.exp(-t*210))}}
+  const src=c.createBufferSource(),lp=c.createBiquadFilter(),g=c.createGain(),air=c.createBufferSource(),ab=c.createBiquadFilter(),ag=c.createGain();src.buffer=buf;src.loop=true;lp.type='lowpass';lp.frequency.value=700;g.gain.value=0;src.connect(lp).connect(g).connect(b.in);air.buffer=noise(c);air.loop=true;ab.type='bandpass';ab.frequency.value=700;ab.Q.value=.7;ag.gain.value=0;air.connect(ab).connect(ag).connect(b.in);src.start();air.start();motor={c,src,lp,g,air,ab,ag}}
+ function motorOff(){if(!motor)return;const m=motor,t=m.c.currentTime;motor=null;for(const g of [m.g,m.ag])g.gain.setTargetAtTime(0,t,.07);m.src.stop(t+.6);m.air.stop(t+.6)}
+ function motorSound(){if(!motor)return;const m=motor,t=m.c.currentTime,x=E.rpm/6500;m.src.playbackRate.setTargetAtTime(Math.max(.12,E.rpm/1500),t,.03);m.lp.frequency.setTargetAtTime(420+2300*x+1700*E.gas,t,.05);m.g.gain.setTargetAtTime(E.rpm<150?0:.20+.16*x+.16*E.gas,t,.05);m.ab.frequency.setTargetAtTime(500+1900*x,t,.05);m.ag.gain.setTargetAtTime(.004+.05*x*x+.03*E.gas*x,t,.05)}
+ function crank(sec){
+  const b=desk();if(!b||day.muted)return;const c=b.c,t=c.currentTime,g=c.createGain(),lp=c.createBiquadFilter(),o=c.createOscillator(),o2=c.createOscillator(),n=c.createBufferSource(),ng=c.createGain(),w=c.createOscillator(),wg=c.createGain()
+  o.type='sawtooth';o.frequency.setValueAtTime(70,t);o.frequency.linearRampToValueAtTime(128,t+.12);o2.type='square';o2.frequency.setValueAtTime(210,t);o2.frequency.linearRampToValueAtTime(385,t+.12);lp.type='lowpass';lp.frequency.value=1500;n.buffer=noise(c);n.loop=true;ng.gain.value=.16;w.frequency.value=8.2;wg.gain.value=.055;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.13,t+.03);g.gain.setValueAtTime(.13,t+sec);g.gain.linearRampToValueAtTime(0,t+sec+.09);w.connect(wg).connect(g.gain);const o2g=c.createGain();o2g.gain.value=.32;o.connect(lp);o2.connect(o2g).connect(lp);n.connect(ng).connect(lp);lp.connect(g).connect(b.in);for(const q of [o,o2,n,w]){q.start(t);q.stop(t+sec+.12)}}
+ // the horn: two notes, a little out of tune with each other
+ let hoot=null,honked=0
+ function horn(on){
+  if(on===E.horn)return
+  if(on&&(C.mode!=='seated'||script))return
+  E.horn=on
+  if(hoot){const t=hoot.c.currentTime;hoot.g.gain.setTargetAtTime(0,t,.018);for(const o of hoot.os)o.stop(t+.2);hoot=null}
+  if(!on)return
+  const now=performance.now();if(now-honked>5000){honked=now;giuZai?.mind?.honk?.()}
+  const b=desk();if(!b||day.muted)return
+  const c=b.c,t=c.currentTime,g=c.createGain(),f=c.createBiquadFilter(),p=c.createBiquadFilter(),os=[];g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.24,t+.018);f.type='lowpass';f.frequency.value=3400;p.type='peaking';p.frequency.value=1500;p.gain.value=7;p.Q.value=1.1
+  for(const [hz,v] of [[408,.55],[411,.22],[512,.5]]){const o=c.createOscillator(),q=c.createGain();o.type='sawtooth';o.frequency.setValueAtTime(hz*.965,t);o.frequency.exponentialRampToValueAtTime(hz,t+.045);q.gain.value=v;o.connect(q).connect(p);o.start(t);os.push(o)}
+  p.connect(f).connect(g).connect(b.in);hoot={c,g,os}}
+ // ---- the radio: live stations, straight from their own servers. Nothing is fetched until you choose one
+ const R={el:null,node:null,playing:'',state:'off',since:0,tries:0}
+ function rig(){
+  const b=desk();if(!b)return false
+  if(R.node&&R.node.context===b.c)return true
+  const c=b.c,el=new Audio();el.crossOrigin='anonymous';el.preload='none';el.playsInline=true;R.el=el;R.node=c.createMediaElementSource(el)
+  const hp=c.createBiquadFilter(),pk=c.createBiquadFilter(),lp=c.createBiquadFilter(),g=c.createGain(),n=c.createBufferSource(),nf=c.createBiquadFilter();hp.type='highpass';hp.frequency.value=150;pk.type='peaking';pk.frequency.value=1700;pk.Q.value=.8;pk.gain.value=3.5;lp.type='lowpass';lp.frequency.value=6800;g.gain.value=0;R.g=g;R.node.connect(hp).connect(pk).connect(lp).connect(g).connect(b.in)
+  n.buffer=noise(c);n.loop=true;nf.type='bandpass';nf.frequency.value=2300;nf.Q.value=.5;R.s=c.createGain();R.s.gain.value=0;n.connect(nf).connect(R.s).connect(b.in);n.start()
+  el.onplaying=()=>{R.state='on';R.tries=0;radioShow()};el.onwaiting=()=>{if(R.state==='on'){R.state='tuning';R.since=performance.now();radioShow()}};el.onerror=()=>{if(R.playing)lost()};el.onended=()=>{if(R.playing)lost()}
+  return true}
+ function lost(){R.state='lost';R.since=performance.now();R.playing='';try{R.el.pause();R.el.removeAttribute('src');R.el.load()}catch(e){}radioShow()}
+ function silent(){if(!R.playing&&R.state==='off')return;R.playing='';R.state='off';if(R.el){R.el.pause();R.el.removeAttribute('src');R.el.load()}radioShow()}
+ function tune(){                                                                   // bring what plays in line with the slider
+  const st=STATIONS[E.station],want=E.station>0&&!day.muted&&!document.hidden&&farOff<35
+  if(!want){silent();return}
+  if(R.playing===st[2]||R.state==='lost'&&performance.now()-R.since<7000||!rig())return
+  if(R.state==='lost'&&R.tries>=3)return
+  R.playing=st[2];R.state='tuning';R.tries++;R.since=performance.now();R.el.src=st[2];radioShow()
+  R.el.play().catch(e=>{if(e.name==='NotAllowedError'){R.playing='';R.state='ask';radioShow()}else if(e.name!=='AbortError'&&R.playing===st[2])lost()})}
+ let farOff=0
+ function radioShow(){
+  const st=STATIONS[E.station],note={tuning:' · tuning',lost:' · no signal',ask:' · tap again'}[R.state]||(day.muted&&E.station?' · sound is off':'')
+  dial_.style.setProperty('--at',E.station);name_.textContent=E.station?st[0]+' '+st[1]+(E.station?note:''):'Off';lcdDraw(E.station?(R.state==='lost'?'NO SIGNAL':st[1]+' '+st[0]):'')}
+ function choose(i,done){
+  if(i!==E.station){E.station=i;R.tries=0;if(R.state==='lost'||R.state==='ask')R.state='off';if(R.playing&&!done){R.playing='';R.el.pause();R.state='tuning';R.since=performance.now()}if(i)hearIn([[0,'n',2300,.14,.10,1400,.8]]);radioShow()}
+  if(done){if(R.state==='ask')R.state='off';tune();radioShow()}}
+ const hearIn=l=>{const b=desk();if(b)hear(l,b.in)}
+ // how much of it reaches you, wherever you are. Called every frame, on the bicycle too
+ function sounds(p){
+  farOff=Math.hypot(p.x+5.86,p.z-2.0);if(fresh){fresh=false;dirty=true}
+  if(E.station){if(R.playing!==STATIONS[E.station][2]||farOff>35||day.muted)tune();if(R.state==='tuning'&&R.playing&&performance.now()-R.since>14000)lost()}
+  if(!bus)return
+  const t=bus.c.currentTime,inside=['seated'].includes(C.mode)||C.mode==='entering'&&p.y<1.4||C.mode==='leaving'&&p.y<1.4,open=C.angle>.05,d=Math.max(0,farOff-1.2),near_=1/(1+d*d*.09)*Math.max(0,1-farOff/32)
+  const f=inside?18000:open?5200:520,v=inside?1:near_*(open?.75:.42);if(Math.abs(f-(bus.ft||0))>1||Math.abs(v-(bus.vt||0))>.004){bus.ft=f;bus.vt=v;bus.f.frequency.setTargetAtTime(f,t,.07);bus.g.gain.setTargetAtTime(v,t,.07)}
+  if(R.g){const a=R.state==='on'&&E.station?.62:0,z=!E.station?0:R.state==='tuning'?.085:R.state==='lost'?.016:0;if(a!==R.ga){R.ga=a;R.g.gain.setTargetAtTime(a,t,a?.25:.03)}if(z!==R.gz){R.gz=z;R.s.gain.setTargetAtTime(z,t,z?.02:.18)}}}
+ document.addEventListener('visibilitychange',()=>{if(E.station)tune()})
+ // ---- engine, wheel and needles, every frame while there is power
+ let shownRpm=-1,lag=0,shake=0
+ function power(on){E.power=on;dashLamps()}
+ function dashLamps(){lamps.oil.visible=lamps.chg.visible=E.power&&!E.on;lamps.brake.visible=lamps.belt.visible=E.power;backLit.visible=E.power;fresh=true}
+ function run(dt){
+  let moved=false
+  const goal=E.on?860+5750*Math.pow(E.gas,1.25):E.starter?230+40*Math.sin(E.starter*52):0
+  E.rpm+=(goal-E.rpm)*near(dt,E.starter?14:goal>E.rpm?2.5+2*E.gas:E.on?1.9:5);if(E.on&&E.rpm>6400){E.rpm-=380}                       // the limiter
+  if(!E.on&&!E.starter&&E.rpm<25)E.rpm=0
+  E.fuel+=((E.power?.44:0)-E.fuel)*near(dt,2.2);E.temp+=((E.on?.48:E.power?.10:.04)-E.temp)*near(dt,E.on?.035:.8)
+  lag+=(E.rpm-lag)*near(dt,13);const mark=Math.round(lag/22)+Math.round(E.fuel*90)*1e3+Math.round(E.temp*90)*1e5;if(mark!==shownRpm){shownRpm=mark;moved=true;turnN(nR,225-270*Math.min(1,lag/8000));turnN(nV,225);turnN(nF,150-120*(.02+E.fuel));turnN(nT,150-120*E.temp)}
+  const glow_=E.power?day.dark:0,c=.9*glow_;if(Math.abs(backLit.material.color.r-c)>.01){backLit.material.color.setRGB(c,c*.95,c*.72);moved=true}
+  const n=E.power?1:.55-.5*day.dark;if(Math.abs(ink_.color.r-n)>.02)ink_.color.setRGB(n,.13*n,.02*n)
+  if(E.on||E.rpm>0)motorSound();if(motor&&!E.on&&!E.rpm)motorOff()
+  return moved}
+ function wheels(){steerN.quaternion.setFromAxisAngle(spin,E.steer);settle_(steerN);for(const w of rims){w.rotation.y=E.steer*.185;settle_(w)}}
+ function pedal(){gasN.rotation.z=.22*E.gas;settle_(gasN)}
+ // ---- starting and stopping it
+ const sit=(p,x,y,z)=>{at(EYE[0]+x,EYE[1]+y,EYE[2]+z,A_);p.lerp(A_,near(h,7))}
+ const carried=(g,left)=>{X_.set(1,0,0);const q=q1.copy(g.q);G_.set(.128,-.030,0).applyQuaternion(q2.copy(REST).invert()).applyQuaternion(q);return car.worldToLocal(G_.add(g.at)).clone().add(V3(.040,0,0))}
+ function* starting(){
+  const p=cam.position,aim=V3(0,0,0);C.mode='starting'
+  if(E.key==='seat'){
+   const K=V3(0,0,0);let t
+   // lean over, pick it up from the passenger seat
+   for(t=0;t<1.0;t+=h){sit(p,.05,.10,-.03);at(.04,.29,.48,aim);gaze(aim,5.5);tilt=.05*ease(t/.6);kL=lim((t-.10)/.62,0,1);pinch(gL,.018,.27,.482-.0,.80,.42,-.42,.10,-.10,1,t<.72?.75:.75-.55*ease((t-.72)/.22));arms2(.26);yield}
+   hearIn([[0,'n',5200,.05,.05,0,5],[.06,'n',6900,.06,.035,0,7],[.13,'n',6100,.05,.025,0,7]])
+   // it goes from the left hand to the right, in front of the wheel
+   keep(hubG,gL)
+   for(t=0;t<.78;t+=h){sit(p,.0,.02,0);tilt=.05*(1-ease(t/.5));const e=ease(t/.62);at(.06,-.26,.70,aim);gaze(aim,4.5);pinch(gL,.05,-.27,.735,.72,-.62,-.05,.15,.10,1,.2);mix(gL,hubG,e);K.copy(carried(gL));keyPlace(K,ease(t/.4)*.999,t+.001);kR=lim((t-.15)/.55,0,1);pinch(gR,.045,-.29,.728,.72,.62,-.05,.15,-.1,1,.5-.25*ease((t-.5)/.25));arms2(.10);yield}
+   hearIn([[0,'n',6300,.05,.04,0,7],[.05,'n',5400,.05,.03,0,6]])
+   keep(hubG,gR);const K0=K.clone()
+   for(t=0;t<.66;t+=h){sit(p,.0,-.02,-.01);const e=ease(t/.60);at(.36,-.47,.67,aim);gaze(aim,5);onKey(gR);mix(gR,hubG,e);K.lerpVectors(K0,lockAt,e);K.y+=.035*Math.sin(Math.PI*e);if(t>.42)K.x=lockAt.x-.030*(1-ease((t-.42)/.18));keyPlace(K,.999,t+.5);kL=1-lim(t/.45,0,1);arms2(.16);yield}
+   E.key='lock';keyHome();hearIn([[0,'n',3900,.03,.16,0,4],[.03,'n',2500,.03,.11,0,3]])}
+  else for(let t=0;t<.50;t+=h){sit(p,0,-.02,-.01);at(.36,-.47,.67,aim);gaze(aim,5);onKey(gR);kR=Math.max(kR,lim(t/.42,0,1));arms2(.16);yield}
+  const twist=function*(to,sec){const a=E.twist;for(let t=0;t<sec;t+=h){E.twist=a+(to-a)*ease((t+h)/sec);keyHome();onKey(gR);arms2(.16);run(h);yield}}
+  yield* twist(-.72,.17);hearIn([[0,'n',2400,.03,.20,0,3]]);power(true)
+  for(let t=0;t<.55;t+=h){run(h);at(.50,-.38,.86,aim);gaze(aim,4.5);onKey(gR);arms2(.16);yield}                                    // the lamps come up, the fuel needle climbs
+  yield* twist(-1.22,.13);crank(.82);motorOn()
+  for(let t=0;t<.80;t+=h){E.starter=t+.01;run(h);shake=.0016;gaze(aim,4.5);onKey(gR);arms2(.16);yield}
+  E.starter=0;E.on=true;E.gas=.16;dashLamps();keep(from_,gR);fromR=0
+  const b=V3(0,0,0);at(3.2,-.45,.92,b)
+  for(let t=0;t<.85;t+=h){if(t>.22)E.gas=step_(E.gas,0,h*.6);E.twist=-1.22+.5*ease(t/.15);keyHome();shake=.0012*(1-t);run(h);sit(p,0,0,0);at(.50,-.38,.86,aim);aim.lerp(b,ease(t/.8));gaze(aim,4);hands(h);yield}
+  E.gas=0;tilt=0;C.mode='seated';if(!C.told){C.told=true;say(phone?'Push up to rev, left and right to steer':'↑ to rev, ← → to steer, drag to look. The handbrake is still on',6)}}
+ function* stopping(go){
+  const p=cam.position,aim=V3(0,0,0),t0=C.mode;C.mode='starting';E.gas=0;keep(from_,gR)
+  for(let t=0;t<.46;t+=h){run(h);easeWheel(h);onRim(gL,true);onKey(gR);if(kR>.9)mix(gR,from_,ease(t/.36));else kR=lim(t/.36,0,1);at(.36,-.47,.67,aim);if(!go)gaze(aim,3.5);arms2(.16);yield}
+  const a=E.twist;for(let t=0;t<.16;t+=h){E.twist=a*(1-ease((t+h)/.16));keyHome();onKey(gR);arms2(.16);run(h);yield}
+  hearIn([[0,'n',2300,.03,.18,0,3]]);E.on=false;power(false);if(motor)hearIn([[.10,'triangle',70,.16,.12,38]])
+  for(let t=0;t<.5;t+=h){run(h);easeWheel(h);shake=.0018*Math.max(0,1-t*3);onRim(gL,true);onKey(gR);kL=step_(kL,0,h*3);kR=step_(kR,0,h*3);arms2(.16);yield}
+  kL=kR=press_=0;fromR=1;arms2();C.mode='seated'}
+ function easeWheel(dt){if(E.steer){E.steer=step_(E.steer,0,dt*2.2);wheels()}}
+ // at once, for the viewpoints and Reset: the engine is off, the key stays in the lock
+ function quiet_(){horn(false);E.on=false;E.starter=0;E.gas=0;E.rpm=lag=0;E.steer=0;E.twist=0;power(false);if(motor)motorOff();kL=kR=press_=0;fromR=1;shake=0;wheels();pedal();keyHome();run(0)}
+ // the seat while nothing else goes on. Returns whether the picture changes
+ function drive(dt,k){
+  let moved=run(dt)
+  if(E.on){
+   const way=lim(k('KeyA')+k('ArrowLeft')-k('KeyD')-k('ArrowRight')-(joystick?.[3]||0),-1,1),foot=lim(Math.max(k('KeyW'),k('ArrowUp'),joystick?.[4]||0),0,1)
+   const s0=E.steer,g0=E.gas;E.steer=Math.abs(way)>.06?step_(E.steer,2.7*Math.sign(way),dt*3.1*Math.abs(way)):step_(E.steer,0,dt*1.9);E.gas=step_(E.gas,foot,dt*(foot>E.gas?3.4:5.5))
+   if(E.steer!==s0){wheels();moved=true}if(E.gas!==g0){pedal();moved=true}
+   shake=E.gas>.02||E.rpm>1100?.0007*(E.rpm/6500)+.0004*E.gas:0}
+  else shake=0
+  if(hands(dt))moved=true
+  return moved}
+ // ---- buttons
+ const engB=document.createElement('button'),hornB=document.createElement('button'),dial_=document.createElement('label'),name_=document.createElement('b'),range=document.createElement('input')
+ engB.id='carKey';hornB.id='carHorn';engB.innerHTML='<kbd>I</kbd><span></span>';hornB.innerHTML='<kbd>H</kbd><span>　Horn</span>';dial_.id='carRadio';range.type='range';range.min=0;range.max=STATIONS.length-1;range.step=1;range.value=0;range.setAttribute('aria-label','Radio station');const tag_=document.createElement('span');tag_.textContent='Radio';name_.textContent='Off';const head_=document.createElement('div');head_.append(tag_,name_);dial_.append(head_,range)
+ range.oninput=()=>choose(+range.value,false);range.onchange=()=>{choose(+range.value,true);range.blur();focusGame()};range.onclick=()=>{if(R.state==='ask')choose(E.station,true)}
+ engB.onclick=()=>{key_();focusGame()}
+ hornB.onpointerdown=e=>{e.preventDefault();try{hornB.setPointerCapture(e.pointerId)}catch(x){}horn(true)};for(const n of ['pointerup','pointercancel','lostpointercapture'])hornB.addEventListener(n,()=>horn(false));hornB.oncontextmenu=e=>e.preventDefault()
+ window.addEventListener('blur',()=>horn(false))
+ function key_(){if(script||C.mode!=='seated')return false;horn(false);script=E.on?stopping():starting();can=0;prompt_();stop();return true}
+ window.addEventListener('keydown',e=>{
+  if(C.mode!=='seated'||e.metaKey||e.ctrlKey||e.altKey)return
+  const k=e.key.toLowerCase();if(e.code==='KeyH'||k==='h'){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)horn(true)}
+  else if((e.code==='KeyI'||k==='i')&&!e.repeat&&key_()){e.preventDefault();e.stopImmediatePropagation();focusGame()}},true)
+ window.addEventListener('keyup',e=>{if(E.horn&&(e.code==='KeyH'||e.key.toLowerCase()==='h'))horn(false)},true)
  // what you could do from where you stand
  function offer(p){
   if(Math.abs(p.y-EYES-.05)>.4)return 0
@@ -8484,11 +8696,13 @@ await (async()=>{
   if(hintFor>0&&(hintFor-=dt)<=0){hint.hidden=true}else if(hintFor>0&&hintFor<.8)hint.style.opacity=0
   const w=glowTo*(.10+.90*Math.min(1,day.dark*1.6))*.85;if(Math.abs(glow-w)>.002){glow+=(w-glow)*near(dt,glowTo?14:9);if(Math.abs(glow-w)<=.002)glow=w;dome.value.w=glow;changed=true}
   if(script){if(dt>0&&script.next().done)script=null;can=C.mode==='seated'&&!script?3:0;prompt_();return 2}
-  const l2=(p.x+5.9)**2+(p.z-1.6)**2;if(cabin.visible!==l2<1900){cabin.visible=l2<1900;changed=true}      // from 44 m nobody can tell
+  const l2=(p.x+5.9)**2+(p.z-1.6)**2;if(cabin.visible!==l2<1900){cabin.visible=steerN.visible=keyN.visible=tagN.visible=gasN.visible=clusterG.visible=lcdO.visible=l2<1900;changed=true}      // from 44 m nobody can tell
   if(l2<60&&clock()&&l2<9)changed=true
   if(C.mode==='seated'){
+   // with the engine running the arrows are the wheel and the pedal; before that they turn your head
+   if(drive(dt,k))changed=true
    // you turn your head, and your shoulders with it when you look back
-   const turn=(k('KeyA')+k('ArrowLeft')-k('KeyD')-k('ArrowRight')-(joystick?.[3]||0)),nod=(k('KeyW')+k('ArrowUp')-k('KeyS')-k('ArrowDown')+(joystick?.[4]||0))
+   const turn=E.on?0:(k('KeyA')+k('ArrowLeft')-k('KeyD')-k('ArrowRight')-(joystick?.[3]||0)),nod=E.on?0:(k('KeyW')+k('ArrowUp')-k('KeyS')-k('ArrowDown')+(joystick?.[4]||0))
    if(turn||nod){yaw+=lim(turn,-1,1)*dt*1.7;pitch+=lim(nod,-1,1)*dt*1.1;changed=true}
    let o=wrap(yaw-AHEAD);o=lim(o,-2.35,2.62);yaw=AHEAD+o;pitch=lim(pitch,-1.18,.92)
    const back=ease((Math.abs(o)-1.25)/1.1),x=EYE[0]+.055*Math.cos(o)-.055+.13*back,y=EYE[1]+.075*Math.sin(o)+(o>0?.17:-.02)*back,z=EYE[2]+.01*back-.03*lim(-pitch-.5,0,1)
@@ -8500,13 +8714,13 @@ await (async()=>{
  // ---------------------------------------------------------------- at once, for the viewpoints and Reset
  function leave(){
   if(!script&&C.mode!=='seated')return
-  const inside=['seated','entering','leaving'].includes(C.mode),open=C.mode==='opening';script=null;reach(cam.position,0,0);tilt=stoop=0;C.lift=0
+  const inside=['seated','starting','entering','leaving'].includes(C.mode),open=C.mode==='opening';script=null;quiet_();reach(cam.position,0,0);tilt=stoop=0;C.lift=0
   hang(open?WIDE:0);C.mode=open?'open':'shut';solid_(open);domeOn(open);muffle(false);mirrors(false);day.sunSoon();can=0;prompt_();if(inside)pitch=lim(pitch,-.3,.3)}
- function show(){if(tilt)cam.quaternion.multiply(q1.setFromAxisAngle(Z_.set(0,0,1),tilt))}
- hang(0)
+ function show(){const t=tilt+(shake&&C.mode!=='open'&&C.mode!=='shut'?shake*(Math.sin(performance.now()*.19)+Math.sin(performance.now()*.117)):0);if(t)cam.quaternion.multiply(q1.setFromAxisAngle(Z_.set(0,0,1),t))}
+ hang(0);keyHome();wheels();pedal();run(0)
  glass_('cabin mirror',[-Math.sin(.30),Math.cos(.30),0],[Math.sin(.10)*Math.cos(.30),Math.sin(.10)*Math.sin(.30),Math.cos(.10)],[-6,.05,1.12],[512,136])
  glass_('door glass',[0,1,0],[0,0,1],[-12,-2.1,.80],[288,168]);glass_('body glass',[0,1,0],[0,0,1],[-12,2.1,.80],[288,168])
- redCar=Object.assign(C,{tick,show,wanted,mirror,mirrors,glasses,rehearse(on){for(const g of glasses)g.mesh.material=on?g.live:g.plain},leave,act,group:car,door,cabin,pane,own,dome})
+ redCar=Object.assign(C,{tick,show,sounds,E,bus:desk,R,choose,horn,range,STATIONS,wanted,mirror,mirrors,glasses,rehearse(on){for(const g of glasses)g.mesh.material=on?g.live:g.plain},leave,act,group:car,door,cabin,pane,own,dome})
  for(const [n,f] of Object.entries({busy:()=>!!script,can:()=>can,ask:()=>ask,hint:()=>hint}))Object.defineProperty(C,n,{get:f})
  Object.assign(C,{at,hung,inTheWay,spotTaken,gate,AHEAD,STAND,EYE})
 })().catch(err=>console.error('Red Iswara',err))
@@ -8981,7 +9195,7 @@ function frame(t){
 const frankDt=frankTime==null?0:Math.max(0,Math.min(.35,(t-frankTime)/1000))
 frankTime=t
 let dt=Math.min(.064,(t-last)/1000),k=a=>(keys[a]||held.has(a))?1:0,p=cam.position;last=t
-const cycling=bicycle?.tick(dt,k,p)||0,incar=redCar&&!cycling?redCar.tick(dt,k,p):0,riding=cycling||Math.max(0,incar);if(riding>1||incar<0)dirty=true
+const cycling=bicycle?.tick(dt,k,p)||0,incar=redCar&&!cycling?redCar.tick(dt,k,p):0,heard=redCar?.sounds(p),riding=cycling||Math.max(0,incar);if(riding>1||incar<0)dirty=true
 if(!riding&&!clear(p.x,p.z)){const [x,z]=safeSpot(p.x,p.z);p.x=x;p.z=z;dirty=true}
 let spin=riding?0:k('ArrowLeft')-k('ArrowRight');yaw+=spin*dt*1.59
 let f=riding?0:k('KeyW')-k('KeyS')+k('ArrowUp')-k('ArrowDown')+(joystick?.[4]||0),d=riding?0:k('KeyD')-k('KeyA')+(joystick?.[3]||0),v=dt*((k('ShiftLeft')||k('ShiftRight'))?4.84:2.32)/Math.max(1,Math.hypot(f,d))
