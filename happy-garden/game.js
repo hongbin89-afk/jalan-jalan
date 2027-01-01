@@ -3490,7 +3490,7 @@ uniform float hOn;uniform vec2 hK;uniform vec3 hA,hB,hD,hU,hT;
 vec3 beam(vec3 at,vec3 n){vec3 d=nW-at;float f=dot(d,hD);if(f<.12)return vec3(0.);
 float h=dot(d,cross(hD,hU))/f,v=dot(d,hU)/f,q=dot(d,d),top=-.008+.16*clamp(-h-.03,0.,.22);
 float hot=exp(-h*h*14.)*exp(-pow((v+.045)/.060,2.)),wide=exp(-h*h*1.5)*exp(-pow((v+.16)/.17,2.));
-return vec3(1.,.83,.58)*(smoothstep(top+.022,top-.030,v)*(hot*8500.+wide*820.)+2.2*exp(-h*h*2.)*exp(-v*v*3.))*smoothstep(.12,.6,f)*max(dot(n,-d*inversesqrt(q)),0.)/(q+2.5);}
+return vec3(1.,.83,.58)*(smoothstep(top+.022,top-.030,v)*(hot*8500.+wide*820.+38.*exp(-h*h*1.3)*smoothstep(-1.5,-.25,v))+2.2*exp(-h*h*2.)*exp(-v*v*3.))*smoothstep(.12,.6,f)*max(dot(n,-d*inversesqrt(q)),0.)/(q+2.5);}
 vec3 lampLight(vec3 n){vec3 e=beam(hA,n)+beam(hB,n);return e*(5.2/(5.2+e.r));}
 vec3 tailGlow(vec3 n){vec3 d=nW-hT;float f=-dot(d,hD),q=dot(d,d);return f<.02?vec3(0.):vec3(1.,.05,.02)*hK.y*5.*smoothstep(.0,.35,f)*max(dot(n,-d*inversesqrt(q)),0.)/(q+.35);}
 `+T.ShaderChunk.lights_pars_begin.replace('light.color = directionalLight.color;','light.color = directionalLight.color*dogShade()*frankShade()*bikeShade()*carShade();')
@@ -6400,9 +6400,20 @@ for(const [id,src] of wiraParts){
 const sceneSamples=()=>r.capabilities.isWebGL2?(eco?2:4):0
 const target=new T.WebGLRenderTarget(1,1,{samples:sceneSamples(),depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType),type:r.extensions.has('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType})
 const post=new T.Scene(),ortho=new T.OrthographicCamera(-1,1,1,-1,0,1)
-let uniforms={dark:{value:0},img:{value:target.texture},zBuf:{value:target.depthTexture},px:{value:new T.Vector2()},fov:{value:new T.Vector2()}}
+let uniforms={dark:{value:0},img:{value:target.texture},zBuf:{value:target.depthTexture},px:{value:new T.Vector2()},fov:{value:new T.Vector2()},halo:{value:null}}
+// Glow round whatever is bright: blurred at a quarter of the size. (Twelve random samples per pixel left a ring of dots round every small lamp.)
+const bloom=(()=>{const mk=()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:target.texture.type,minFilter:T.LinearFilter,magFilter:T.LinearFilter}),A=mk(),B=mk(),scene=new T.Scene(),px={value:new T.Vector2()},src={value:null},step={value:new T.Vector2()},
+ vertexShader='varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',mat=(uniforms,fragmentShader)=>new T.ShaderMaterial({uniforms,vertexShader,fragmentShader,depthTest:false,depthWrite:false,toneMapped:false}),
+ bright=mat({src,px},`varying vec2 v;uniform sampler2D src;uniform vec2 px;vec3 b(vec2 o){return min(vec3(4.),max(texture2D(src,v+o*px).rgb-.46,vec3(0.)));}
+void main(){gl_FragColor=vec4((b(vec2(-1.,-1.))+b(vec2(1.,-1.))+b(vec2(-1.,1.))+b(vec2(1.,1.)))*.25,1.);}`),
+ blur=mat({src,step},`varying vec2 v;uniform sampler2D src;uniform vec2 step;vec3 b(float o){return texture2D(src,v+o*step).rgb+texture2D(src,v-o*step).rgb;}
+void main(){gl_FragColor=vec4(texture2D(src,v).rgb*.1784+b(1.4118)*.2990+b(3.2941)*.0985+b(5.1765)*.0133,1.);}`),
+ quad=new T.Mesh(new T.PlaneGeometry(2,2),bright);quad.frustumCulled=false;scene.add(quad);
+ const pass=(m,from,to)=>{quad.material=m;src.value=from.texture;r.setRenderTarget(to);r.render(scene,ortho)};uniforms.halo.value=A.texture
+ return {size(w,h){const a=Math.max(1,Math.round(w/4)),b=Math.max(1,Math.round(h/4));A.setSize(a,b);B.setSize(a,b);px.value.set(1/w,1/h);this.a=1/a;this.b=1/b},
+  run(){pass(bright,target,A);step.value.set(this.a,0);pass(blur,A,B);step.value.set(0,this.b);pass(blur,B,A)}}})()
 post.add(new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({uniforms,vertexShader:`varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`,fragmentShader:`
-varying vec2 v;uniform sampler2D img,zBuf;uniform vec2 px,fov;uniform float dark;
+varying vec2 v;uniform sampler2D img,zBuf,halo;uniform vec2 px,fov;uniform float dark;
 float hash(vec2 p){vec3 a=fract(p.xyx*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
 vec3 pos(vec2 uv){float depth=texture2D(zBuf,uv).r;
 float z=.055*1000./(1000.-depth*999.945);return vec3((2.*uv-1.)*fov,-1.)*z;}
@@ -6417,9 +6428,9 @@ vec2 d=dir*px;
 if(p.z> -41.){
 vec3 delta=pos(v+d*(2.+r*r*min(50.,-0.25/(p.z*px.y))));
 float l=length(delta);oc+=max(0.,dot(n,delta)/max(l,.0001)-.132)*(1.-smoothstep(.055,.61,l));}
-glow+=min(vec3(4.),max(texture2D(img,v+d*(3.+r*(15.+6.*dark))).rgb-.46,vec3(0.)));
 dir=mat2(-.7374,.6755,-.6755,-.7374)*dir;}
 c*=clamp(1.-oc*.148,.52,1.);
+glow=12.*texture2D(halo,v).rgb;
 c+=(.011+.003*dark)*glow;c*=1.+.30*dark;
 c=pow(max(c,vec3(.00001)),vec3(.4545));
 float y=dot(c,vec3(.27,.61,.12));
@@ -8940,12 +8951,14 @@ await (async()=>{
   const part_=(ok,code)=>{const list=[];for(let i=0;i<ix.count;i+=3){const j=ix.getX(i);if(ok(p.getX(j),p.getY(j)))list.push(j,ix.getX(i+1),ix.getX(i+2))}
    const b=new T.BufferGeometry();for(const k of ['position','normal','uv'])b.setAttribute(k,a.attributes[k]);b.setIndex(list)
    const m=new T.MeshBasicMaterial({map:lens_.material.map,blending:T.AdditiveBlending,transparent:true,depthWrite:false,fog:false,toneMapped:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4});m.customProgramCacheKey=()=>'iswaraLamp'+code.length
-   m.onBeforeCompile=q=>{Object.assign(q.uniforms,lit_);q.fragmentShader='uniform float head,tail,stop,back;\n'+q.fragmentShader.replace('#include <opaque_fragment>',`vec3 t=diffuseColor.rgb;float low=min(t.r,min(t.g,t.b)),red=smoothstep(.03,.16,t.r-t.g*1.9),clear_=smoothstep(.22,.42,low);${code}\n#include <opaque_fragment>`)}
+   m.onBeforeCompile=q=>{Object.assign(q.uniforms,lit_);q.vertexShader='varying vec3 lampAt;\n'+q.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nlampAt=position;');q.fragmentShader='varying vec3 lampAt;uniform float head,tail,stop,back;\n'+q.fragmentShader.replace('#include <opaque_fragment>',`vec3 t=diffuseColor.rgb;float low=min(t.r,min(t.g,t.b)),red=smoothstep(.03,.16,t.r-t.g*1.9),clear_=smoothstep(.22,.42,low);${code}\n#include <opaque_fragment>`)}
    const o=new T.Mesh(b,m);o.name='Red Iswara / lamp light';o.visible=false;o.matrixAutoUpdate=false;o.renderOrder=2;lens_.parent.add(o);return o}
-  lit_.H=part_((x,y)=>x>1.6,'outgoingLight=vec3(1.,.86,.62)*(.25+t)*clear_*head*3.4;')
+  lit_.H=part_((x,y)=>x>1.6,'float w=abs(lampAt.z),main_=1.-smoothstep(.630,.642,w);vec2 e=vec2((w-.515)/.062,(lampAt.y-.617)/.030);outgoingLight=vec3(1.,.87,.66)*head*(main_*(.30+1.1*low+2.6*exp(-dot(e,e)))+(1.-main_)*(.05+.22*low));')
   lit_.T=part_((x,y)=>x<-1.7&&y>.6,'outgoingLight=vec3(1.,.035,.015)*(.25+t.r)*red*(tail*.50+stop*1.05)+vec3(1.,.95,.85)*(.2+t)*clear_*back*2.2;')}
- const glowMap=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d'),f=g.createRadialGradient(32,32,0,32,32,32);f.addColorStop(0,'rgba(255,255,255,1)');f.addColorStop(.12,'rgba(255,255,255,.55)');f.addColorStop(.35,'rgba(255,255,255,.14)');f.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=f;g.fillRect(0,0,64,64);return new T.CanvasTexture(c)})()
- const glows=[[1.93,.60,.62],[1.93,-.60,.62],[-2.03,.66,.81],[-2.03,-.66,.81]].map(([x,y,z],i)=>{const o=new T.Sprite(new T.SpriteMaterial({map:glowMap,blending:T.AdditiveBlending,transparent:true,depthWrite:false,fog:false,toneMapped:false}));o.position.set(x,z,-y);o.userData.front=i<2;o.visible=false;o.name='Red Iswara / glow';o.matrixAutoUpdate=false;car.add(o);return o})
+ // light spilling round a lamp: a small bright heart, then a haze that thins out quickly and has no edge. In half floats, as eight bits show rings and specks at night
+ const glowMap=(()=>{const n=128,d=new Uint16Array(n*n*4),H=T.DataUtils.toHalfFloat,one_=H(1);for(let y=0,i=0;y<n;y++)for(let x=0;x<n;x++,i+=4){const r=Math.hypot(x-63.5,y-63.5)/63.5,f=r<1?(1-r)*(1-r)*(1+2*r):0,v=f*(.42*Math.exp(-((r/.075)**2))+.050/(1+(r/.085)**2)+.0035*Math.exp(-r*3));d[i]=d[i+1]=d[i+2]=H(v);d[i+3]=one_}
+  const t=new T.DataTexture(d,n,n,T.RGBAFormat,T.HalfFloatType);t.minFilter=t.magFilter=T.LinearFilter;t.needsUpdate=true;return t})()
+ const glows=[[1.90,.53,.62],[1.90,-.53,.62],[-2.03,.66,.81],[-2.03,-.66,.81]].map(([x,y,z],i)=>{const o=new T.Sprite(new T.SpriteMaterial({map:glowMap,blending:T.AdditiveBlending,transparent:true,depthWrite:false,fog:false,toneMapped:false}));o.position.set(x,z,-y);o.userData.front=i<2;o.userData.at=[x,z,-y];o.visible=false;o.name='Red Iswara / glow';o.matrixAutoUpdate=false;car.add(o);return o})
  const dark=()=>day.hour>=18||day.hour<8
  function lampsNow(dt){
   const on=E.on&&dark()?1:0,stop_=E.on&&(D.brake>.3||D.stop>0)?1:0,was=D.lights+stop_*3+(D.gear==='R'?7:0);D.lights=step_(D.lights,on,dt*5);D.stop=Math.max(0,D.stop-dt)
@@ -8957,7 +8970,7 @@ await (async()=>{
   const k=D.lights,stop_=lit_.stop.value;U.hOn.value=k||stop_?1:0
   if(k||stop_){at(1.92,.60,.63,U.hA.value);at(1.92,-.60,.63,U.hB.value);way_(1,0,0,U.hD.value);way_(0,0,1,U.hU.value);at(-2.06,0,.72,U.hT.value);U.hK.value.set(k,k*.5+stop_*1.5*(.10+.90*day.dark))}
   for(const o of glows){const f=o.userData.front,n=f?k:k*.5+stop_;o.visible=n>0;if(!n)continue
-   o.getWorldPosition(A_);B_.subVectors(cam.position,A_);const d=B_.length();way_(f?1:-1,0,f?-.03:0,D_);const face_=Math.max(0,B_.dot(D_)/d),w=(.25+.75*day.dark)*n*face_*face_;o.scale.setScalar((f?.50:.42)*(1+.035*d));o.updateMatrix();o.updateMatrixWorld(true);o.material.color.setRGB(...(f?[1.5*w,1.25*w,.85*w]:[1.1*w,.06*w,.03*w]))}}
+   A_.fromArray(o.userData.at).applyMatrix4(car.matrixWorld);B_.subVectors(cam.position,A_);const d=B_.length();way_(f?1:-1,0,f?-.03:0,D_);const face_=Math.max(0,B_.dot(D_)/d),w=(.25+.75*day.dark)*n*face_*face_;o.position.fromArray(o.userData.at);car.worldToLocal(D_.copy(A_).addScaledVector(B_,Math.min(.30,d*.3)/d));o.position.copy(D_);o.scale.setScalar((f?1.25:.95)*(1+.03*d));o.updateMatrix();o.updateMatrixWorld(true);o.material.color.setRGB(...(f?[1.5*w,1.25*w,.85*w]:[1.1*w,.06*w,.03*w]))}}
  // ---- leaves and grass stay outside the cabin when it stands in a bush
  {const seen=new Set();for(const n of ['leaf','solid','Dracaena_emerald','New_growth','Carpet_grass','Carpet_grass_green','Ixora_red','Hibiscus_print','Forked_bark','floral'])if(mats[n])seen.add(mats[n]);s.traverse(o=>{const m=o.material;if(o.isMesh&&m?.isMeshStandardMaterial&&m.alphaTest>0&&o.parent===s)seen.add(m)})
   for(const m of seen){const was=m.onBeforeCompile,key_was=m.customProgramCacheKey;m.customProgramCacheKey=()=>key_was.call(m)+'|cabin';m.onBeforeCompile=(q,rr)=>{was.call(m,q,rr);q.uniforms.carInOn=U.carInOn;q.uniforms.carIn=U.carIn;const own_=q.fragmentShader.includes('varying vec3 nW');if(!own_)return;q.fragmentShader=q.fragmentShader.replace('varying vec3 nW;','varying vec3 nW;uniform float carInOn;uniform mat4 carIn;').replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
@@ -9070,6 +9083,7 @@ await (async()=>{
   hung(-.1,-.78,0,W_);const off=(a,b)=>Math.abs(wrap(Math.atan2(-(a-p.x),-(b-p.z))-yaw));return off(W_.x,W_.z)<off(x,z)}
  // ---------------------------------------------------------------- every frame. 0: walk as usual, 1: seated or busy, 2: and the picture changes
  function tick(dt,k,p){
+  if((script||C.mode!=='seated')&&lampsNow(dt))dirty=true             // engine off, lights off, also while you are getting out
   h=dt;let changed=false
   if(hintFor>0&&(hintFor-=dt)<=0){hint.hidden=true}else if(hintFor>0&&hintFor<.8)hint.style.opacity=0
   const w=glowTo*(.10+.90*Math.min(1,day.dark*1.6))*.85;if(Math.abs(glow-w)>.002){glow+=(w-glow)*near(dt,glowTo?14:9);if(Math.abs(glow-w)<=.002)glow=w;dome.value.w=glow;changed=true}
@@ -9510,6 +9524,7 @@ function resizeGame() {
   const w=r.domElement.width, h=r.domElement.height
   target.setSize(w,h)
   uniforms.px.value.set(1/w,1/h)
+  bloom.size(w,h)
   cam.aspect=width/height
   day.size(h)
   adjust()
@@ -9683,7 +9698,7 @@ let spin=riding?0:k('ArrowLeft')-k('ArrowRight');yaw+=spin*dt*1.59
 let f=riding?0:k('KeyW')-k('KeyS')+k('ArrowUp')-k('ArrowDown')+(joystick?.[4]||0),d=riding?0:k('KeyD')-k('KeyA')+(joystick?.[3]||0),v=dt*((k('ShiftLeft')||k('ShiftRight'))?4.84:2.32)/Math.max(1,Math.hypot(f,d))
 if(f||d){dist+=v*Math.hypot(f,d);if(current>=0){cam.fov=58;adjust();current=-1}let x=p.x+v*(d*Math.cos(yaw)-f*Math.sin(yaw)),z=p.z-v*(f*Math.cos(yaw)+d*Math.sin(yaw));if(clear(x,p.z))p.x=x;if(clear(p.x,z))p.z=z;{const y=1.676+raised(p.x,-p.z)+.019*Math.sin(9*dist),e=y-p.y;p.y=Math.abs(e)>.5||Math.abs(e)<.03?y:p.y+Math.sign(e)*Math.max(.03,Math.abs(e)*Math.min(1,dt*13))}dirty=true}
 for(let [code,remaining] of held){if(remaining<=dt)held.delete(code);else held.set(code,remaining-dt)}
-const you=redCar?.who?.()||p;if(dirty||spin)dirty=true;if(giuZai.tick(dt,you))dirty=true;if(bulldog1403?.tick(dt,you))dirty=true;if(day.tick(dt,dirty,p))dirty=true;if(lunch?.tick(day.hour,frankDt,you))dirty=true;if(biker?.tick(frankDt,you))dirty=true;if(guard?.tick(frankDt,you))dirty=true;if(dirty){cam.rotation.set(pitch,yaw,0,'YXZ');bicycle?.show();redCar?.show();sky.position.copy(cam.position);giuZai.show();bulldog1403?.show();lunch?.show();biker?.show();guard?.show();frankShadow();redCar?.mirror();r.setRenderTarget(target);r.render(s,cam);r.setRenderTarget(null);r.render(post,ortho);if(photo){let a=document.createElement('a');a.download='Jiran6-'+Date.now()+'.jpg';a.href=r.domElement.toDataURL('image/jpeg',.96);a.click();photo=false}dirty=false}
+const you=redCar?.who?.()||p;if(dirty||spin)dirty=true;if(giuZai.tick(dt,you))dirty=true;if(bulldog1403?.tick(dt,you))dirty=true;if(day.tick(dt,dirty,p))dirty=true;if(lunch?.tick(day.hour,frankDt,you))dirty=true;if(biker?.tick(frankDt,you))dirty=true;if(guard?.tick(frankDt,you))dirty=true;if(dirty){cam.rotation.set(pitch,yaw,0,'YXZ');bicycle?.show();redCar?.show();sky.position.copy(cam.position);giuZai.show();bulldog1403?.show();lunch?.show();biker?.show();guard?.show();frankShadow();redCar?.mirror();r.setRenderTarget(target);r.render(s,cam);bloom.run();r.setRenderTarget(null);r.render(post,ortho);if(photo){let a=document.createElement('a');a.download='Jiran6-'+Date.now()+'.jpg';a.href=r.domElement.toDataURL('image/jpeg',.96);a.click();photo=false}dirty=false}
 queueFrame()}
 prepareDetail();day.resetClock();day.all(cam.position);frame(0);rehearse();loading.hidden=true;hud.hidden=false;pad.hidden=false;day.panel.hidden=false;focusGame();timer=setTimeout(()=>display(0),5900)
 }
