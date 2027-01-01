@@ -9132,7 +9132,7 @@ function guardMind(random=Math.random) {
   const spots=GUARD.spots, near=(a,b)=>GUARD.paths.some(([p,q])=>p===a&&q===b||p===b&&q===a)&&!m.bike?.cuts(...spots[a],...spots[b]);
   const SPEED=.94, FRONT=['door','front','road','lane'];
   const m={x:spots.front[0],z:spots.front[1],yaw:Math.PI/2,state:'AtEase',speed:0,distance:0,turning:0,
-    alert:false,gaze:0,look:0,tilt:0,smile:0,waving:0,waves:0,spot:'front',route:[],step};
+    alert:false,gaze:0,look:0,tilt:0,smile:0,waving:0,waves:0,spot:'front',route:[],step,talking:false};
   let dwell=12+random()*14, glance=1.5, face=Math.PI/2, watched=0, away=99, visit=false, willWave=false, ready=0, hello=0, last=null, skips=0, pivot=false;
   function path(from,to){
     const queue=[[from]],seen=new Set([from]);
@@ -9145,7 +9145,7 @@ function guardMind(random=Math.random) {
   }
   function go(to){m.route=path(m.spot,to);m.speed=0}
   // a car waits for him to move: to the nearest of his places that is clear of its way
-  m.hurry=0;m.makeWay=(x,z,yaw_)=>{if(m.waving>0||m.hurry>0)return;const c=Math.cos(yaw_),q=-Math.sin(yaw_),side=(a,b)=>Math.abs((b-z)*c-(a-x)*q)-.84,now=side(m.x,m.z);let best='',cost=99;for(const n in spots){const [a,b]=spots[n],w=side(a,b),d=Math.hypot(a-m.x,b-m.z);if(w<.55||w<now+.1)continue;const mid=side((a+m.x)/2,(b+m.z)/2),far=Math.hypot((a+m.x)/2-x,(b+m.z)/2-z);if(mid<.1&&far<2.2)continue;if(d+.6*Math.max(0,1.2-w)<cost){cost=d+.6*Math.max(0,1.2-w);best=n}}if(best){m.route=[best];m.speed=0;m.hurry=12}}
+  m.hurry=0;m.makeWay=(x,z,yaw_)=>{if(m.waving>0||m.hurry>0||m.talking)return;const c=Math.cos(yaw_),q=-Math.sin(yaw_),side=(a,b)=>Math.abs((b-z)*c-(a-x)*q)-.84,now=side(m.x,m.z);let best='',cost=99;for(const n in spots){const [a,b]=spots[n],w=side(a,b),d=Math.hypot(a-m.x,b-m.z);if(w<.55||w<now+.1)continue;const mid=side((a+m.x)/2,(b+m.z)/2),far=Math.hypot((a+m.x)/2-x,(b+m.z)/2-z);if(mid<.1&&far<2.2)continue;if(d+.6*Math.max(0,1.2-w)<cost){cost=d+.6*Math.max(0,1.2-w);best=n}}if(best){m.route=[best];m.speed=0;m.hurry=12}}
   const outlook=n=>FRONT.includes(n)?Math.PI/2:n==='gate'?Math.PI/2:-Math.PI/2;
   function wander(){
     const r=random(), here=FRONT.includes(m.spot);
@@ -9168,7 +9168,8 @@ function guardMind(random=Math.random) {
     const dx=p.x-m.x,dz=p.z-m.z,d=Math.hypot(dx,dz),gate=Math.min(d,Math.hypot(p.x-GUARD.booth.x,p.z-GUARD.booth.z));
     const bearing=Math.atan2(dx,dz);
     // ---- noticing someone come up to the entrance
-    if(gate<(m.alert?14:11.5)){
+    if(m.talking){if(m.route.length){m.route.length=0;face=bearing}willWave=false;watched=Math.min(watched,10);dwell=Math.max(dwell,5);hello=0}
+    if(gate<(m.alert?14:11.5)||m.talking){
       if(!m.alert){
         m.alert=true;watched=0;
         if(!visit){
@@ -9176,7 +9177,7 @@ function guardMind(random=Math.random) {
           // The five for the first arrival of the day. After each one he lets one or two arrivals pass with a look, then gives it again.
           willWave=skips<=0;if(!willWave)skips--;
         }
-        if(!FRONT.includes(m.spot)&&m.spot!=='gate'&&!m.route.length)go('gate');  // steps out from behind to see who it is
+        if(m.talking);else if(!FRONT.includes(m.spot)&&m.spot!=='gate'&&!m.route.length)go('gate');  // steps out from behind to see who it is
         else if(m.route.length){                                                  // finish at the next place he can see from
           const i=m.route.findIndex(n=>FRONT.includes(n)||n==='gate');
           if(i>=0)m.route.length=i+1;
@@ -9255,13 +9256,14 @@ async function createGuard({T,scene,loader,bytes,day,clear,shade,light,hidden,ca
   group.name='Guard • checkpoint';group.add(body);scene.add(group);hidden.push(group);
   const clips=Object.fromEntries(animations.map(a=>[a.name,mixer.clipAction(a)]));
   clips.Wave.setLoop(T.LoopOnce,1);clips.Wave.clampWhenFinished=true;
-  const morphs={Blink:[],Furrow:[],BrowLift:[],Smile:[]},fine=[],small=[];
+  const morphs={Blink:[],Furrow:[],BrowLift:[],Smile:[],JawOpen:[],Round:[]},fine=[],small=[],inner=[];
   body.traverse(o=>{
     if(!o.isMesh)return;
     o.frustumCulled=false;o.receiveShadow=true;o.castShadow=false;
     const n=o.material.name;
     if(['Guard brow','Guard lash','Guard eyes','Shirt button','Buckle steel'].includes(n))fine.push(o);
     else if(['Insignia','Lanyard red'].includes(n))small.push(o);
+    else if(n==='Mouth'||n==='Teeth')inner.push(o);
     else o.layers.enable(19);
     if(n==='Guard skin')o.material.color.setScalar(1.28);   // his face sits in the shade of the cap
     light(o.material);
@@ -9278,6 +9280,68 @@ async function createGuard({T,scene,loader,bytes,day,clear,shade,light,hidden,ca
   }
   const ambient=shadow(.95,.84,.5);
   const soles=['l','r'].map(side=>({bone:body.getObjectByName('foot_'+side),patch:shadow(.21,.47,.84)}));
+  // ---------------------------------------------------------------- talking: X. Always hello, then one of two questions, then the two refusals
+  // The clips are cut to the speech. open and round are how far the jaw and the lips go, 40 a second, measured from the sound itself
+  const LINES={"hello":{"t":1.06,"on":0.15,"off":0.8,"open":"0000009kmpqxuvwwwyxvtspmkhc8676321000000000","round":"00000004dhgcerzzzzzzzzzzzzzzzzq900000000000"},"ask1":{"t":1.61,"on":0.1,"off":1.42,"open":"00000437pwxxxurpnnommljihggja5213li95qwmb638mlkmooe7kvsnb63110000","round":"00004941akqvzzzzzzzzzzzzzzzq90008oo8121000003dh70257ca30000000000"},"ask2":{"t":1.46,"on":0.08,"off":1.33,"open":"0000lvvuwwwwvuvtqmd77dnuyzzyxwvqh9nuja52asja5etokghgb531100","round":"000005gqurmjgc67ityzzzyxyzzzzzzypefe62011100005hqj501000000"},"no1":{"t":2.92,"on":0.05,"off":2.6,"open":"0089526rvtg97rttrxwkecmtse742ftxthd84210000000000000000000000002qkhjrrnehrrkfrvvrkcamre7329d6kvrd73gmih94211000000000","round":"004630004738jhab849kpql700004dotvvuo800000000000000000000000000248d967de6002459ca9bca510000004gl908f80000000000000000"},"no2":{"t":4.18,"on":0.1,"off":4.0,"open":"00002ownjnvxywnmqvuuuuttsqonga53110000luwwwxxxxwvtsqponmmmg8421pvruxwwmjgqtlb531mvuomuwja52dtuurnloooic8876311000001jfdfplb531ntmh956rvka531etxtpuwtpokfqqkhd94211000000","round":"00000005a500018e60000000000000000000028a656310000002589acb7200000000006b6036300000232000009ona8iuq9004acjvq9000000005hi70000000000000000000245agb307mtk61138ca3000000000"}};
+  const read=(str,t)=>{const x=t*40,i=Math.floor(x),f=x-i,g=k=>k<0||k>=str.length?0:parseInt(str[k],36)/35;return g(i)*(1-f)+g(i+1)*f};
+  const talk={on:false,list:[],k:0,t:0,wait:0,line:'',src:null,jaw:0,round:0,lift:0,palm:0,beat:0,shake:0,brow:0,last:'',said:[],clock:0},voices={};let mic=null,asked=false;
+  function rig(){                                                          // his voice stands where he stands, in open air: no room round it, only a faint answer from the walls across the road
+    const q=day.audio;if(!q||mic&&mic.c===q.c)return;
+    const c=q.c,dry=c.createGain(),thin=c.createBiquadFilter(),air=c.createBiquadFilter(),pan=c.createPanner(),d1=c.createDelay(.5),d2=c.createDelay(.5),soft=c.createBiquadFilter(),g1=c.createGain(),g2=c.createGain();
+    thin.type='lowshelf';thin.frequency.value=230;thin.gain.value=-4.5;air.type='lowpass';air.Q.value=.3;air.frequency.value=12000;
+    pan.panningModel='HRTF';pan.distanceModel='inverse';pan.refDistance=1.7;pan.rolloffFactor=1.15;
+    d1.delayTime.value=.074;d2.delayTime.value=.163;soft.type='lowpass';soft.frequency.value=1700;g1.gain.value=.085;g2.gain.value=.045;dry.gain.value=1.4;
+    dry.connect(thin).connect(air).connect(pan).connect(q.out);air.connect(soft);soft.connect(d1).connect(g1).connect(pan);soft.connect(d2).connect(g2).connect(q.out);
+    mic={c,dry,air,pan};
+    for(const k in LINES)fetch('assets/audio/guard-'+k+'.mp3').then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.arrayBuffer()}).then(b=>c.decodeAudioData(b)).then(b=>{voices[k]=b}).catch(e=>console.warn('Guard voice '+k,e));
+  }
+  const ear=new T.Vector3(),earQ=new T.Quaternion();
+  function place_(){
+    if(!mic)return;head.getWorldPosition(ear);const d=ear.distanceTo(camera.position);ear.sub(camera.position).applyQuaternion(earQ.setFromEuler(camera.rotation).invert());
+    const w=mic.pan;if(w.positionX){w.positionX.value=ear.x;w.positionY.value=ear.y;w.positionZ.value=ear.z}else w.setPosition(ear.x,ear.y,ear.z);mic.air.frequency.value=Math.max(2200,12500/(1+d*.07));
+  }
+  const ready=()=>{const q=day.audio;return !q||day.muted||Object.keys(voices).length===5};
+  function start(){
+    if(talk.on||!asked)return false;
+    const list=['hello',random()<.5?'ask1':'ask2','no1','no2'];
+    Object.assign(talk,{on:true,list,k:0,t:-1,line:'',wait:.25,said:[]});mind.talking=true;return true;
+  }
+  function end(){if(talk.src){try{talk.src.stop()}catch(e){}talk.src=null}talk.on=false;talk.line='';talk.t=-1;mind.talking=false}
+  function speakOn(dt,far){
+    if(!talk.on)return;
+    if(!talk.line){
+      if(mind.waving>.25||Math.abs(Math.atan2(Math.sin(mind.want-mind.yaw),Math.cos(mind.want-mind.yaw)))>.6||!ready()&&talk.clock<4){talk.clock+=dt;return}      // finishes the wave and turns to you first
+      if((talk.wait-=dt)>0)return;
+      if(far>9){end();return}                                              // you walked off: he leaves it at that
+      const k=talk.list[talk.k],q=day.audio;talk.line=k;talk.t=0;talk.clock=0;talk.said.push(k);talk.src=null;
+      if(q&&!day.muted&&q.c.state==='running'&&voices[k]){const o=q.c.createBufferSource();o.buffer=voices[k];o.connect(mic.dry);place_();o.start();talk.src=o;talk.at=q.c.currentTime+(q.c.outputLatency||0)}
+      return;
+    }
+    const L=LINES[talk.line];talk.t+=dt;
+    if(talk.src&&!day.muted&&day.audio.c.state==='running'){const t=day.audio.c.currentTime-talk.at;talk.t=Math.abs(t-talk.t)>.12?t:talk.t+(t-talk.t)*.2}       // the sound is the clock
+    place_();
+    if(talk.t>=L.off+.12){                                                 // the speech is over, whatever is left of the clip
+      talk.k++;talk.src=null;talk.line='';talk.t=-1;
+      // after hello a breath; after the question he waits for an answer; between the refusals hardly a pause
+      talk.wait=[0,.30,1.15,.38][talk.k]??0;if(talk.k>=talk.list.length)end();
+    }
+  }
+  // the hand: a small lift of the right forearm, and little beats with the words
+  const armU=body.getObjectByName('upperarm_r'),armL=body.getObjectByName('lowerarm_r'),hand=body.getObjectByName('hand_r'),axis=new T.Vector3(),turnQ=new T.Quaternion(),worldQ=new T.Quaternion();
+  function swing(bone,x,y,z,a){                                            // turns a bone about an axis given in his own frame
+    if(Math.abs(a)<1e-4)return;axis.set(x,y,z).normalize().applyAxisAngle(up_,mind.yaw);bone.getWorldQuaternion(worldQ);turnQ.setFromAxisAngle(axis,a).multiply(worldQ);
+    bone.parent.getWorldQuaternion(worldQ);bone.quaternion.copy(worldQ.invert().multiply(turnQ));bone.updateMatrixWorld(true);
+  }
+  const clean=[],up_=new T.Vector3(0,1,0),fore=new T.Vector3(),from_=new T.Vector3();
+  function gesture(dt){
+    const k=talk.line,L=LINES[k],live=k&&talk.t>=L.on-.12&&talk.t<L.off,t=talk.t;
+    const open=k?read(L.open,t+.02):0,rnd=k?read(L.round,t+.02):0,to=(n,v,r)=>{talk[n]+=(v-talk[n])*(1-Math.exp(-dt*r))};
+    to('jaw',open*.62,open*.62>talk.jaw?34:24);to('round',rnd*.8,18);
+    const ask=k==='ask1'||k==='ask2',no=k==='no1'||k==='no2',idle=talk.on&&!k&&talk.k>1;
+    to('lift',live?(ask?.50:k==='no1'?.74:no?.62:0):idle?.22:0,live?5.2:3.2);to('palm',no?1:ask?-.55:0,5);
+    to('beat',live?open:0,9);to('shake',k==='no1'&&live?1:no&&live&&t<1.3?.5:0,5);to('brow',ask?1:k==='hello'?.45:0,6);
+    talk.clock_=(talk.clock_||0)+dt;
+  }
   const mind=guardMind(random),stride=1.25*1.001762,weights={Idle:0,AtEase:0,Walk:0,Wave:0};
   let held=null,visible=true,waited=0,blink=2,blinkAge=1,nod=0;
   for(const k in weights){clips[k].play();clips[k].setEffectiveWeight(0)}
@@ -9301,18 +9365,29 @@ async function createGuard({T,scene,loader,bytes,day,clear,shade,light,hidden,ca
     for(const k in weights)clips[k].setEffectiveWeight(weights[k]/total);
     clips.Walk.paused=true;clips.Walk.time=(mind.distance%stride)/stride*clips.Walk.getClip().duration;
     clips.Wave.enabled=true;clips.Wave.paused=true;clips.Wave.time=mind.waving>0?Math.max(0,Math.min(1.93,1.94-mind.waving)):weights.Wave?1.93:0;
-    mixer.update(dt);group.updateMatrixWorld(true);
+    [armU,armL,hand].forEach((o,i)=>{if(clean[i])o.quaternion.copy(clean[i])});mixer.update(dt);[armU,armL,hand].forEach((o,i)=>{(clean[i]||=new T.Quaternion()).copy(o.quaternion)});group.updateMatrixWorld(true);
+    // the right arm, on top of whatever clip is playing
+    gesture(dt);
+    if(talk.lift>.004){
+      const a=talk.lift,b=talk.beat,w=talk.shake*Math.sin(talk.clock_*8.2);
+      swing(armU,1,0,0,-a*.34-b*.05*a);swing(armU,0,0,1,-a*.10);
+      swing(armL,1,0,0,-a*1.55-b*.17*a);swing(armL,0,1,0,a*.26+w*.13*a);
+      armL.getWorldPosition(from_);hand.getWorldPosition(fore);fore.sub(from_).normalize().applyAxisAngle(up_,-mind.yaw);
+      swing(hand,fore.x,fore.y,fore.z,talk.palm*a*-1.45);swing(hand,1,0,0,-Math.max(0,talk.palm)*a*.55+b*.10);
+    }
     // Head and neck share the turn
     const t=mind.waving>0?1.94-mind.waving:9;nod=.13*Math.sin(Math.PI*Math.max(0,Math.min(1,(t-.38)/.62)));
     head.getWorldPosition(eyes);
     const drop=Math.atan2(eyes.y+.07-(player.y||1.68),Math.max(.6,Math.hypot(player.x-eyes.x,player.z-eyes.z)));
-    const pitch=Math.max(-.35,Math.min(.45,drop))*mind.gaze+mind.tilt*(1-mind.gaze)+nod;
+    const pitch=Math.max(-.35,Math.min(.45,drop))*mind.gaze+mind.tilt*(1-mind.gaze)+nod+.055*talk.beat;
     turnHead(neck,neckBase,mind.yaw+mind.look*.42,pitch*.4,.75);
-    turnHead(head,base,mind.yaw+mind.look,pitch,.94);
+    turnHead(head,base,mind.yaw+mind.look+.050*talk.shake*Math.sin(talk.clock_*7.1),pitch,.94);
     // Face
     blinkAge+=dt;if((blink-=dt)<0){blink=2.4+random()*2.9;blinkAge=0}
     const b=blinkAge/.2;set('Blink',Math.max(smooth(b/.34)*(1-smooth((b-.48)/.52)),mind.smile*.14));
-    set('Smile',mind.smile);set('BrowLift',mind.smile*.4);set('Furrow',.3*mind.gaze*(1-mind.smile));
+    const cheer=Math.max(mind.smile*(talk.on?.35:1),talk.line==='hello'?.42:0);
+    set('Smile',cheer);set('BrowLift',Math.max(mind.smile*.4,talk.brow*.6+.25*talk.beat*(talk.on?1:0)));set('Furrow',(talk.line==='no1'||talk.line==='no2'?.5:.3)*mind.gaze*(1-cheer)*(1-talk.brow));set('JawOpen',talk.jaw);set('Round',talk.round);
+    for(const o of inner)o.visible=talk.jaw>.012&&near_<14;
     // Contact shadows under each shoe. On the kerb he stands higher than the hill, which the ground function already knows.
     for(const {bone,patch} of soles){
       const q=patch.position;bone.getWorldPosition(q);
@@ -9322,8 +9397,9 @@ async function createGuard({T,scene,loader,bytes,day,clear,shade,light,hidden,ca
     }
     ambient.position.y=.012;
   }
-  const looking=new T.Vector3();
+  const looking=new T.Vector3();let near_=99;
   function tick(dt,eye){
+    rig();
     const p=solid(eye,mind.x,mind.z),dx=p.x-mind.x,dz=p.z-mind.z,d=Math.hypot(dx,dz);
     if(d<.56){
       const X=mind.x+.56*(d>.0001?dx/d:Math.sin(mind.yaw)),Z=mind.z+.56*(d>.0001?dz/d:Math.cos(mind.yaw));
@@ -9337,10 +9413,11 @@ async function createGuard({T,scene,loader,bytes,day,clear,shade,light,hidden,ca
     nudge(p);held={x:p.x,z:p.z};mind.bike=roadside();
     camera.getWorldDirection(looking);if(bicycle?.on){looking.y=0;looking.normalize()}      // a cyclist looks lower, and still sees him
     let t=dt;while(t>0){const sub=Math.min(t,1/60);mind.step(sub,eye,day.hour,looking,p);t-=sub}
+    near_=Math.hypot(eye.x-mind.x,eye.z-mind.z);mind.want=Math.atan2(eye.x-mind.x,eye.z-mind.z);speakOn(dt,near_);offer(near_);
     waited+=dt;
     volume.center.set(mind.x,GUARD.ground(mind.x,mind.z)+.93,mind.z);
     // Far off and only standing about, he is refreshed gently to spare the battery.
-    const busy=mind.state==='Walk'||mind.turning>.05,every=d>40?(busy?.1:.4):d>25?(busy?.065:.16):d>12?.032:0;
+    const busy=mind.state==='Walk'||mind.turning>.05,every=talk.on||talk.lift>.01||talk.jaw>.01?0:d>40?(busy?.1:.4):d>25?(busy?.065:.16):d>12?.032:0;
     const moved=visible&&waited>=every;
     if(moved){pose(waited,eye);waited=0}
     return moved;
@@ -9354,8 +9431,16 @@ async function createGuard({T,scene,loader,bytes,day,clear,shade,light,hidden,ca
     group.visible=visible=now;
     for(const o of fine)o.visible=d<11;for(const o of small)o.visible=d<30;
   }
+  // ---- X, or the button, when you are near enough to talk. From the saddle or the car window too
+  const ask_=document.createElement('div'),talkB=document.createElement('button');ask_.className='carAsk';ask_.id='guardAsk';ask_.hidden=true;talkB.innerHTML='<kbd>X</kbd><span>　Talk to guard</span>';ask_.append(talkB);document.body.append(ask_);
+  talkB.onclick=()=>{start();focusGame()};
+  function offer(d){
+    const wide=redCar?.mode==='seated'||bicycle?.on;asked=!talk.on&&d<(wide?4.6:3.2)&&Math.abs(Math.atan2(Math.sin(yaw-mind.want),Math.cos(yaw-mind.want)))<(wide?2.2:1.25);
+    const show_=asked&&mode!==-1;if(ask_.hidden===show_)ask_.hidden=!show_;ask_.style.bottom=document.querySelector('.carAsk:not(#guardAsk):not([hidden]):not(.side)')?'74px':'';ask_.classList.toggle('up',mode===1);
+  }
+  addEventListener('keydown',e=>{if((e.code==='KeyX'||e.key==='x'||e.key==='X')&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&(asked||talk.on)){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)start()}},true);
   pose(0,new T.Vector3(0,1.7,54));
-  return {group,body,tick,show,mind,clips,pose};
+  return {group,body,tick,show,mind,clips,pose,talk,start,voices,LINES,ask:ask_,mic:()=>mic};
 }
 const guard=await (async()=>{
  if(!guardBytes)return null
