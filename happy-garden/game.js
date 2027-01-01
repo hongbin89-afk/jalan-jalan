@@ -6701,7 +6701,7 @@ function route(x0,y0,x1,y1,ok=()=>true){
  return out}
 // ---- what he is doing now. The body (dog-body.js) reads this every frame
 const M={x:HOME.x,y:HOME.y,h:HOME.h,v:0,w:0,clip:'Rest',n:1,down:true,look:0,barks:0,visits:0,roll:'',doing:'rest',CLIP,HOME,SPOTS,free,route}
-let dt=0,px=99,py=0,away=99,cool=3,shy=0,crowd=0,script,next=null,locked=false,visit=null,bag=[],gone=9,here=false,lx=1e9,ly=0,wait=0,last=[],moved=0
+let dt=0,px=99,py=0,away=99,cool=3,shy=0,crowd=0,brisk=1,own,script,next=null,locked=false,visit=null,bag=[],gone=9,here=false,lx=1e9,ly=0,wait=0,last=[],moved=0
 const play=c=>{M.clip=c;M.n++},toYou=()=>Math.atan2(py-M.y,px-M.x),around=()=>visit&&here
 function* hold(t){for(;t>0;t-=dt)yield}
 function* once(c){play(c);yield* hold(CLIP[c]-.03)}
@@ -6711,7 +6711,7 @@ function* lie(t){if(!M.down){M.doing='lie down';locked=true;yield* once('LieDown
 function* face(aim){
  if(Math.abs(wrap(aim()-M.h))<.1)return;if(M.clip!=='Idle')play('Idle')
  for(let t=0;t<7;t+=dt){const e=wrap(aim()-M.h);if(Math.abs(e)<.05&&Math.abs(M.w)<.2)break
-  M.w+=lim(lim(e*2.8,-1.15,1.15)-M.w,-3.6*dt,3.6*dt);M.h=wrap(M.h+M.w*dt);yield}
+  M.w+=lim(lim(e*2.8,-1.15*brisk,1.15*brisk)-M.w,-3.6*brisk*dt,3.6*brisk*dt);M.h=wrap(M.h+M.w*dt);yield}
  M.w=0}
 // Walk to a place. ok(x,y) can forbid ground, until() can end it early. Returns true if he arrived
 function* go(x,y,{speed=.53,ok=(a,b)=>Math.hypot(a-px,b-py)>1.05,until=()=>false}={}){
@@ -6729,9 +6729,9 @@ function* go(x,y,{speed=.53,ok=(a,b)=>Math.hypot(a-px,b-py)>1.05,until=()=>false
   if(seen!==moved){seen=moved;const w=route(M.x,M.y,x,y,ok);if(w){path=w;leg=1}}                       // a bicycle was parked or taken away: look for the way again
   const d=left(),e=wrap(aim()-M.h);if(d<.035){arrived=true;break}
   let stop=until();const front=Math.abs(wrap(toYou()-M.h))<1.1&&away<.95;if(front)stuck+=dt;else stuck=0
-  let want=stop||front||Math.abs(e)>1.2?0:Math.min(speed,Math.sqrt(2*.5*d)+.03)*Math.max(.42,Math.cos(e))
-  M.v+=lim(want-M.v,-1.1*dt,.95*dt);if(M.v<.05&&!want){M.v=0;if(stop)break;if(front){if(stuck>1.2)break}else{const a=aim();yield* face(()=>a);play('Walk')}}
-  const near=Math.min(1,d/.25),W=lim(e*2.6,-1.12,1.12)*near;M.w+=lim(W-M.w,-4.5*dt,4.5*dt);M.h=wrap(M.h+M.w*dt)
+  let want=stop||front||Math.abs(e)>1.2?0:Math.min(speed,Math.sqrt(brisk*d)+.03)*Math.max(.42,Math.cos(e))
+  M.v+=lim(want-M.v,-1.1*brisk*dt,.95*brisk*dt);if(M.v<.05&&!want){M.v=0;if(stop)break;if(front){if(stuck>1.2)break}else{const a=aim();yield* face(()=>a);play('Walk')}}
+  const near=Math.min(1,d/.25),W=lim(e*2.6*brisk,-1.12*brisk,1.12*brisk)*near;M.w+=lim(W-M.w,-4.5*brisk*dt,4.5*brisk*dt);M.h=wrap(M.h+M.w*dt)
   M.x+=Math.cos(M.h)*M.v*dt;M.y+=Math.sin(M.h)*M.v*dt;yield}
  M.v=0;M.w=0;play('Idle');yield* hold(.22);return arrived}
 function* bark(){if(cool>0)return false;yield* face(toYou);if(cool>0)return false
@@ -6768,10 +6768,21 @@ function* approach(){
  for(let t=8+9*rnd(),k=2.5+3*rnd();t>0&&around();t-=dt){if(Math.abs(wrap(toYou()-M.h))>.5)yield* face(toYou)
   if((k-=dt)<0){k=3.5+4*rnd();if(!(rnd()<.45&&(yield* bark()))){yield* once('Watch');play('Idle')}}yield}
  yield* hold(.8+rnd());M.look=0;yield* day('home')}
-// A car horn: up he gets, looks for it, and tells it off
+// A car horn. The first time he comes over to the side of the car to see, and barks at you. Again, and he jumps out of his skin,
+// backs off, then walks right up, closer than before, and really tells you off. Left alone he goes home
+let horns=0,hornAim=0,hornFor=0,pend=false
+function beside_(r){for(const o of [0,-.14,.14,-.3,.3,-.5,.5,-.8])for(const q of [r,r+.35,r+.7]){const a=hornAim+o,x=px+Math.cos(a)*q,y=py+Math.sin(a)*q;if(free(x,y))return [x,y]}return null}
+function* rant(n){for(let i=0;i<n;i++){if(Math.abs(wrap(toYou()-M.h))>.35)yield* face(toYou);M.doing='horn bark';M.barks++;play('Bark');yield* hold(CLIP.Bark-.02);play('Idle');yield* hold(i%2?.10+.25*rnd():.04)}cool=6}
+function* hop(far,time){const a=Math.atan2(M.y-py,M.x-px);for(let t=0;t<time;t+=dt){const v=far/time*Math.PI/2*Math.sin(Math.PI*Math.min(1,t/time)),x=M.x+Math.cos(a)*v*dt,y=M.y+Math.sin(a)*v*dt;if(free(x,y)){M.x=x;M.y=y}yield}}
 function* honked(){
- M.look=1;yield* up();M.doing='horn';yield* face(toYou);yield* once('Watch');play('Idle');cool=0;if(rnd()<.75)yield* bark()
- yield* hold(1.5+2*rnd());M.look=0;yield* day(rnd()<.5?'wander':'home')}
+ const bold=horns>1;brisk=1.9;M.look=1;M.doing='horn'
+ if(bold&&!M.down&&away<6){                                            // fright: a yap in mid-air, a hop backwards, two more steps back, a stare
+  M.doing='fright';M.barks++;play('Bark');yield* hop(.55,.34);play('Idle');yield* hop(.35,.4);yield* face(toYou);yield* hold(.45)}
+ else{yield* up();yield* face(toYou);yield* hold(.15)}
+ M.doing='horn';const q=beside_(bold?2.35:2.95);if(q)yield* go(q[0],q[1],{speed:bold?.95:1.2,ok:(x,y)=>Math.hypot(x-px,y-py)>1.5})
+ yield* face(toYou);if(!bold){yield* hold(.35)}yield* rant(bold?4+(rnd()*3|0):2+(rnd()*2|0));brisk=1
+ for(let t=bold?9:7,k=2.2;t>0;t-=dt){if(Math.abs(wrap(toYou()-M.h))>.5)yield* face(toYou);if((k-=dt)<0){k=2.6+2*rnd();if(rnd()<(bold?.6:.3))yield* rant(1+(rnd()*2|0));else{yield* once('Watch');play('Idle')}}yield}
+ M.look=0;M.doing='stand';yield* day(rnd()<.4?'wander':'home')}
 // You walked right up to him: he gets up and gives way
 function* giveWay(){
  M.look=1;yield* up();M.doing='give way';const pick=SPOTS.concat(HOME).filter(q=>Math.hypot(q.x-px,q.y-py)>2.3).sort((a,b)=>Math.hypot(a.x-M.x,a.y-M.y)-Math.hypot(b.x-M.x,b.y-M.y))
@@ -6780,7 +6791,9 @@ function* giveWay(){
  yield* hold(2+3*rnd());M.look=0;yield* day('home')}
 function start(how){M.v=M.w=0;last=[];if(how==='wander'){const q=SPOTS[rnd()*SPOTS.length|0];Object.assign(M,{x:q.x,y:q.y,h:q.h,down:false});play('Idle')}else{Object.assign(M,HOME,{down:true});play('Rest')}script=day(how);script.next()}
 function step(d,x,y){
- dt=d;px=x;py=y;M.away=away=Math.hypot(px-M.x,py-M.y);cool-=dt;shy-=dt
+ dt=d;px=x;py=y;M.away=away=Math.hypot(px-M.x,py-M.y);cool-=dt;shy-=dt;hornFor-=dt
+ if(script!==own)brisk=1
+ if(pend&&!locked){pend=false;next=null;M.v=M.w=0;if(!M.down&&M.clip!=='Idle')play('Idle');script=own=honked()}            // the horn goes before everything else
  const jumped=Math.hypot(px-lx,py-ly)>1.2,junction=px>5.05||py<-4.15;lx=px;ly=py
  here=px<4.6&&px>-12.5&&py>-4.15&&py<5.8                                // on the road in front of his houses
  if(here){if(!visit){visit={};if(!jumped&&gone>=0&&wasJunction){        // walked in from the junction: one roll for the whole visit
@@ -6794,7 +6807,7 @@ function step(d,x,y){
  script.next()}
 let wasJunction=true
 start(rnd()<.62?'rest':'wander')
-return Object.assign(M,{away,step,start,force(q){bag.push(q)},honk(){if(!locked&&away<16&&M.doing!=='horn'){next=null;M.v=M.w=0;if(!M.down&&M.clip!=='Idle')play('Idle');script=honked()}},refresh(){moved++;for(let i=0;i<open.length;i++)open[i]=free(gx(i),gy(i))?1:0}})}
+return Object.assign(M,{away,step,start,force(q){bag.push(q)},honk(a=toYou()+Math.PI){if(away>24)return;hornAim=a;horns=hornFor>0?horns+1:1;hornFor=22;if(horns>1&&M.doing==='horn'&&away>4.2){horns=1;return}if(M.doing!=='fright')pend=true},get horns(){return horns},refresh(){moved++;for(let i=0;i<open.length;i++)open[i]=free(gx(i),gy(i))?1:0}})}
 // ---- end of his mind
 const solo=new T.Scene();solo.matrixWorldAutoUpdate=false
 function drawAlone(group,ink,lens){group.updateWorldMatrix(true,true);solo.children=[group];solo.overrideMaterial=ink;try{r.render(solo,lens)}finally{solo.children=[]}}
@@ -8616,7 +8629,7 @@ await (async()=>{
  function desk(){
   const q=day.audio;if(!q)return null
   if(bus&&bus.c===q.c)return bus
-  const c=q.c,f=c.createBiquadFilter(),g=c.createGain();f.type='lowpass';f.frequency.value=18000;f.Q.value=.4;g.gain.value=1;f.connect(g).connect(c.destination);bus={c,f,g,in:f};return bus}
+  const c=q.c,f=c.createBiquadFilter(),g=c.createGain();f.type='lowpass';f.frequency.value=18000;f.Q.value=.4;g.gain.value=1;const pan=c.createStereoPanner?c.createStereoPanner():null;f.connect(g);if(pan)g.connect(pan).connect(c.destination);else g.connect(c.destination);bus={c,f,g,pan,in:f};return bus}
  const noise=c=>{if(!hiss||hiss.sampleRate!==c.sampleRate){hiss=c.createBuffer(1,c.sampleRate,c.sampleRate);const d=hiss.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}return hiss}
  let motor=null
  function motorOn(){
@@ -8637,7 +8650,7 @@ await (async()=>{
   E.horn=on
   if(hoot){const t=hoot.c.currentTime;hoot.g.gain.setTargetAtTime(0,t,.018);for(const o of hoot.os)o.stop(t+.2);hoot=null}
   if(!on)return
-  const now=performance.now();if(now-honked>5000){honked=now;giuZai?.mind?.honk?.()}
+  const now=performance.now();if(now-honked>450){honked=now;const r=lim(-wrap(yaw-AHEAD),.82,1.0);giuZai?.mind?.honk?.(AHEAD-r+Math.PI/2);glance=9}
   const b=desk();if(!b||day.muted)return
   const c=b.c,t=c.currentTime,g=c.createGain(),f=c.createBiquadFilter(),p=c.createBiquadFilter(),os=[];g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.24,t+.018);f.type='lowpass';f.frequency.value=3400;p.type='peaking';p.frequency.value=1500;p.gain.value=7;p.Q.value=1.1
   for(const [hz,v] of [[408,.55],[411,.22],[512,.5]]){const o=c.createOscillator(),q=c.createGain();o.type='sawtooth';o.frequency.setValueAtTime(hz*.965,t);o.frequency.exponentialRampToValueAtTime(hz,t+.045);q.gain.value=v;o.connect(q).connect(p);o.start(t);os.push(o)}
@@ -8674,8 +8687,12 @@ await (async()=>{
   farOff=Math.hypot(p.x+5.86,p.z-2.0);if(fresh){fresh=false;dirty=true}
   if(E.station){if(R.playing!==STATIONS[E.station][2]||farOff>35||day.muted)tune();if(R.state==='tuning'&&R.playing&&performance.now()-R.since>14000)lost()}
   if(!bus)return
-  const t=bus.c.currentTime,inside=['seated'].includes(C.mode)||C.mode==='entering'&&p.y<1.4||C.mode==='leaving'&&p.y<1.4,open=C.angle>.05,d=Math.max(0,farOff-1.2),near_=1/(1+d*d*.09)*Math.max(0,1-farOff/32)
-  const f=inside?18000:open?5200:520,v=inside?1:near_*(open?.75:.42);if(Math.abs(f-(bus.ft||0))>1||Math.abs(v-(bus.vt||0))>.004){bus.ft=f;bus.vt=v;bus.f.frequency.setTargetAtTime(f,t,.07);bus.g.gain.setTargetAtTime(v,t,.07)}
+  const t=bus.c.currentTime,inside=['seated','starting'].includes(C.mode)||C.mode==='entering'&&p.y<1.4||C.mode==='leaving'&&p.y<1.4,open=C.angle>.05
+  // outside it comes from the car alone: softer and duller with every step, from the side the car is on, and gone after 18 m
+  inCar(p,A_);const d=Math.hypot(Math.max(0,Math.abs(A_.x)-1.9),Math.max(0,Math.abs(A_.y)-.8)),fall=1/(1+(d/1.7)**2)*lim(1-(d-9)/9,0,1)
+  const f=inside?18000:(open?5200:620)/(1+d*.10),v=inside?1:fall*(open?.72:.40),side=inside?0:lim(-Math.sin(wrap(Math.atan2(-(car.position.x-p.x),-(car.position.z-p.z))-yaw))*.85*Math.min(1,farOff/2.5),-.85,.85)
+  if(Math.abs(f-(bus.ft||0))>8||Math.abs(v-(bus.vt??9))>.002){bus.ft=f;bus.vt=v;bus.f.frequency.setTargetAtTime(f,t,.07);bus.g.gain.setTargetAtTime(v,t,.07)}
+  if(bus.pan&&Math.abs(side-(bus.pt||0))>.01){bus.pt=side;bus.pan.pan.setTargetAtTime(side,t,.06)}
   if(R.g){const a=R.state==='on'&&E.station?.62:0,z=!E.station?0:R.state==='tuning'?.085:R.state==='lost'?.016:0;if(a!==R.ga){R.ga=a;R.g.gain.setTargetAtTime(a,t,a?.25:.03)}if(z!==R.gz){R.gz=z;R.s.gain.setTargetAtTime(z,t,z?.02:.18)}}}
  document.addEventListener('visibilitychange',()=>{if(E.station)tune()})
  // ---- engine, wheel and needles, every frame while there is power
@@ -8732,9 +8749,18 @@ await (async()=>{
  function easeWheel(dt){if(E.steer){E.steer=step_(E.steer,0,dt*2.2);wheels()}}
  // at once, for the viewpoints and Reset: the engine is off, the key stays in the lock
  function quiet_(){horn(false);E.on=false;E.starter=0;E.gas=0;E.rpm=lag=0;E.steer=0;E.twist=0;power(false);if(motor)motorOff();kL=kR=press_=0;fromR=1;shake=0;wheels();pedal();keyHome();run(0)}
+ // he may bark just outside your view: then your head turns until he is in it. Any look of your own ends that
+ let glance=0,lastYaw=0
+ function glanceAt(dt){
+  const g=giuZai?.mind;if(!(glance>0)||!g)return false
+  if(Math.abs(wrap(yaw-lastYaw))>.002&&glance<9){glance=0;return false}
+  glance-=dt;lastYaw=yaw;if(!['horn','fright','horn bark'].includes(g.doing)||g.away>3.9)return false
+  const p=cam.position,to=Math.atan2(-(g.x-p.x),-(-g.y-p.z)),half=Math.atan(Math.tan(cam.fov/114.59)*cam.aspect)*.52,off=wrap(to-yaw),d=Math.abs(off)>half?off-Math.sign(off)*half*.9:0
+  if(!d)return false
+  yaw+=d*near(dt,2.6);lastYaw=yaw;return true}
  // the seat while nothing else goes on. Returns whether the picture changes
  function drive(dt,k){
-  let moved=run(dt)
+  let moved=run(dt);if(glanceAt(dt))moved=true
   if(E.on){
    const way=lim(k('KeyA')+k('ArrowLeft')-k('KeyD')-k('ArrowRight')-(joystick?.[3]||0),-1,1),foot=lim(Math.max(k('KeyW'),k('ArrowUp'),joystick?.[4]||0),0,1)
    const s0=E.steer,g0=E.gas;E.steer=Math.abs(way)>.06?step_(E.steer,2.7*Math.sign(way),dt*3.1*Math.abs(way)):step_(E.steer,0,dt*1.9);E.gas=step_(E.gas,foot,dt*(foot>E.gas?3.4:5.5))
