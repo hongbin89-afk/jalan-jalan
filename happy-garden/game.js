@@ -5691,14 +5691,7 @@ function buildBackLane(){
       gardenWall(W,GZ,67.5,GZ,false);gardenWall(71.3,GZ,GX,GZ)
       box('plaster',orange,70.95,.0,GZ-.24,71.55,1.72,GZ+.24);box('plaster',orange.map(a=>a*1.1),70.89,1.72,GZ-.30,71.61,1.80,GZ+.30);box('plaster',orange,67.25,.0,GZ-.24,67.75,1.72,GZ+.24);box('plaster',orange.map(a=>a*1.1),67.19,1.72,GZ-.30,67.81,1.80,GZ+.30)
       box('solid',0xd9d6cc,71.16,1.18,GZ+.24,71.28,1.30,GZ+.26);box('solid',0x3a2a1a,71.1,.92,GZ+.24,71.4,.95,GZ+.255)
-      {const rose=0xa8483a;                                                      // two red leaves with a curl along the middle
-       for(const [a,b] of [[67.78,69.33],[69.37,70.92]]){
-        for(const y of [.14,.72,.90,1.58])box('iron',rose,a,y,GZ-.02,b,y+.045,GZ+.02)
-        for(const x of [a,b-.05])box('iron',rose,x,.1,GZ-.025,x+.05,1.68,GZ+.025)
-        for(let x=a+.12;x<b-.06;x+=.105)beam('iron',rose,[x,.16,GZ],[x,1.62,GZ],.011,5)
-        for(let k=0;k<3;k++){const c=a+.3+k*.47;for(let i=0;i<8;i++){const p=j=>[c+.065*Math.cos(j*.785),.83+.05*Math.sin(j*.785),GZ+.01];beam('iron',rose,p(i),p(i+1),.007,3)}}}}
       lay('grass',turf.map(a=>a*.8),W,A1[1]+.1,67.6,GZ,.40);lay('cement',[.98,.84,.72],67.6,A1[1]+.1,GX,GZ,.10)
-      poly('cement',[.90,.74,.62],UP,[67.7,.10,GZ+.02],[71.0,.10,GZ+.02],[71.2,lowTar,51.74],[67.5,lowTar,51.74])
       box('cement',[.7,.68,.62],67.58,-.02,A1[1]+.1,67.66,.41,GZ-.2)
       const pot=(x,y,z,r,c=0xa85a38)=>{beam('cement',c,[x,y,z],[x,y+r*1.5,z],r,9);poly('solid',0x3a2c1e,UP,...[0,1,2,3,4,5].map(i=>[x+r*.9*Math.cos(i*1.047),y+r*1.5+.004,z+r*.9*Math.sin(i*1.047)]))}
       const plant=(x,y,z,r,h,c)=>{pot(x,y,z,r,c);leaves(x,y+r*1.5+h*.5,z,h*.42,h*.5,h*.42,Math.round(22+h*26),.10+h*.05,.82)}
@@ -5721,7 +5714,7 @@ function buildBackLane(){
       }
       // pipes and the cleaning eye on the orange wall, by the meter
       pipe(0xb9bcbc,.018,[75.35,.72,GZ+.14],[74.6,.72,GZ+.16],[74.6,.5,GZ+.16],[73.9,.5,GZ+.16],[73.9,.06,GZ+.2]);pipe(0x2c4f9c,.03,[75.0,.72,GZ+.16],[75.1,.72,GZ+.16])
-      mango(66.55,49.3,6.3,2.55,[-.5,.1]);mango(66.5,46.6,5.2,1.9,[-.35,-.1]);mango(73.0,51.38,4.7,1.55,[-.1,.05])
+      mango(66.5,46.6,5.2,1.9,[-.35,-.1]);mango(73.0,51.38,4.7,1.55,[-.1,.05])
       for(let k=0;k<70;k++){const a=lotRand()*6.283,r=.75+lotRand()*.55;ball(73.0+Math.cos(a)*r,2.55+lotRand()*1.35,51.4+Math.sin(a)*r*.85,.035+.02*lotRand(),pick([0xb5382a,0xc4512f,0x9c2f28]))}      // jambu air
       for(let k=0;k<9;k++){const a=k*2.4,r=1.2;leaves(73+Math.cos(a)*r,2.3+(k%4)*.5,51.4+Math.sin(a)*r,.16,.24,.16,7,.11,1.5)}
       for(const [x,z,s] of [[66.2,48.0,.7],[67.0,50.4,.6]])leaves(x,.40+s*.5,z,s*.55,s*.5,s*.55,34,.17,.9)
@@ -5749,7 +5742,6 @@ function buildBackLane(){
         box('plaster',slate.map(a=>a*1.35),x,-.02,F-.05,x+.5,1.78,F+.4);box('plaster',slate.map(a=>a*1.6),x-.05,1.78,F-.1,x+.55,1.88,F+.45);plant(x+.16,1.88,F+.1,.09,.3);{pot(x+.36,1.88,F+.2,.13);for(let i=0;i<5;i++)leaves(x+.36,2.2+i*.17,F+.2,.17-.03*i,.13,.17-.03*i,18,.08,.6)}
         const gz=F+.18;for(let g=0;g<4;g++){const a=x+.56+g*1.68,b=a+1.64;for(const u of [a,b-.07])box('iron',coal,u,.08,gz-.03,u+.07,1.78,gz+.03);for(const y of [.08,.98,1.72])box('iron',coal,a,y,gz-.03,b,y+.06,gz+.03);for(let y=1.06;y<1.7;y+=.095)box('iron',0x1d1f22,a+.07,y,gz-.012,b-.07,y+.062,gz+.012);box('solid',0x17181a,a+.07,.14,gz-.006,b-.07,.98,gz+.004)}
         box('solid',0xdfe2e6,x+5.0,1.40,gz+.03,x+5.32,1.82,gz+.05);box('solid',0xd9a59a,x+5.42,1.44,gz+.03,x+5.8,1.82,gz+.05)
-        poly('cement',[.66,.65,.62],UP,[x+.5,.10,gz+.03],[X,.10,gz+.03],[X+.1,lowTar,51.74],[x+.4,lowTar,51.74])
         // the clothes horse at the gate
         {const cx=81.4,cz=51.42,k=0x3a3c3f;for(const s of [-1,1]){beam('iron',k,[cx+s*.55,.05,cz-.26],[cx+s*.55,.98,cz+.2],.012,4);beam('iron',k,[cx+s*.55,.05,cz+.26],[cx+s*.55,.98,cz-.2],.012,4)}for(const d of [-.22,-.1,.02,.14,.26])beam('iron',0xc9cbcc,[cx-.8,1.0,cz+d],[cx+.8,1.0,cz+d],.006,3)
          const cloth=[0x24262c,0xdfe3ea,0xb9c6e0,0x2b2f45,0xe6d4c8,0xd8c24a,0x8c2f3a,0xe9e7e0,0x3c4356,0x9db7cf];for(let i=0;i<14;i++){const u=cx-.72+i*.11,d=-.22+.12*(i%5),l=.35+.3*((i*7)%5)/5;box('solid',cloth[(i*3)%10],u-.045,1.0-l,cz+d-.16*((i*5)%3)/3,u+.05,1.005,cz+d+.02)}}
@@ -5757,15 +5749,6 @@ function buildBackLane(){
         for(const [a,b,h] of [[x+.1,51.38,.7],[x-.2,51.45,.45],[x+.5,51.5,.55]])plant(a,.02,b,.12,h);leaves(x+.3,.75,51.35,.28,.5,.2,46,.07,1.3)
         wheelieBin(77.6,51.42,0x3f7a5c);beam('solid',0x3b3f42,[76.9,.02,51.5],[76.9,.38,51.5],.2,12)
       }
-      // ---------------------------------------------------------------- single-storey terraces on to the far end
-      for(let i=0;i<13;i++)terrace(i,83.4+6.55*i,83.4+6.55*(i+1),51.08,-1,5.55,[51.1,51.74])
-      for(const x of [85.6,87.6])beam('solid',0xd9973a,[x,2.5,49.9],[x,2.22,49.9],.14,8)
-      plant(84.1,.02,51.45,.15,.8);plant(90.6,.02,51.45,.14,1.0);plant(97.6,.02,51.4,.15,.6);plant(103.9,.02,51.45,.15,.9);wheelieBin(92.3,51.44);wheelieBin(105.2,51.44,0x2f6b42)
-      {                                                                          // the layered ketapang by the pole
-        const x=89.9,z=51.4;beam('stucco',0x5a4a3a,[x,0,z],[x,5.2,z],.055,6);for(let i=0;i<6;i++){const y=1.9+i*.62,r=1.35-.19*i;for(let k=0;k<5;k++){const a=k*1.257+i*.6;beam('stucco',0x5a4a3a,[x,y-.1,z],[x+Math.cos(a)*r,y+.05,z+Math.sin(a)*r*.8],.014,4);leaves(x+Math.cos(a)*r*.62,y+.07,z+Math.sin(a)*r*.5,r*.42,.06,r*.34,20,.13,1.15)}}}
-      // road bump in front of the grey house
-      for(let i=0;i<5;i++)for(const [a,b] of [[52.0,54.6],[55.1,57.5]])poly('solid',0xc9962f,UP,[77.2+i*1.15,lowTar+.006,a],[77.6+i*1.15,lowTar+.006,a],[77.6+i*1.15,lowTar+.006,b],[77.2+i*1.15,lowTar+.006,b])
-
       // ---------------------------------------------------------------- poles, street lamps and cables
       const poleAt=(x,z,h=7.5)=>{beam('cement',0x8f8a7d,[x,-.1,z],[x,h,z],.09,9);for(const y of [h-1.0,h-.55])beam('iron',0x32291e,[x,y,z],[x,y+.06,z],.105,8);box('solid',0x24262a,x-.10,1.42,z-.05,x-.092,1.62,z+.05)}
       const posts=[[56.3,7.2,7.6],[64.35,28.15,7.6],[72.6,34.98,7.4],[97.2,34.98,7.4],[121.4,34.98,7.4]]
@@ -6358,7 +6341,7 @@ function lift(x,y,z,p=plotAt(x,y,z)){if(p?.full)return p.level;const h=ground(x,
 function reshape(){
   const SITE=new Set(['Street','EastRoad','Surroundings','Cars','Back alley 1374'])
   // [names, x, X, z, Z, only above this height]
-  const gone=[[SITE,36.28,200,-19.4,-3.2],[SITE,41.32,200,-60,-19.4],[SITE,23.95,36.28,-9,5,5.2],[SITE,36.28,200,-3.35,3.35],[SITE,63.72,200,3.2,19.99],[SITE,34.2,57.1,3.2,6.6],[SITE,41.7,57.1,6.6,40.03],[SITE,34,200,3,45,5.2],[new Set(['Back lane']),41.69,57.2,4,40.03],[new Set(['Cars']),34,200,-60,60]]
+  const gone=[[SITE,36.28,200,-19.4,-3.2],[SITE,41.32,200,-60,-19.4],[SITE,23.95,36.28,-9,5,5.2],[SITE,36.28,200,-3.35,3.35],[SITE,63.72,200,3.2,19.99],[SITE,34.2,57.1,3.2,6.6],[SITE,41.7,57.1,6.6,40.03],[SITE,34,200,3,45,5.2],[new Set(['Back lane']),41.69,57.2,4,40.03],[new Set(['Cars']),34,200,-60,60],[new Set(['Back lane','EastRoad','Jalan Jiran 3 east']),64.2,200,51.72,58.3,undefined,.25]]
   const V=['position','normal','uv','color']
   for(const mesh of [...s.children]){
     const g=mesh.geometry
@@ -6382,12 +6365,12 @@ function reshape(){
     const X=i=>data[at(i)],Y=i=>data[at(i)+1],Z=i=>data[at(i)+2]
     let tris=[];for(let i=0;i<ix.length;i+=3)tris.push(take(ix[i]),take(ix[i+1]),take(ix[i+2]))
     // cut away
-    for(const [who,x,x1,z,z1,top] of gone){
+    for(const [who,x,x1,z,z1,top,low] of gone){
       if(!who.has(key)||hi<x)continue
       const left=[]
       for(let i=0;i<tris.length;i+=3){
         const t=[tris[i],tris[i+1],tris[i+2]],xs=t.map(X),zs=t.map(Z),a=Math.min(...xs),b=Math.max(...xs),c=Math.min(...zs),d=Math.max(...zs)
-        if(b<=x+1e-4||a>=x1-1e-4||d<=z+1e-4||c>=z1-1e-4||top!==undefined&&Math.min(...t.map(Y))<top){left.push(...t);continue}
+        if(b<=x+1e-4||a>=x1-1e-4||d<=z+1e-4||c>=z1-1e-4||top!==undefined&&Math.min(...t.map(Y))<top||low!==undefined&&Math.max(...t.map(Y))>low){left.push(...t);continue}
         if(a>=x-1e-4&&b<=x1+1e-4&&c>=z-1e-4&&d<=z1+1e-4)continue
         let piece=t                                                         // keep what lies beyond each side in turn
         for(const [get,at_,sign] of [[X,x,-1],[X,x1,1],[Z,z,-1],[Z,z1,1]]){
