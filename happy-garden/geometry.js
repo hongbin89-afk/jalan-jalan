@@ -381,33 +381,31 @@ const layout=[
 ]
 
 // Two zlib streams, partitioned by group without changing the scene's draw order.
-// Each attribute is stored by component, then little-endian byte plane. Positions,
-// UVs and indices also use zigzag-coded 32-bit deltas. Colours compress best as
-// interleaved bytes. Operate on bit patterns so no float is rounded or requantized.
-const geometryFiles=['environment.bin','vehicles.bin']
+// Every number is a whole count of small steps (see below), stored as the zigzag-coded
+// difference from the one before it, by component and then by little-endian byte plane.
+const geometryFiles=['street.bin.deflate','cars.bin.deflate']
 const geometryFields=[]
 let geometryBytes=0
 for(const [group,,vertices,indices] of layout){
-  const file=group==='Cars'||group==='Suzuki'?'vehicles.bin':'environment.bin'
-  for(const [count,width,mode] of [
-    [vertices,3,'delta'],[vertices,3,'planes'],[vertices,2,'delta'],
-    [vertices,3,'raw'],[indices,1,'delta']
-  ]){
-    geometryFields.push({file,offset:geometryBytes,count,width,mode})
+  const file=group==='Cars'||group==='Suzuki'?'cars.bin.deflate':'street.bin.deflate'
+  // [how many, numbers each, bytes stored, steps to one]: tenths of a millimetre, and indices as they are
+  for(const [count,width,planes,parts] of [[vertices,3,3,1e4],[vertices,3,2,1023],[vertices,2,3,1e4],[vertices,3,3,4095],[indices,1,4,0]]){
+    geometryFields.push({file,offset:geometryBytes,count,width,planes,parts})
     geometryBytes+=count*width*4
   }
 }
 
-function restorePlanes(bytes,words,count,width,delta){
+function restorePlanes(bytes,out,count,width,planes,parts){
   for(let channel=0;channel<width;channel++){
     let previous=0
-    const start=channel*4*count
+    const start=channel*planes*count
     for(let i=0,j=channel;i<count;i++,j+=width){
       const p=start+i
-      const value=bytes[p] | bytes[p+count]<<8 | bytes[p+2*count]<<16 | bytes[p+3*count]<<24
-      // Wrap modulo 2^32, including for changes across the sign bit.
-      previous=delta?(previous+((value>>>1)^-(value&1)))|0:value
-      words[j]=previous
+      let value=bytes[p]|bytes[p+count]<<8
+      if(planes>2)value|=bytes[p+2*count]<<16
+      if(planes>3)value|=bytes[p+3*count]<<24
+      previous=previous+((value>>>1)^-(value&1))|0
+      out[j]=parts?previous/parts:previous
     }
   }
 }
@@ -418,10 +416,9 @@ async function decodeGeometry(file,reader,buffer){
   let chunk=new Uint8Array(0), scratch=new Uint8Array(0)
   for(const field of geometryFields){
     if(field.file!==file)continue
-    const {offset,count,width,mode}=field
-    const size=count*width*4
-    if(mode!=='raw'&&scratch.length<size)scratch=new Uint8Array(size)
-    const bytes=mode==='raw'?new Uint8Array(buffer,offset,size):scratch
+    const {offset,count,width,planes,parts}=field
+    const size=count*width*planes
+    if(scratch.length<size)scratch=new Uint8Array(size)
     let written=0
     while(written<size){
       if(!chunk.length){
@@ -430,11 +427,11 @@ async function decodeGeometry(file,reader,buffer){
         chunk=part.value
       }
       const n=Math.min(size-written,chunk.length)
-      bytes.set(chunk.subarray(0,n),written)
+      scratch.set(chunk.subarray(0,n),written)
       written+=n
       chunk=chunk.subarray(n)
     }
-    if(mode!=='raw')restorePlanes(bytes,new Uint32Array(buffer,offset,count*width),count,width,mode==='delta')
+    restorePlanes(scratch,new (parts?Float32Array:Uint32Array)(buffer,offset,count*width),count,width,planes,parts)
   }
   if(chunk.length||!(await reader.read()).done)throw Error('Unexpected geometry size in '+file)
 }

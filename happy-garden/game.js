@@ -10,16 +10,16 @@ const assets={
   "front0": "assets/textures/front0.jpg",
   "front1": "assets/textures/front1.jpg",
   "front2": "assets/textures/front2.jpg",
-  "leaf": "assets/textures/leaf.png",
-  "mesh": "assets/textures/mesh.png",
-  "brand": "assets/textures/brand.png",
-  "letter": "assets/textures/letter.png",
-  "pillar": "assets/textures/pillar.png",
-  "tyre": "assets/textures/tyre.png",
-  "roadname": "assets/textures/roadname.png",
-  "model": "assets/textures/model.png",
-  "shade": "assets/textures/shade.png",
-  "wear": "assets/textures/wear.png",
+  "leaf": "assets/textures/leaf.webp",
+  "mesh": "assets/textures/mesh.webp",
+  "brand": "assets/textures/brand.webp",
+  "letter": "assets/textures/letter.webp",
+  "pillar": "assets/textures/pillar.webp",
+  "tyre": "assets/textures/tyre.webp",
+  "roadname": "assets/textures/roadname.webp",
+  "model": "assets/textures/model.webp",
+  "shade": "assets/textures/shade.webp",
+  "wear": "assets/textures/wear.webp",
   "floral": "assets/textures/floral.jpg",
   "brick": "assets/textures/brick.jpg",
   "plaster": "assets/textures/plaster.jpg",
@@ -3357,27 +3357,15 @@ const data={
   ]
 };
 // Resolve against this page so GitHub Pages project subpaths and localhost work alike.
-async function assetStream(path){
-  if(location.protocol==='file:')throw Error('Serve the game folder over HTTP or open the standalone edition.')
-  const response=await fetch(path)
-  if(!response.ok)throw Error('Could not load '+path+' (HTTP '+response.status+')')
-  return response.body
-}
-
-async function inflateAsset(path){
-  const stream=await assetStream(path)
-  return stream.pipeThrough(new DecompressionStream('deflate'))
-}
-
 async function binaryAsset(path){
-  return new Response(await inflateAsset(path)).arrayBuffer()
+  const data=await HG.open(await HG.bytes(path))
+  return path.endsWith('.pack')?unpackModel(data):data
 }
 
 async function loadGeometry(){
   const buffer=new ArrayBuffer(geometryBytes)
   await Promise.all(geometryFiles.map(async file=>{
-    const stream=await inflateAsset('assets/'+file)
-    await decodeGeometry(file,stream.getReader(),buffer)
+    await decodeGeometry(file,HG.inflated(await HG.bytes('assets/'+file)).getReader(),buffer)
   }))
   return buffer
 }
@@ -3385,7 +3373,9 @@ async function loadGeometry(){
 async function loadTextures(T,tex){
   const loader=new T.TextureLoader()
   await Promise.all(Object.entries(assets).map(async ([key,url])=>{
-    const t=await loader.loadAsync(url).catch(()=>{throw Error('Could not load '+url)})
+    const own=URL.createObjectURL(new Blob([await HG.bytes(url)],{type:url.endsWith('jpg')?'image/jpeg':url.endsWith('webp')?'image/webp':'image/png'}))
+    const t=await loader.loadAsync(own).catch(()=>{throw Error('Could not load '+url)})
+    URL.revokeObjectURL(own)
     t.colorSpace=T.SRGBColorSpace
     t.wrapS=t.wrapT=T.RepeatWrapping
     t.anisotropy=key==='leaf'?2:8
@@ -3408,22 +3398,23 @@ try{eco=localStorage.getItem('hg-quality')!=='full'}catch(e){}
 const T=THREE,r=new T.WebGLRenderer({powerPreference:eco?'default':'high-performance',antialias:false}),s=new T.Scene(),cam=new T.PerspectiveCamera(58,1,.055,1000)
 const hud=document.getElementById('hud'),help=document.getElementById('help'),loading=document.getElementById('load')
 document.body.appendChild(r.domElement)
+r.debug.checkShaderErrors=self.HG_CHECK===true||/^(localhost|127)/.test(location.hostname)      // asking costs time on every shader
 r.debug.onShaderError=(gl,program,v,f)=>{throw Error(gl.getProgramInfoLog(program)+gl.getShaderInfoLog(f)+gl.getShaderInfoLog(v))}
-const tex={}
+const tex={},turn=()=>new Promise(f=>{let d=()=>{d=()=>{};f()};requestAnimationFrame(()=>setTimeout(()=>d()));setTimeout(()=>d(),120)})       // let the page paint
 const [buffer,giuZaiBytes,frankBytes,bikerBytes,guardBytes,jazzBytes,bulldog1403Bytes,[rockBytes,armBytes],corollaBytes,myviBytes,hiaceBytes,sagaBytes,iswaraBytes,groundBytes]=await Promise.all([
   loadGeometry(),
-  binaryAsset('assets/characters/giuzai.glb.deflate'),
-  optionalModel('assets/characters/frank.glb.deflate'),
-  optionalModel('assets/characters/biker.glb.deflate'),
-  optionalModel('assets/characters/guard.glb.deflate'),
-  optionalModel('assets/vehicles/jazz.glb.deflate'),
-  optionalModel('assets/characters/1403-bulldog.glb.deflate'),
-  Promise.all([optionalModel('assets/vehicles/Rockrider.glb.deflate'),optionalModel('assets/characters/rider-arms.glb.deflate')]),
-  optionalModel('assets/vehicles/corolla.glb.deflate'),
-  optionalModel('assets/vehicles/myvi.glb.deflate'),
-  optionalModel('assets/vehicles/hiace.glb.deflate'),
-  optionalModel('assets/vehicles/saga.glb.deflate'),
-  optionalModel('assets/vehicles/iswara.glb.deflate'),
+  binaryAsset('assets/characters/giuzai.pack'),
+  optionalModel('assets/characters/frank.pack'),
+  optionalModel('assets/characters/biker.pack'),
+  optionalModel('assets/characters/guard.pack'),
+  optionalModel('assets/vehicles/jazz.pack'),
+  optionalModel('assets/characters/1403-bulldog.pack'),
+  Promise.all([optionalModel('assets/vehicles/Rockrider.pack'),optionalModel('assets/characters/rider-arms.pack')]),
+  optionalModel('assets/vehicles/corolla.pack'),
+  optionalModel('assets/vehicles/myvi.pack'),
+  optionalModel('assets/vehicles/hiace.pack'),
+  optionalModel('assets/vehicles/saga.pack'),
+  optionalModel('assets/vehicles/iswara.pack'),
   optionalModel('assets/ground.deflate'),
   loadTextures(T,tex)
 ])
@@ -3432,6 +3423,7 @@ const [buffer,giuZaiBytes,frankBytes,bikerBytes,guardBytes,jazzBytes,bulldog1403
 // Jalan Jiran 2 by 1.3 m, Jalan Jiran 3 by twice as much, down to the lower road, which so runs gently downhill from the one to the other.
 // Everything that was built level is set on this by reshape().
 // ==================================================================
+HG.stage(.84,4,'Building the houses');await turn()
 const slope=(t,e)=>t<=0?0:t>=1?1:t<e?t*t/(2*e*(1-e)):t>1-e?1-(1-t)*(1-t)/(2*e*(1-e)):(t-e/2)/(1-e)
 const ridge=x=>.7*slope((x-22)/146,.08),depth=x=>x<=10?1.3:x<57?1.3+1.3*slope((x-10)/47,.2):x<=66?2.6:2.6-.4*slope((x-66)/102,.2)
 const rise=(x,z)=>ridge(x)-(z<=4?0:depth(x)*slope((z-4)/37,.22))
@@ -3501,8 +3493,10 @@ vec3 lampLight(vec3 n){vec3 e=beam(hA,n)+beam(hB,n);return e*(5.2/(5.2+e.r));}
 vec3 tailGlow(vec3 n){vec3 d=nW-hT;float f=-dot(d,hD),q=dot(d,d);return f<.02?vec3(0.):vec3(1.,.05,.02)*hK.y*5.*smoothstep(.0,.35,f)*max(dot(n,-d*inversesqrt(q)),0.)/(q+.35);}
 `+T.ShaderChunk.lights_pars_begin.replace('light.color = directionalLight.color;','light.color = directionalLight.color*dogShade()*frankShade()*bikeShade()*carShade();')
 if(!DOGLIGHT.includes('*dogShade()'))throw Error('dog shadow')
+const printOf=t=>{let a=2166136261,b=5381;for(let i=0;i<t.length;i++){const c=t.charCodeAt(i);a=Math.imul(a^c,16777619);b=Math.imul(b,33)+c|0}return (a>>>0).toString(36)+(b>>>0).toString(36)}
 function lit(m,tag){
-const prev=m.onBeforeCompile;m.customProgramCacheKey=()=>'day'+tag
+const prev=m.onBeforeCompile;let seenBy=null,sum='';m.customProgramCacheKey=()=>{if(!tag)return 'day'          // the key follows from what the changes do, not from who made them
+if(seenBy!==m.onBeforeCompile){seenBy=m.onBeforeCompile;const q={uniforms:{},defines:{},vertexShader:T.ShaderLib.physical.vertexShader,fragmentShader:T.ShaderLib.physical.fragmentShader};try{m.onBeforeCompile(q,r);sum='day'+printOf(q.vertexShader)+printOf(q.fragmentShader)+q.vertexShader.length+'.'+q.fragmentShader.length}catch(e){sum='day'+tag}}return sum}
 m.onBeforeCompile=(q,rr)=>{prev.call(m,q,rr);Object.assign(q.uniforms,U)
 q.vertexShader='varying vec3 nW;\n'+q.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nnW=(modelMatrix*vec4(transformed,1.)).xyz;')
 q.fragmentShader=`varying vec3 nW;uniform vec4 nL[${LAMPS}],nC[${LAMPS}];uniform float nOn;uniform vec3 nSun,nGlow;
@@ -3520,7 +3514,8 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor+nGlow*pow(max(dot(normalize(nW-ca
 const noise3=(()=>{const N=64,out=new Uint8Array(N*N*N*4);let seed=1372
 const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647}
 const cells=f=>{const p=new Float32Array(f*f*f*3).map(rnd);return(x,y,z)=>{x*=f;y*=f;z*=f;const a=x|0,b=y|0,c=z|0;let m=9
-for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)for(let k=-1;k<2;k++){const A=a+i,B=b+j,C=c+k,o=3*(((A+f)%f)+f*(((B+f)%f)+f*((C+f)%f)));const u=A+p[o]-x,v=B+p[o+1]-y,w=C+p[o+2]-z,d=u*u+v*v+w*w;if(d<m)m=d}
+const q=[0,-1,1]
+for(let r=0;r<3;r++){const k=q[r],C=c+k,gz=k<0?z-c:k?C-z:0;if(gz*gz>m)continue;for(let s=0;s<3;s++){const j=q[s],B=b+j,gy=j<0?y-b:j?B-y:0,g2=gz*gz+gy*gy;if(g2>m)continue;for(let t=0;t<3;t++){const i=q[t],A=a+i,gx=i<0?x-a:i?A-x:0;if(g2+gx*gx>m)continue;const o=3*(((A+f)%f)+f*(((B+f)%f)+f*((C+f)%f)));const u=A+p[o]-x,v=B+p[o+1]-y,w=C+p[o+2]-z,d=u*u+v*v+w*w;if(d<m)m=d}}}
 return 1-Math.min(1,Math.sqrt(m))}}
 const value=f=>{const p=new Float32Array(f*f*f).map(rnd),S=t=>t*t*t*(t*(6*t-15)+10);return(x,y,z)=>{x*=f;y*=f;z*=f;const a=x|0,b=y|0,c=z|0,u=S(x-a),v=S(y-b),w=S(z-c),A=(a+1)%f,B=(b+1)%f,C=(c+1)%f,g=(i,j,k)=>p[i+f*(j+f*k)],L=(m,n,t)=>m+(n-m)*t
 return L(L(L(g(a,b,c),g(A,b,c),u),L(g(a,B,c),g(A,B,c),u),v),L(L(g(a,b,C),g(A,b,C),u),L(g(a,B,C),g(A,B,C),u),v),w)}}
@@ -3728,13 +3723,14 @@ function prepareDetail() {
     }
     let levels=twin?twin.levels:null, all=twin?twin.all:full
     if (!twin) if (own || car.test(seen.get(m)||'') && !/lamp_lens|plate/.test(seen.get(m))) {
-      const parts=[full], N=g.attributes.normal, C=g.attributes.color, U_=P.count; let at=whole; levels=[]
+      const flat=(a,n)=>{const o=new Float32Array(U_*n);if(a.array instanceof Float32Array&&!a.isInterleavedBufferAttribute)o.set(a.array.subarray(0,U_*n));else for(let i=0;i<U_;i++){o[i*n]=a.getX(i);o[i*n+1]=a.getY(i);o[i*n+2]=a.getZ(i)}return o}
+      const U_=P.count, parts=[full], p3=flat(P,3), n3=flat(g.attributes.normal,3), C=g.attributes.color, c3=C&&(C.itemSize===3||!(C.array instanceof Float32Array))?flat(C,3):null; let at=whole; levels=[]
       for (const [,cell] of DETAIL) {
         const rep=new Int32Array(U_), cells=new Map(), out=[], begin=new Uint32Array(mesh.streetBounds.length+1); rep.fill(-1)
         const find=i=>{
           if (rep[i]>=0) return rep[i]
-          const x=Math.round(P.getX(i)/cell), y=Math.round(P.getY(i)/cell), z=Math.round(P.getZ(i)/cell), a=N.getX(i), b=N.getY(i), c=N.getZ(i), A=Math.abs(a), Q=Math.abs(b), D=Math.abs(c)
-          const face=A>Q&&A>D?(a>0?0:1):Q>D?(b>0?2:3):(c>0?4:5), tone=C?(Math.min(3,C.getX(i)*4|0)*16+Math.min(3,C.getY(i)*4|0)*4+Math.min(3,C.getZ(i)*4|0)):0
+          const o=3*i, x=Math.round(p3[o]/cell), y=Math.round(p3[o+1]/cell), z=Math.round(p3[o+2]/cell), a=n3[o], b=n3[o+1], c=n3[o+2], A=Math.abs(a), Q=Math.abs(b), D=Math.abs(c)
+          const face=A>Q&&A>D?(a>0?0:1):Q>D?(b>0?2:3):(c>0?4:5), tone=c3?(Math.min(3,c3[o]*4|0)*16+Math.min(3,c3[o+1]*4|0)*4+Math.min(3,c3[o+2]*4|0)):C?(Math.min(3,C.getX(i)*4|0)*16+Math.min(3,C.getY(i)*4|0)*4+Math.min(3,C.getZ(i)*4|0)):0
           const key=((x+8192)*512+(y+64))*16384*384+(z+8192)*384+face*64+tone; let k=cells.get(key); if (k===undefined) cells.set(key,k=i); return rep[i]=k
         }
         for (let b=0;b<begin.length-1;b++) {
@@ -3758,7 +3754,9 @@ function prepareStreet(mesh) {
   const boxes = mesh.streetBounds = []
   for (let i=0; i<index.length; i+=streetBlock) {
     const bounds = new T.Box3(), end = Math.min(i+streetBlock,index.length)
-    for (let j=i; j<end; j++) bounds.expandByPoint(streetPoint.fromArray(positions,3*index[j]))
+    let x=Infinity,y=Infinity,z=Infinity,X=-Infinity,Y=-Infinity,Z=-Infinity
+    for (let j=i; j<end; j++) { const k=3*index[j],a=positions[k],b=positions[k+1],c=positions[k+2]; if(a<x)x=a; if(a>X)X=a; if(b<y)y=b; if(b>Y)Y=b; if(c<z)z=c; if(c>Z)Z=c }
+    bounds.min.set(x,y,z); bounds.max.set(X,Y,Z)
     boxes.push(bounds.expandByScalar(.01))
   }
   mesh.onBeforeRender = streetDraw
@@ -6328,7 +6326,10 @@ for(const [x,X,o,O,ref,zs,at] of [[12.55,24.42,12.55,24.42,11.2,[9.35,16.02,22.6
   for(let i=1;i<row.length;i++)STEPS.push({axis:2,at:zs[i],a:row[i-1],b:row[i]})
 }
 for(const a of PLOTS)for(const b of PLOTS)if(a.X===b.x&&a.z===b.z)STEPS.push({axis:0,at:a.X,a,b})
-const plotAt=(x,y,z)=>{for(const p of PLOTS)if(z>=p.z&&z<p.Z&&(x>=p.x&&x<=p.X||y>1.25&&x>=p.o&&x<=p.O))return p;return null}
+PLOTS.forEach((p,i)=>{p.id=i;p.steps=STEPS.filter(q=>q.a===p||q.b===p)});const LINES=STEPS.map(q=>({axis:q.axis,at:q.at,below:q.at-.13,above:q.at+.13,lo:(q.axis?q.a.o:q.a.z)+.05,hi:(q.axis?q.a.O:q.a.Z)-.05,full:q.a.full}));if(LINES.length>64)throw Error('too many steps')
+for(const q of LINES)for(const [k,K,a,b] of q.axis?[['x','X',q.lo,q.hi],['z','Z',q.above,q.below]]:[['x','X',q.above,q.below],['z','Z',q.lo,q.hi]]){LINES[k]=Math.min(LINES[k]??1e9,a);LINES[K]=Math.max(LINES[K]??-1e9,b)}
+const PLOTS_Z=[Math.min(...PLOTS.map(p=>p.z)),Math.max(...PLOTS.map(p=>p.Z))]
+const plotAt=(x,y,z)=>{if(!(z>=PLOTS_Z[0]&&z<PLOTS_Z[1]))return null;for(const p of PLOTS)if(z>=p.z&&z<p.Z&&(x>=p.x&&x<=p.X||y>1.25&&x>=p.o&&x<=p.O))return p;return null}
 // The drives of Jalan Jiran 2: from the road's edge the ground turns into the level of the plot, so it meets the porch at every gate
 const DRIVES=[[11.2,12.55],[4.7,3.42]].map(([road,gate],i)=>({road,gate,row:PLOTS.filter(p=>p.x===(i?-8.55:12.55))}))
 function level2(q,z){
@@ -6346,74 +6347,95 @@ function reshape(){
   for(const mesh of [...s.children]){
     const g=mesh.geometry
     if(!mesh.isMesh||mesh.isInstancedMesh||mesh.userData.west||!g?.index||mesh.material.isMeshBasicMaterial&&!mesh.streetBounds)continue
-    const old=g.attributes.position,key=mesh.userData.key||mesh.name.split(' / ')[0];let hi=-1e9;for(let i=0;i<old.count;i++){const x=old.getX(i);if(x>hi)hi=x}
+    const old=g.attributes.position,key=mesh.userData.key||mesh.name.split(' / ')[0]
     if(!mesh.streetBounds){const p=mesh.position;if(p.x||p.z){p.y+=lift(p.x,p.y,p.z);mesh.updateMatrixWorld(true)}continue}
-    const ix=g.index.array,X0=i=>old.getX(i),Y0=i=>old.getY(i),Z0=i=>old.getZ(i)
+    const ix=g.index.array,P=old.array,n0=old.count,cuts=gone.filter(q=>q[0].has(key));let hi=-1e9;for(let i=0;i<P.length;i+=3)if(P[i]>hi)hi=P[i]
     {                                                                       // small parts only, such as a car: no cutting, no dividing
       let plain=true
       for(let i=0;plain&&i<ix.length;i+=3){
-        const a=ix[i],b=ix[i+1],c=ix[i+2],x=Math.min(X0(a),X0(b),X0(c)),x1=Math.max(X0(a),X0(b),X0(c)),z=Math.min(Z0(a),Z0(b),Z0(c)),z1=Math.max(Z0(a),Z0(b),Z0(c))
-        if(x1-x+z1-z>1.2||gone.some(([who,u,u1,v,v1])=>who.has(key)&&x1>u&&x<u1&&z1>v&&z<v1)||STEPS.some(q=>q.axis?z<q.at+.2&&z1>q.at-.2&&x1>q.a.o&&x<q.a.O:x<q.at+.2&&x1>q.at-.2&&z1>q.a.z&&z<q.a.Z))plain=false
+        const a=3*ix[i],b=3*ix[i+1],c=3*ix[i+2],x=Math.min(P[a],P[b],P[c]),x1=Math.max(P[a],P[b],P[c]),z=Math.min(P[a+2],P[b+2],P[c+2]),z1=Math.max(P[a+2],P[b+2],P[c+2])
+        if(x1-x+z1-z>1.2){plain=false;break}
+        for(const q of cuts)if(x1>q[1]&&x<q[2]&&z1>q[3]&&z<q[4]){plain=false;break}
+        for(const q of STEPS)if(q.axis?z<q.at+.2&&z1>q.at-.2&&x1>q.a.o&&x<q.a.O:x<q.at+.2&&x1>q.at-.2&&z1>q.a.z&&z<q.a.Z){plain=false;break}
       }
-      if(plain){const p=old.array;let moved=false;for(let i=0;i<p.length;i+=3){const h=lift(p[i],p[i+1],p[i+2]);if(h){p[i+1]+=h;moved=true}}if(moved){old.needsUpdate=true;prepareStreet(mesh)}continue}
+      if(plain){let moved=false;for(let i=0;i<P.length;i+=3){const h=lift(P[i],P[i+1],P[i+2]);if(h){P[i+1]+=h;moved=true}}if(moved){old.needsUpdate=true;prepareStreet(mesh)}continue}
     }
+    // all in flat arrays that grow by doubling: there are close to a million triangles
     const names=V.filter(n=>g.attributes[n]),size=names.map(n=>g.attributes[n].itemSize),off=[0];for(const n of size)off.push(off.at(-1)+n)
-    const W=off.at(-1),data=[],n0=old.count,src=names.map(n=>g.attributes[n])
-    const at=i=>i*W,num=new Map();let count=0
-    const take=i=>{let j=num.get(i);if(j===undefined){num.set(i,j=count++);for(let q=0;q<names.length;q++)for(let k=0;k<size[q];k++)data.push(src[q].array[i*size[q]+k])}return j}
-    const mix=(a,b,t)=>{const A=at(a),B=at(b);for(let k=0;k<W;k++)data.push(data[A+k]+(data[B+k]-data[A+k])*t);return count++}
-    const X=i=>data[at(i)],Y=i=>data[at(i)+1],Z=i=>data[at(i)+2]
-    let tris=[];for(let i=0;i<ix.length;i+=3)tris.push(take(ix[i]),take(ix[i+1]),take(ix[i+2]))
+    const W=off.at(-1),src=names.map(n=>g.attributes[n].array),num=new Int32Array(n0).fill(-1)
+    let data=new Float64Array(W*(n0+(n0>>1)+64)),count=0
+    const room=()=>{if((count+1)*W>data.length){const d=new Float64Array(data.length*2);d.set(data);data=d}}
+    const take=i=>{let j=num[i];if(j<0){room();num[i]=j=count++;let o=j*W;for(let q=0;q<src.length;q++){const a=src[q],n=size[q];for(let k=0,e=i*n;k<n;k++)data[o++]=a[e+k]}}return j}
+    const mix=(a,b,t)=>{room();const A=a*W,B=b*W,o=count*W;for(let k=0;k<W;k++)data[o+k]=data[A+k]+(data[B+k]-data[A+k])*t;return count++}
+    const list=n=>({a:new Int32Array(n),n:0,add(u,v,w){let n=this.n;if(n+3>this.a.length){const b=new Int32Array(this.a.length*2+48);b.set(this.a);this.a=b}const a=this.a;a[n]=u;a[n+1]=v;a[n+2]=w;this.n=n+3}})
+    let tris=list(ix.length);for(let i=0;i<ix.length;i+=3)tris.add(take(ix[i]),take(ix[i+1]),take(ix[i+2]))
     // cut away
-    for(const [who,x,x1,z,z1,top,low] of gone){
-      if(!who.has(key)||hi<x)continue
-      const left=[]
-      for(let i=0;i<tris.length;i+=3){
-        const t=[tris[i],tris[i+1],tris[i+2]],xs=t.map(X),zs=t.map(Z),a=Math.min(...xs),b=Math.max(...xs),c=Math.min(...zs),d=Math.max(...zs)
-        if(b<=x+1e-4||a>=x1-1e-4||d<=z+1e-4||c>=z1-1e-4||top!==undefined&&Math.min(...t.map(Y))<top||low!==undefined&&Math.max(...t.map(Y))>low){left.push(...t);continue}
+    for(const [,x,x1,z,z1,top,low] of cuts){
+      if(hi<x)continue
+      const left=list(tris.n+48),T_=tris.a
+      for(let i=0;i<tris.n;i+=3){
+        const t0=T_[i],t1=T_[i+1],t2=T_[i+2],A=t0*W,B=t1*W,C=t2*W,a=Math.min(data[A],data[B],data[C]),b=Math.max(data[A],data[B],data[C]),c=Math.min(data[A+2],data[B+2],data[C+2]),d=Math.max(data[A+2],data[B+2],data[C+2])
+        if(b<=x+1e-4||a>=x1-1e-4||d<=z+1e-4||c>=z1-1e-4||top!==undefined&&Math.min(data[A+1],data[B+1],data[C+1])<top||low!==undefined&&Math.max(data[A+1],data[B+1],data[C+1])>low){left.add(t0,t1,t2);continue}
         if(a>=x-1e-4&&b<=x1+1e-4&&c>=z-1e-4&&d<=z1+1e-4)continue
-        let piece=t                                                         // keep what lies beyond each side in turn
-        for(const [get,at_,sign] of [[X,x,-1],[X,x1,1],[Z,z,-1],[Z,z1,1]]){
-          const out=[],in_=[];for(let k=0;k<piece.length;k++){const p=piece[k],q=piece[(k+1)%piece.length],u=(get(p)-at_)*sign,v=(get(q)-at_)*sign;(u>0?out:in_).push(p);if(u>1e-6&&v<-1e-6||u<-1e-6&&v>1e-6){const m=mix(p,q,u/(u-v));out.push(m);in_.push(m)}}
-          for(let k=2;k<out.length;k++)left.push(out[0],out[k-1],out[k])
+        let piece=[t0,t1,t2]                                                // keep what lies beyond each side in turn
+        for(const [get,at_,sign] of [[0,x,-1],[0,x1,1],[2,z,-1],[2,z1,1]]){
+          const out=[],in_=[];for(let k=0;k<piece.length;k++){const p=piece[k],q=piece[(k+1)%piece.length],u=(data[p*W+get]-at_)*sign,v=(data[q*W+get]-at_)*sign;(u>0?out:in_).push(p);if(u>1e-6&&v<-1e-6||u<-1e-6&&v>1e-6){const m=mix(p,q,u/(u-v));out.push(m);in_.push(m)}}
+          for(let k=2;k<out.length;k++)left.add(out[0],out[k-1],out[k])
           piece=in_;if(piece.length<3)break
         }
       }
       tris=left
     }
     // part what runs on from one plot to the next
-    for(const q of STEPS){
-      const get=q.axis?Z:X,left=[],lo=q.axis?q.a.o:q.a.z,hi_=q.axis?q.a.O:q.a.Z,other=q.axis?X:Z
-      for(let i=0;i<tris.length;i+=3){
-        const t=[tris[i],tris[i+1],tris[i+2]],u=Math.min(...t.map(get)),v=Math.max(...t.map(get)),o=Math.min(...t.map(other)),O=Math.max(...t.map(other))
-        if(u>q.at-.13||v<q.at+.13||O<lo+.05||o>hi_-.05||Math.max(...t.map(Y))<.3&&!q.a.full){left.push(...t);continue}
-        for(const sign of [-1,1]){const out=[];for(let k=0;k<3;k++){const a=t[k],b=t[(k+1)%3],e=(get(a)-q.at)*sign,f=(get(b)-q.at)*sign;if(e>=0)out.push(a);if(e>1e-5&&f<-1e-5||e<-1e-5&&f>1e-5)out.push(mix(a,b,e/(e-f)))}for(let k=2;k<out.length;k++)left.push(out[0],out[k-1],out[k])}
+    // (first note which of the lines each triangle could touch, so that the rest pass without another look)
+    let all0=0,all1=0,m0=new Int32Array(tris.a.length/3|0),m1=new Int32Array(m0.length)
+    const touch=(a,b,c,n)=>{const A=a*W,B=b*W,C=c*W,xa=data[A],xb=data[B],xc=data[C],za=data[A+2],zb=data[B+2],zc=data[C+2],x=Math.min(xa,xb,xc),X_=Math.max(xa,xb,xc),z=Math.min(za,zb,zc),Z_=Math.max(za,zb,zc);let u=0,v=0
+      if(X_>=LINES.x&&x<=LINES.X&&Z_>=LINES.z&&z<=LINES.Z){const y=Math.max(data[A+1],data[B+1],data[C+1])
+        for(let i=0;i<LINES.length;i++){const q=LINES[i];if(q.axis?z>q.below||Z_<q.above||X_<q.lo||x>q.hi:x>q.below||X_<q.above||Z_<q.lo||z>q.hi)continue;if(y<.3&&!q.full)continue;if(i<32)u|=1<<i;else v|=1<<i-32}}
+      if(n>=m0.length){const p=new Int32Array(m0.length*2+16),q=new Int32Array(m0.length*2+16);p.set(m0);q.set(m1);m0=p;m1=q}
+      m0[n]=u;m1[n]=v;all0|=u;all1|=v}
+    for(let i=0,T_=tris.a;i<tris.n;i+=3)touch(T_[i],T_[i+1],T_[i+2],i/3)
+    for(let n=0;n<LINES.length;n++){
+      const first=n<32,bit=1<<(n&31);if(!((first?all0:all1)&bit))continue
+      const q=LINES[n],get=q.axis?2:0,T_=tris.a,M0=m0,M1=m1,N=tris.n/3,left=list(tris.n+48);m0=new Int32Array(N+64);m1=new Int32Array(N+64)
+      const keep=(a,b,c)=>{touch(a,b,c,left.n/3);left.add(a,b,c)}
+      for(let i=0;i<N;i++){
+        const t0=T_[3*i],t1=T_[3*i+1],t2=T_[3*i+2]
+        if(!((first?M0:M1)[i]&bit)){const k=left.n/3;if(k>=m0.length)touch(t0,t1,t2,k);else{m0[k]=M0[i];m1[k]=M1[i]}left.add(t0,t1,t2);continue}
+        const t=[t0,t1,t2]
+        for(const sign of [-1,1]){const out=[];for(let k=0;k<3;k++){const a=t[k],b=t[(k+1)%3],e=(data[a*W+get]-q.at)*sign,f=(data[b*W+get]-q.at)*sign;if(e>=0)out.push(a);if(e>1e-5&&f<-1e-5||e<-1e-5&&f>1e-5)out.push(mix(a,b,e/(e-f)))}for(let k=2;k<out.length;k++)keep(out[0],out[k-1],out[k])}
       }
       tris=left
     }
     // divide what would not follow the ground
-    const mids=new Map(),bent=(a,b)=>{const x=X(a),z=Z(a),u=X(b)-x,w=Z(b)-z;if(Math.abs(u)+Math.abs(w)<.7)return 0;const p=ground(x,z),q=ground(x+u,z+w);let e=0;for(let n=Math.max(4,Math.ceil((Math.abs(u)+Math.abs(w))/5)),i=1;i<n;i++){const t=i/n;e=Math.max(e,Math.abs(ground(x+u*t,z+w*t)-p-(q-p)*t))}return e>.006?Math.hypot(u,w):0}
-    const half=(a,b)=>{const k=a<b?a*4194304+b:b*4194304+a;let m=mids.get(k);if(m===undefined)mids.set(k,m=mix(a,b,.5));return m},done=[]
-    for(const stack=tris;stack.length;){const c=stack.pop(),b=stack.pop(),a=stack.pop(),low=Math.min(Y(a),Y(b),Y(c)),on=plotAt((X(a)+X(b)+X(c))/3,low,(Z(a)+Z(b)+Z(c))/3);if(on&&(on.full||low>.2)){done.push(a,b,c);continue}const p=bent(a,b),q=bent(b,c),r_=bent(c,a);if(!p&&!q&&!r_){done.push(a,b,c);continue}const A=Math.hypot(X(a)-X(b),Z(a)-Z(b)),B=Math.hypot(X(b)-X(c),Z(b)-Z(c)),C=Math.hypot(X(c)-X(a),Z(c)-Z(a));if(A>=B&&A>=C){const m=half(a,b);stack.push(a,m,c,m,b,c)}else if(B>=C){const m=half(b,c);stack.push(a,b,m,a,m,c)}else{const m=half(c,a);stack.push(a,b,m,m,b,c)}}
+    const mids=new Map(),bent=(A,B)=>{const x=data[A],z=data[A+2],u=data[B]-x,w=data[B+2]-z,s_=Math.abs(u)+Math.abs(w);if(s_<.7)return 0;const p=ground(x,z),q=ground(x+u,z+w);let e=0;for(let n=Math.max(4,Math.ceil(s_/5)),i=1;i<n;i++){const t=i/n;e=Math.max(e,Math.abs(ground(x+u*t,z+w*t)-p-(q-p)*t))}return e>.006?1:0}
+    const half=(a,b)=>{const k=a<b?a*4194304+b:b*4194304+a;let m=mids.get(k);if(m===undefined)mids.set(k,m=mix(a,b,.5));return m},done=list(tris.n+48)
+    for(const stack=tris;stack.n;){const S=stack.a,c=S[stack.n-1],b=S[stack.n-2],a=S[stack.n-3];stack.n-=3
+      const i=a*W,j=b*W,k=c*W,xa=data[i],ya=data[i+1],za=data[i+2],xb=data[j],yb=data[j+1],zb=data[j+2],xc=data[k],yc=data[k+1],zc=data[k+2]
+      const low=Math.min(ya,yb,yc),on=plotAt((xa+xb+xc)/3,low,(za+zb+zc)/3);if(on&&(on.full||low>.2)||!bent(i,j)&&!bent(j,k)&&!bent(k,i)){done.add(a,b,c);continue}
+      const A=Math.hypot(xa-xb,za-zb),B=Math.hypot(xb-xc,zb-zc),C=Math.hypot(xc-xa,zc-za);if(A>=B&&A>=C){const m=half(a,b);stack.add(a,m,c);stack.add(m,b,c)}else if(B>=C){const m=half(b,c);stack.add(a,b,m);stack.add(a,m,c)}else{const m=half(c,a);stack.add(a,b,m);stack.add(m,b,c)}}
     // move. A triangle goes with the plot it belongs to; the higher house shows a strip of wall above its neighbour's roof
-    const drop=new Map(),final=[],skirt=[]
-    const own=[],twin=new Map(),put=(i,p)=>{if(own[i]===undefined){own[i]=p;return i}if(own[i]===p)return i;const k=i*64+PLOTS.indexOf(p)+1;let j=twin.get(k);if(j===undefined){twin.set(k,j=mix(i,i,0));own[j]=p}return j}
-    for(let i=0;i<done.length;i+=3){
-      const t=[done[i],done[i+1],done[i+2]],cx=(X(t[0])+X(t[1])+X(t[2]))/3,cz=(Z(t[0])+Z(t[1])+Z(t[2]))/3,top=Math.max(...t.map(Y)),low=Math.min(...t.map(Y)),q_=plotAt(cx,low,cz),p=q_&&(q_.full||top>.03)?q_:null
-      const u=t.map(v=>put(v,p));final.push(...u)
-      if(p&&(top>.5||p.full))for(const q of STEPS){
-        const r_=q.a===p?q.b:q.b===p?q.a:null;if(!r_||r_.level>p.level-.02)continue
-        const get=q.axis?Z:X,other=q.axis?X:Z,near=u.map(v=>Math.abs(get(v)-q.at)<.17);if(near.every(Boolean)||near.filter(Boolean).length<2)continue
-        for(let k=0;k<3;k++){const a=u[k],b=u[(k+1)%3];if(near[k]&&near[(k+1)%3]&&Math.abs(other(a)-other(b))>.05&&(p.full||Math.min(Y(a),Y(b))>.4))skirt.push([a,b,p.level-r_.level+.03,p])}
+    const drop=new Map(),final=list(done.n+48),skirt=[]
+    let own=new Uint8Array(count*2+64);const claim=(i,p)=>{if(i>=own.length){const b=new Uint8Array(Math.max(i+1,own.length*2));b.set(own);own=b}own[i]=p}      // 0 nobody yet, 1 the ground, 2.. a plot
+    const twin=new Map(),put=(i,p)=>{const o=i<own.length?own[i]:0;if(!o){claim(i,p);return i}if(o===p)return i;const k=i*64+p-1;let j=twin.get(k);if(j===undefined){twin.set(k,j=mix(i,i,0));claim(j,p)}return j}
+    for(let i=0,D_=done.a;i<done.n;i+=3){
+      const a=D_[i]*W,b=D_[i+1]*W,c=D_[i+2]*W,top=Math.max(data[a+1],data[b+1],data[c+1]),low=Math.min(data[a+1],data[b+1],data[c+1]),q_=plotAt((data[a]+data[b]+data[c])/3,low,(data[a+2]+data[b+2]+data[c+2])/3),p=q_&&(q_.full||top>.03)?q_:null,o=p?p.id+2:1
+      const u0=put(D_[i],o),u1=put(D_[i+1],o),u2=put(D_[i+2],o);final.add(u0,u1,u2)
+      if(p&&(top>.5||p.full))for(const q of p.steps){
+        const r_=q.a===p?q.b:q.a;if(r_.level>p.level-.02)continue
+        const get=q.axis?2:0,n0_=Math.abs(data[u0*W+get]-q.at)<.17,n1_=Math.abs(data[u1*W+get]-q.at)<.17,n2_=Math.abs(data[u2*W+get]-q.at)<.17;if(n0_+n1_+n2_!==2)continue
+        const u=[u0,u1,u2],near=[n0_,n1_,n2_],other=2-get
+        for(let k=0;k<3;k++){const a=u[k],b=u[(k+1)%3];if(near[k]&&near[(k+1)%3]&&Math.abs(data[a*W+other]-data[b*W+other])>.05&&(p.full||Math.min(data[a*W+1],data[b*W+1])>.4))skirt.push([a,b,p.level-r_.level+.03,o])}
       }
     }
     // vertices that no plot claimed keep to the ground; those used by both were doubled above
-    for(const [a,b,d,p] of skirt){const c=mix(a,a,0),e=mix(b,b,0);own[c]=own[e]=p;drop.set(c,d);drop.set(e,d);for(const i of [c,e])for(let k=off[names.indexOf('color')],n=0;n<3;n++)data[at(i)+k+n]*=.72;final.push(a,b,e,a,e,c,b,a,c,b,c,e)}
-    for(let i=0;i<count;i++){const k=at(i),x=data[k],y=data[k+1],z=data[k+2],p=own[i];data[k+1]=y+lift(x,y,z,p||null)-(drop.get(i)||0)}
-    if(self.HG_LOG)console.log('reshape',key,n0,count,final.length/3)
+    const tint=off[names.indexOf('color')]
+    for(const [a,b,d,p] of skirt){const c=mix(a,a,0),e=mix(b,b,0);claim(c,p);claim(e,p);drop.set(c,d);drop.set(e,d);for(const i of [c,e])for(let n=0;n<3;n++)data[i*W+tint+n]*=.72;final.add(a,b,e);final.add(a,e,c);final.add(b,a,c);final.add(b,c,e)}
+    for(let i=0;i<count;i++){const k=i*W,y=data[k+1],o=i<own.length?own[i]:0;data[k+1]=y+lift(data[k],y,data[k+2],o>1?PLOTS[o-2]:null)-(drop.get(i)||0)}
+    if(self.HG_LOG)console.log('reshape',key,n0,count,final.n/3)
     const fresh=new T.BufferGeometry()
-    for(let q=0;q<names.length;q++){const a=new Float32Array(count*size[q]);for(let i=0;i<count;i++)for(let k=0;k<size[q];k++)a[i*size[q]+k]=data[i*W+off[q]+k];fresh.setAttribute(names[q],new T.BufferAttribute(a,size[q]))}
-    fresh.setIndex(new T.BufferAttribute(new Uint32Array(final),1));mesh.geometry=fresh;if(final.length)prepareStreet(mesh);else s.remove(mesh)
+    for(let q=0;q<names.length;q++){const n=size[q],a=new Float32Array(count*n);for(let i=0,o=0,d=off[q];i<count;i++,d+=W)for(let k=0;k<n;k++)a[o++]=data[d+k];fresh.setAttribute(names[q],new T.BufferAttribute(a,n))}
+    fresh.setIndex(new T.BufferAttribute(new Uint32Array(final.a.subarray(0,final.n)),1));mesh.geometry=fresh;if(final.n)prepareStreet(mesh);else s.remove(mesh)
   }
   for(const w of [...night.win,...night.rooms,...night.east.win])w[1]+=lift(w[0],Math.max(w[1],.5),w[2])
   for(const p of sideLamps)p[1]+=rise(p[0],34.98)
@@ -9389,7 +9411,7 @@ async function createGuard({T,scene,loader,bytes,day,clear,shade,light,hidden,ca
     d1.delayTime.value=.074;d2.delayTime.value=.163;soft.type='lowpass';soft.frequency.value=1700;g1.gain.value=.085;g2.gain.value=.045;dry.gain.value=1.4;
     dry.connect(thin).connect(air).connect(pan).connect(q.out);air.connect(soft);soft.connect(d1).connect(g1).connect(pan);soft.connect(d2).connect(g2).connect(q.out);
     mic={c,dry,air,pan};
-    for(const k in LINES)fetch('assets/audio/guard-'+k+'.mp3').then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.arrayBuffer()}).then(b=>c.decodeAudioData(b)).then(b=>{voices[k]=b}).catch(e=>console.warn('Guard voice '+k,e));
+    for(const k in LINES)HG.bytes('assets/audio/guard-'+k+'.mp3').then(b=>c.decodeAudioData(b.slice().buffer)).then(b=>{voices[k]=b}).catch(e=>console.warn('Guard voice '+k,e));
   }
   const ear=new T.Vector3(),earQ=new T.Quaternion();
   function place_(){
@@ -9739,24 +9761,61 @@ function clear(x,z,bare=false){
  return ![[-9.91,4.68],[-9.11,3.92],[3.223,3.81],[5.179,3.571],[16.065,3.86],[4.38,4.422],[5.969,5.027],[14.72,4.46],[19.7,5.02],[3.74,4.85],[-16.24,4.85],[23.72,4.85],[3.13,4.24],[-3.61,4.51],[-13.18,-4.5],[3.611,-4.546],[12.23,-4.676],[4.013,-4.283],[3.205,-4.81],[11.76,-4.77],[12.7,-4.582],[43.72,4.85],[24.35,3.71],[28.75,3.66],[16.95,4.2],[17.4,3.96],[23.7,4.66],[29.15,4.61],[29.75,4.4],[45.2,4.71],[44.1,4.41],[45.95,4.6],[56.6,4.5]].some(([a,b])=>Math.hypot(x-a,y-b)<.543)
 }
 // One picture by day and one with the street lamps on, with nothing left out: afterwards no program, texture or model is new to the graphics card.
+// Every surface is drawn once behind the opening screen, so that nothing has to be made ready on the way.
+const otherLight=lit=>{const was=day.spots.map(q=>q.visible);for(const q of day.spots)q.visible=lit;return ()=>day.spots.forEach((q,i)=>{q.visible=was[i]})}
 function rehearse(){
-  const lampsOn=day.spots.map(q=>q.visible),whole=[]
+  const whole=[]
   try{
     s.traverse(o=>{if(o.isMesh&&o.frustumCulled){whole.push(o);o.frustumCulled=false}})
-    for(const lit of [true,false]){
-      for(const q of day.spots)q.visible=lit
-      bicycle?.rehearse(true);redCar?.rehearse(true)
-      r.setRenderTarget(target);r.render(s,cam);r.setRenderTarget(null)
-      bicycle?.rehearse(false);redCar?.rehearse(false)
-    }
+    bicycle?.rehearse(true);redCar?.rehearse(true)
+    r.setRenderTarget(target);r.render(s,cam);r.setRenderTarget(null)
+    bicycle?.rehearse(false);redCar?.rehearse(false)
   }catch(e){console.error('Rehearsal',e)}
   for(const o of whole)o.frustumCulled=true
-  day.spots.forEach((q,i)=>{q.visible=lampsOn[i]});dirty=true
+  dirty=true
 }
+const nextTurn=(ms=0)=>new Promise(done=>setTimeout(done,ms))
+// Ask for the shaders of this light; the driver works on them side by side while the page stays awake.
+function askShaders(objects,lit){
+  const back=otherLight(lit),was=r.getRenderTarget()
+  try{r.setRenderTarget(target);for(const o of objects)r.compile(alone(o),cam,s)}catch(e){console.error('Shaders',e)}finally{r.setRenderTarget(was);back()}
+}
+async function shadersReady(limit,tell){
+  const end=performance.now()+limit,all=[...r.info.programs]
+  while(performance.now()<end){const left=all.filter(q=>!q.isReady()).length;tell?.(1-left/Math.max(1,all.length));if(!left)return;await nextTurn(16)}
+}
+const shown=o=>{for(;o;o=o.parent)if(!o.visible)return false;return true}
+const surfaces=()=>{const seen=new Set(),list=[],all=[];s.traverse(o=>{if(o.material&&!o.isLight)all.push(o)});for(const o of [...all.filter(shown),...all.filter(o=>!shown(o))]){const k=[o.material].flat().map(m=>m.uuid).join()+(o.isSkinnedMesh?'s':'')+(o.isInstancedMesh?'i':'')+Object.keys(o.geometry?.attributes||{}).length;if(!seen.has(k)){seen.add(k);list.push(o)}}return list}
+async function warmUp(tell){
+  const night=(h=>h>18.5&&h<31.1)(day.hour<12?day.hour+24:day.hour)
+  bicycle?.rehearse(true);redCar?.rehearse(true);const now=surfaces().filter(shown);askShaders(now,night);bicycle?.rehearse(false);redCar?.rehearse(false)
+  await shadersReady(20000,tell)
+}
+// The other half of the day, lamps on or off, is made ready a little at a time once the street is open.
+async function prepareOtherLight(){
+  const rest=async ms=>{await nextTurn(ms);if(document.hidden)await waitForVisible()}
+  await rest(2500)
+  const lit=!day.spots[0]?.visible
+  bicycle?.rehearse(true);redCar?.rehearse(true);const list=surfaces();bicycle?.rehearse(false);redCar?.rehearse(false)
+  const away=list.filter(o=>!shown(o));for(let i=0;i<away.length;i+=4){askShaders(away.slice(i,i+4),!lit);await rest(34)}      // who comes by later
+  for(let i=0;i<list.length;i+=4){askShaders(list.slice(i,i+4),lit);await rest(34)}
+  await shadersReady(60000)
+  // three corners of each, drawn in passing between two frames: the next frame covers them
+  const eye=cam.clone(),noShadows=()=>{};eye.layers.set(30);s.traverse(o=>{if(o.isLight)o.layers.enable(30)})
+  for(let i=0;i<list.length;i+=6){
+    const back=otherLight(lit),part=list.slice(i,i+6).filter(o=>o.isMesh),kept=part.map(o=>[o.frustumCulled,o.onBeforeRender,o.onAfterRender,o.geometry.drawRange.start,o.geometry.drawRange.count]),draw=r.shadowMap.render
+    try{for(const o of part){o.layers.enable(30);o.frustumCulled=false;o.onBeforeRender=o.onAfterRender=noShadows;o.geometry.setDrawRange(0,3)}
+      r.shadowMap.render=noShadows;r.setRenderTarget(target);r.render(s,eye)}catch(e){console.error('Other light',e)}
+    finally{r.setRenderTarget(null);r.shadowMap.render=draw;for(let k=part.length-1;k>=0;k--){const o=part[k];o.layers.disable(30);[o.frustumCulled,o.onBeforeRender,o.onAfterRender]=kept[k];o.geometry.setDrawRange(kept[k][3],kept[k][4])}back();dirty=true}
+    await rest(50)
+  }
+  self.HG_BOTH=true
+}
+const alone=o=>({material:o.material,traverse(f){f(o)},traverseVisible(){}})      // this one without what hangs on it
 if(document.hidden)await waitForVisible()
-let frankTime, frameId, phaseTime
+let frankTime, frameId, phaseTime, opened=false
 function queueFrame(){
-  if (!document.hidden) frameId=requestAnimationFrame(frame)
+  if (opened && !document.hidden) frameId=requestAnimationFrame(frame)
 }
 document.addEventListener('visibilitychange',()=>{
   cancelAnimationFrame(frameId)
@@ -9787,7 +9846,12 @@ if(f||d){dist+=v*Math.hypot(f,d);if(current>=0){cam.fov=58;adjust();current=-1}l
 for(let [code,remaining] of held){if(remaining<=dt)held.delete(code);else held.set(code,remaining-dt)}
 const you=redCar?.who?.()||p;if(dirty||spin)dirty=true;if(giuZai.tick(dt,you))dirty=true;if(bulldog1403?.tick(dt,you))dirty=true;if(day.tick(dt,dirty,p))dirty=true;if(lunch?.tick(day.hour,frankDt,you))dirty=true;if(biker?.tick(frankDt,you))dirty=true;if(guard?.tick(frankDt,you))dirty=true;if(dirty){cam.rotation.set(pitch,yaw,0,'YXZ');bicycle?.show();redCar?.show();sky.position.copy(cam.position);giuZai.show();bulldog1403?.show();lunch?.show();biker?.show();guard?.show();frankShadow();redCar?.mirror();r.setRenderTarget(target);r.render(s,cam);bloom.run();r.setRenderTarget(null);r.render(post,ortho);if(photo){let a=document.createElement('a');a.download='Jiran6-'+Date.now()+'.jpg';a.href=r.domElement.toDataURL('image/jpeg',.96);a.click();photo=false}dirty=false}
 queueFrame()}
-seatParked();parkWest();prepareDetail();day.resetClock();day.all(cam.position);frame(0);rehearse();loading.hidden=true;hud.hidden=false;pad.hidden=false;day.panel.hidden=false;focusGame();timer=setTimeout(()=>display(0),5900)
+seatParked();parkWest();prepareDetail();
+HG.stage(.86,.2,'Letting the light in');await turn()
+await warmUp(k=>HG.show(.86+.12*k,.1))
+HG.show(1,.5);await turn()
+if(document.hidden)await waitForVisible()
+opened=true;day.resetClock();day.all(cam.position);frame(0);rehearse();prepareOtherLight();loading.hidden=true;setTimeout(()=>HG.tidy(),1500);hud.hidden=false;pad.hidden=false;day.panel.hidden=false;focusGame();timer=setTimeout(()=>display(0),5900)
 }
 play().catch(err=>{document.getElementById('load').textContent=err.message;console.error(err)})
 
