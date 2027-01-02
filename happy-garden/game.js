@@ -3428,12 +3428,13 @@ const [buffer,giuZaiBytes,frankBytes,bikerBytes,guardBytes,jazzBytes,bulldog1403
   loadTextures(T,tex)
 ])
 // ==================================================================
-// THE HILL. Jalan Jiran 6 climbs from the first junction to the corner of Jalan Jiran 3 and falls again towards Jalan Jiran 4;
-// Jalan Jiran 3 runs down from that corner to the lower road. Everything that was built level is set on it by reshape().
+// THE GROUND. Jalan Jiran 6 is all but level: it gains 70 cm between House 1372 and Jalan Jiran 4. The streets to the north fall away from it,
+// Jalan Jiran 2 by 1.3 m, Jalan Jiran 3 by twice as much, down to the lower road, which so runs gently downhill from the one to the other.
+// Everything that was built level is set on this by reshape().
 // ==================================================================
 const slope=(t,e)=>t<=0?0:t>=1?1:t<e?t*t/(2*e*(1-e)):t>1-e?1-(1-t)*(1-t)/(2*e*(1-e)):(t-e/2)/(1-e)
-const ridge=x=>x<=22?0:x<59?2.6*slope((x-22)/37,.25):x<=66?2.6:2.6-1.35*slope((x-66)/102,.14)
-const rise=(x,z)=>x<=22||z>=41?0:ridge(x)*(z<=4?1:1-slope((z-4)/37,.22))
+const ridge=x=>.7*slope((x-22)/146,.08),depth=x=>x<=10?1.3:x<57?1.3+1.3*slope((x-10)/47,.2):x<=66?2.6:2.6-.4*slope((x-66)/102,.2)
+const rise=(x,z)=>ridge(x)-(z<=4?0:depth(x)*slope((z-4)/37,.22))
 // The ground beside the roads, measured from the finished street (10 cm cells): how high it is, what is solid, what is only leaves.
 // Verges, footpaths and the lawn by the trees are open to walk, ride and drive on; walls, poles, trunks, pots and bins are not
 const land=(()=>{
@@ -3449,7 +3450,7 @@ const land=(()=>{
   height(x,z){const u=(x+21)*10-.5,v=(z+22)*10-.5,i=Math.floor(u),j=Math.floor(v);if(i<4||j<4||i>NX-6||j>NZ-6)return null;const a=u-i,c=v-j,q=j*NX+i;let h=0,w=0
    for(const [o,k] of [[0,(1-a)*(1-c)],[1,a*(1-c)],[NX,(1-a)*c],[NX+1,a*c]])if(open(q+o)){h+=b[q+o]*k;w+=k}
    if(w<.02){w=0;h=0;for(let r=1;r<4&&!w;r++)for(let m=-r;m<=r;m++)for(let n=-r;n<=r;n++){const o=q+m*NX+n;if(open(o)){h+=b[o];w++}}if(!w)return null}
-   return (h/w-1)*.0125-.12},
+   return (h/w-1)*.0125-.12+rise(x,z)},
   plant(x,z){const i=Math.floor((x+21)*10),j=Math.floor((z+22)*10);if(i<0||j<0||i>=NX||j>=NZ)return false;const q=j*NX+i;return (b[N+(q>>3)]>>(q&7)&1)===1},
   // what stopped you there: nothing but the end of the map (''), a post or trunk, or a wall
   what(x,z){const i=Math.floor((x+21)*10),j=Math.floor((z+22)*10);let n=0,all=0;for(let m=-5;m<=5;m++)for(let k=-5;k<=5;k++){const I=i+k,J=j+m;if(I<0||J<0||I>=NX||J>=NZ)continue;all++;if(b[J*NX+I]===0&&Math.hypot(m,k)<4.6)n++}return !n?'':n<20?'post':'wall'}}
@@ -5554,7 +5555,7 @@ function buildBackLane(){
       // ---------------------------------------------------------------- ground
       lay('road',tar,X0-.06,J5[0],FAR,J5[1],RY)
       lay('road',old,X0-.06,A1[0],FAR,A1[1],RY);lay('road',old.map(a=>a*.92),X0-.06,A2[0],FAR,A2[1],RY)
-      for(const [z,Z] of [[A2[1],J5[0]],[J5[1],A1[0]],[A1[1],51.72]])lay('grass',turf,X0,z,FAR,Z,GY)
+      for(const [z,Z] of [[A2[1],J5[0]],[J5[1],A1[0]]]){lay('grass',turf,X0,z,76.2,Z,GY);lay('grass',turf,76.2,z,168.9,Z,-.34);lay('grass',turf,168.9,z,FAR,Z,GY)}lay('grass',turf,X0,A1[1],FAR,51.72,GY)
       lay('grass',turf,X0,19.6,W-.4,A2[0],GY)
       // tarmac swept round the corners of the junction and frayed at the alley mouths
       const sweep=(z,s,r,c,x=X0)=>{for(let i=0;i<8;i++){const p=k=>{const a=k*Math.PI/16;return [x-.03+(r+.03)*(1-Math.sin(a)),GY+.004,z+s*r*(1-Math.cos(a))]};poly('road',c,UP,[x-.03,GY+.004,z-s*.03],p(i),p(i+1))}}
@@ -5767,7 +5768,7 @@ function buildBackLane(){
 
       // ---------------------------------------------------------------- poles, street lamps and cables
       const poleAt=(x,z,h=7.5)=>{beam('cement',0x8f8a7d,[x,-.1,z],[x,h,z],.09,9);for(const y of [h-1.0,h-.55])beam('iron',0x32291e,[x,y,z],[x,y+.06,z],.105,8);box('solid',0x24262a,x-.10,1.42,z-.05,x-.092,1.62,z+.05)}
-      const posts=[[56.1,5.0,7.6],[64.35,28.15,7.6],[72.6,34.98,7.4],[97.2,34.98,7.4],[121.4,34.98,7.4]]
+      const posts=[[56.3,7.2,7.6],[64.35,28.15,7.6],[72.6,34.98,7.4],[97.2,34.98,7.4],[121.4,34.98,7.4]]
       for(const p of posts.slice(1))poleAt(...p)
       for(const [x,z] of sideLamps.map(p=>[p[0],34.98])){beam('iron',0x8d877e,[x,5.9,z],[x,6.45,z-.62],.034,5);beam('iron',0x8d877e,[x,6.45,z-.62],[x,6.52,z-1.5],.032,5);box('iron',0x6a716d,x-.13,6.45,z-1.98,x+.13,6.59,z-1.25)}
       for(let i=1;i<posts.length;i++)for(const k of [0,1]){
@@ -6324,28 +6325,62 @@ function parkCopy(model,x,z,deg,paint=null,floor=null){
 }
 const DARKGREY=[.055,.06,.065],BLACK=[.012,.013,.015],MAROON_=[.16,.012,.018],NAVY=[.018,.03,.085],TEAL=[.05,.16,.16],GOLD=[.42,.36,.25],PEARL=[.62,.62,.60],BRICK=[.36,.03,.02],SKY=[.20,.32,.46],SILVER=[.42,.44,.46]
 function parkWest(){for(const c of west.cars||[])parkCopy(...c)}
+// The models of Jalan Jiran 2 were placed on level road: set each on its four wheels
+function seatParked(){
+  for(const [own,axle,t] of [[/^Honda Jazz/,1.25,.72],[/^Toyota Corolla SEG/,1.23,.72],[/^Perodua Myvi/,1.22,.7],[/^Toyota Hiace/,1.285,.72],[/^Proton Saga/,1.19,.7]]){
+    const car=s.children.find(o=>own.test(o.name));if(!car||car.userData.parked)continue
+    const {x,y,z}=car.position,yaw=car.rotation.y,f=V3(Math.cos(yaw),0,-Math.sin(yaw)),q=V3(Math.sin(yaw),0,Math.cos(yaw)),at=(a,b)=>rise(x+f.x*a+q.x*b,z+f.z*a+q.z*b)
+    const A=at(axle,t),B=at(axle,-t),C=at(-axle,t),D=at(-axle,-t),front=f.clone().multiplyScalar(2*axle).setY((A+B-C-D)/2).normalize(),side=q.clone().multiplyScalar(2*t).setY((A+C-B-D)/2),up=side.cross(front).normalize()
+    car.position.y=y+(A+B+C+D)/4;car.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(front,up,front.clone().cross(up).normalize()));car.updateMatrix();car.updateMatrixWorld(true)
+  }
+}
 // ==================================================================
-// SETTING THE OLD STREET ON THE HILL. Long pieces are divided, what has been rebuilt is cut away, the rest moves up with the ground.
+// SETTING THE OLD STREETS ON THEIR SLOPES. Long pieces are divided, what has been rebuilt is cut away, the rest moves with the ground.
+// Terrace houses stay level: each plot is a step of its own, only the feet of its walls follow the slope.
 // ==================================================================
+const PLOTS=[],STEPS=[];
+for(const [x,X,o,O,ref,zs,at] of [[12.55,24.42,12.55,24.42,11.2,[9.35,16.02,22.6,29.2,35.8,42.45]],[24.42,29.72,24.42,30.4,29.72,[9.35,16.02,22.6,29.2,35.8,42.45]],[-8.55,3.42,-8.55,3.42,4.7,[10.6,17.15,23.72,30.35,36.98,43.55]],
+  [-16.62,-8.55,-17.3,-8.55,-16.6,[9.2,18.4,31.95]],[-32,-20.3,-32,-19.7,-20.3,[5,21.3,28.4,35,41.6,48.35],5.5],[34,41.75,33.4,41.75,34,[9.8,16.4,23,29.6,36.2,42.8]]]){
+  const row=zs.slice(1).map((Z,i)=>({x,X,o,O,z:zs[i],Z,level:rise(ref,i===0&&at||(zs[i]+Z)/2),full:x===12.55||x===-8.55,base:x<-20?z=>passageHeight(z)*1.09:null}));PLOTS.push(...row)
+  for(let i=1;i<row.length;i++)STEPS.push({axis:2,at:zs[i],a:row[i-1],b:row[i]})
+}
+for(const a of PLOTS)for(const b of PLOTS)if(a.X===b.x&&a.z===b.z)STEPS.push({axis:0,at:a.X,a,b})
+const plotAt=(x,y,z)=>{for(const p of PLOTS)if(z>=p.z&&z<p.Z&&(x>=p.x&&x<=p.X||y>1.25&&x>=p.o&&x<=p.O))return p;return null}
+// The drives of Jalan Jiran 2: from the road's edge the ground turns into the level of the plot, so it meets the porch at every gate
+const DRIVES=[[11.2,12.55],[4.7,3.42]].map(([road,gate],i)=>({road,gate,row:PLOTS.filter(p=>p.x===(i?-8.55:12.55))}))
+function level2(q,z){
+  const r=q.row,a=r[0],b=r.at(-1);if(z<a.z-.6||z>b.Z+.6)return null
+  const at=i=>i<0||i>=r.length?rise(q.road,z):r[i].level,i=z<a.z?-1:z>=b.Z?r.length:r.findIndex(p=>z>=p.z&&z<p.Z),lo=i<0?-9:i>=r.length?b.Z:r[i].z,hi=i<0?a.z:i>=r.length?99:r[i].Z
+  return z-lo<.6?at(i)+(at(i-1)-at(i))*(.5-(z-lo)/1.2):hi-z<.6?at(i)+(at(i+1)-at(i))*(.5-(hi-z)/1.2):at(i)
+}
+function ground(x,z){const h=rise(x,z);for(const q of DRIVES){const s=(x-q.road)/(q.gate-q.road);if(s>0&&(s<=1.02||x>=q.row[0].x&&x<=q.row[0].X)){const l=level2(q,z);if(l!==null)return h+(l-h)*Math.min(1,s)}}return h}
+function lift(x,y,z,p=plotAt(x,y,z)){if(p?.full)return p.level;const h=ground(x,z);if(!p)return h;const t=Math.min(1,Math.max(0,(y-(p.base&&z>32.3?p.base(z):0)-.02)/.18));return h+(p.level-h)*t}
 function reshape(){
   const SITE=new Set(['Street','EastRoad','Surroundings','Cars','Back alley 1374'])
   // [names, x, X, z, Z, only above this height]
-  const gone=[[SITE,36.28,200,-23.4,-3.2],[SITE,56.5,200,-60,-23.4],[SITE,23.95,36.28,-9,5,5.2],[SITE,36.28,200,-3.35,3.35],[SITE,63.72,200,3.2,19.99],[SITE,34.2,57.1,3.2,6.6],[SITE,41.7,57.1,6.6,40.03],[SITE,34,200,3,45,5.2],[new Set(['Back lane']),41.69,57.2,4,40.03],[new Set(['Cars']),34,200,-60,60]]
+  const gone=[[SITE,36.28,200,-19.4,-3.2],[SITE,41.32,200,-60,-19.4],[SITE,23.95,36.28,-9,5,5.2],[SITE,36.28,200,-3.35,3.35],[SITE,63.72,200,3.2,19.99],[SITE,34.2,57.1,3.2,6.6],[SITE,41.7,57.1,6.6,40.03],[SITE,34,200,3,45,5.2],[new Set(['Back lane']),41.69,57.2,4,40.03],[new Set(['Cars']),34,200,-60,60]]
   const V=['position','normal','uv','color']
   for(const mesh of [...s.children]){
     const g=mesh.geometry
     if(!mesh.isMesh||mesh.isInstancedMesh||mesh.userData.west||!g?.index||mesh.material.isMeshBasicMaterial&&!mesh.streetBounds)continue
-    const old=g.attributes.position;let hi=-1e9;for(let i=0;i<old.count;i++){const x=old.getX(i);if(x>hi)hi=x}
-    if(hi+mesh.position.x<=22)continue
-    const key=mesh.userData.key||mesh.name.split(' / ')[0]
-    if(!mesh.streetBounds){if(mesh.position.x>22)mesh.position.y+=rise(mesh.position.x,mesh.position.z),mesh.updateMatrixWorld(true);continue}
+    const old=g.attributes.position,key=mesh.userData.key||mesh.name.split(' / ')[0];let hi=-1e9;for(let i=0;i<old.count;i++){const x=old.getX(i);if(x>hi)hi=x}
+    if(!mesh.streetBounds){const p=mesh.position;if(p.x||p.z){p.y+=lift(p.x,p.y,p.z);mesh.updateMatrixWorld(true)}continue}
+    const ix=g.index.array,X0=i=>old.getX(i),Y0=i=>old.getY(i),Z0=i=>old.getZ(i)
+    {                                                                       // small parts only, such as a car: no cutting, no dividing
+      let plain=true
+      for(let i=0;plain&&i<ix.length;i+=3){
+        const a=ix[i],b=ix[i+1],c=ix[i+2],x=Math.min(X0(a),X0(b),X0(c)),x1=Math.max(X0(a),X0(b),X0(c)),z=Math.min(Z0(a),Z0(b),Z0(c)),z1=Math.max(Z0(a),Z0(b),Z0(c))
+        if(x1-x+z1-z>1.2||gone.some(([who,u,u1,v,v1])=>who.has(key)&&x1>u&&x<u1&&z1>v&&z<v1)||STEPS.some(q=>q.axis?z<q.at+.2&&z1>q.at-.2&&x1>q.a.o&&x<q.a.O:x<q.at+.2&&x1>q.at-.2&&z1>q.a.z&&z<q.a.Z))plain=false
+      }
+      if(plain){const p=old.array;let moved=false;for(let i=0;i<p.length;i+=3){const h=lift(p[i],p[i+1],p[i+2]);if(h){p[i+1]+=h;moved=true}}if(moved){old.needsUpdate=true;prepareStreet(mesh)}continue}
+    }
     const names=V.filter(n=>g.attributes[n]),size=names.map(n=>g.attributes[n].itemSize),off=[0];for(const n of size)off.push(off.at(-1)+n)
     const W=off.at(-1),data=[],n0=old.count,src=names.map(n=>g.attributes[n])
     const at=i=>i*W,num=new Map();let count=0
     const take=i=>{let j=num.get(i);if(j===undefined){num.set(i,j=count++);for(let q=0;q<names.length;q++)for(let k=0;k<size[q];k++)data.push(src[q].array[i*size[q]+k])}return j}
     const mix=(a,b,t)=>{const A=at(a),B=at(b);for(let k=0;k<W;k++)data.push(data[A+k]+(data[B+k]-data[A+k])*t);return count++}
     const X=i=>data[at(i)],Y=i=>data[at(i)+1],Z=i=>data[at(i)+2]
-    let tris=[];const ix=g.index.array;for(let i=0;i<ix.length;i+=3)tris.push(take(ix[i]),take(ix[i+1]),take(ix[i+2]))
+    let tris=[];for(let i=0;i<ix.length;i+=3)tris.push(take(ix[i]),take(ix[i+1]),take(ix[i+2]))
     // cut away
     for(const [who,x,x1,z,z1,top] of gone){
       if(!who.has(key)||hi<x)continue
@@ -6363,22 +6398,44 @@ function reshape(){
       }
       tris=left
     }
+    // part what runs on from one plot to the next
+    for(const q of STEPS){
+      const get=q.axis?Z:X,left=[],lo=q.axis?q.a.o:q.a.z,hi_=q.axis?q.a.O:q.a.Z,other=q.axis?X:Z
+      for(let i=0;i<tris.length;i+=3){
+        const t=[tris[i],tris[i+1],tris[i+2]],u=Math.min(...t.map(get)),v=Math.max(...t.map(get)),o=Math.min(...t.map(other)),O=Math.max(...t.map(other))
+        if(u>q.at-.13||v<q.at+.13||O<lo+.05||o>hi_-.05||Math.max(...t.map(Y))<.3&&!q.a.full){left.push(...t);continue}
+        for(const sign of [-1,1]){const out=[];for(let k=0;k<3;k++){const a=t[k],b=t[(k+1)%3],e=(get(a)-q.at)*sign,f=(get(b)-q.at)*sign;if(e>=0)out.push(a);if(e>1e-5&&f<-1e-5||e<-1e-5&&f>1e-5)out.push(mix(a,b,e/(e-f)))}for(let k=2;k<out.length;k++)left.push(out[0],out[k-1],out[k])}
+      }
+      tris=left
+    }
     // divide what would not follow the ground
-    const mids=new Map(),H=i=>rise(X(i),Z(i)),bent=(a,b)=>{const x=X(a),z=Z(a),u=X(b)-x,w=Z(b)-z;if(Math.abs(u)+Math.abs(w)<.7)return 0;const p=rise(x,z),q=rise(x+u,z+w);let e=0;for(const t of [.25,.5,.75])e=Math.max(e,Math.abs(rise(x+u*t,z+w*t)-p-(q-p)*t));return e>.006?Math.hypot(u,w):0}
+    const mids=new Map(),bent=(a,b)=>{const x=X(a),z=Z(a),u=X(b)-x,w=Z(b)-z;if(Math.abs(u)+Math.abs(w)<.7)return 0;const p=ground(x,z),q=ground(x+u,z+w);let e=0;for(let n=Math.max(4,Math.ceil((Math.abs(u)+Math.abs(w))/5)),i=1;i<n;i++){const t=i/n;e=Math.max(e,Math.abs(ground(x+u*t,z+w*t)-p-(q-p)*t))}return e>.006?Math.hypot(u,w):0}
     const half=(a,b)=>{const k=a<b?a*4194304+b:b*4194304+a;let m=mids.get(k);if(m===undefined)mids.set(k,m=mix(a,b,.5));return m},done=[]
-    for(const stack=tris;stack.length;){const c=stack.pop(),b=stack.pop(),a=stack.pop(),p=bent(a,b),q=bent(b,c),r_=bent(c,a);if(!p&&!q&&!r_)done.push(a,b,c);else if(p>=q&&p>=r_){const m=half(a,b);stack.push(a,m,c,m,b,c)}else if(q>=r_){const m=half(b,c);stack.push(a,b,m,a,m,c)}else{const m=half(c,a);stack.push(a,b,m,m,b,c)}}
-    // move up. The houses of 23 to 36 m stand level on their plots, only their feet follow the slope
-    const flat=(x,z)=>z<-23.4&&x>-18.55&&x<56.6?-18.55+7.51*(Math.floor((x+18.55)/7.51)+.5):z<-5.62&&z>-23.4&&x>23.1&&x<36.3?(x<29.7?26.4:33):null
-    for(let i=0;i<count;i++){const k=at(i),x=data[k],y=data[k+1],z=data[k+2],h=rise(x,z),m=flat(x,z);let dy=h;if(m!==null){const t=Math.min(1,Math.max(0,(y-.02)/.26));dy=h+(rise(m,z)-h)*t}data[k+1]=y+dy}
+    for(const stack=tris;stack.length;){const c=stack.pop(),b=stack.pop(),a=stack.pop(),low=Math.min(Y(a),Y(b),Y(c)),on=plotAt((X(a)+X(b)+X(c))/3,low,(Z(a)+Z(b)+Z(c))/3);if(on&&(on.full||low>.2)){done.push(a,b,c);continue}const p=bent(a,b),q=bent(b,c),r_=bent(c,a);if(!p&&!q&&!r_){done.push(a,b,c);continue}const A=Math.hypot(X(a)-X(b),Z(a)-Z(b)),B=Math.hypot(X(b)-X(c),Z(b)-Z(c)),C=Math.hypot(X(c)-X(a),Z(c)-Z(a));if(A>=B&&A>=C){const m=half(a,b);stack.push(a,m,c,m,b,c)}else if(B>=C){const m=half(b,c);stack.push(a,b,m,a,m,c)}else{const m=half(c,a);stack.push(a,b,m,m,b,c)}}
+    // move. A triangle goes with the plot it belongs to; the higher house shows a strip of wall above its neighbour's roof
+    const drop=new Map(),final=[],skirt=[]
+    const own=[],twin=new Map(),put=(i,p)=>{if(own[i]===undefined){own[i]=p;return i}if(own[i]===p)return i;const k=i*64+PLOTS.indexOf(p)+1;let j=twin.get(k);if(j===undefined){twin.set(k,j=mix(i,i,0));own[j]=p}return j}
+    for(let i=0;i<done.length;i+=3){
+      const t=[done[i],done[i+1],done[i+2]],cx=(X(t[0])+X(t[1])+X(t[2]))/3,cz=(Z(t[0])+Z(t[1])+Z(t[2]))/3,top=Math.max(...t.map(Y)),low=Math.min(...t.map(Y)),q_=plotAt(cx,low,cz),p=q_&&(q_.full||top>.03)?q_:null
+      const u=t.map(v=>put(v,p));final.push(...u)
+      if(p&&(top>.5||p.full))for(const q of STEPS){
+        const r_=q.a===p?q.b:q.b===p?q.a:null;if(!r_||r_.level>p.level-.02)continue
+        const get=q.axis?Z:X,other=q.axis?X:Z,near=u.map(v=>Math.abs(get(v)-q.at)<.17);if(near.every(Boolean)||near.filter(Boolean).length<2)continue
+        for(let k=0;k<3;k++){const a=u[k],b=u[(k+1)%3];if(near[k]&&near[(k+1)%3]&&Math.abs(other(a)-other(b))>.05&&(p.full||Math.min(Y(a),Y(b))>.4))skirt.push([a,b,p.level-r_.level+.03,p])}
+      }
+    }
+    // vertices that no plot claimed keep to the ground; those used by both were doubled above
+    for(const [a,b,d,p] of skirt){const c=mix(a,a,0),e=mix(b,b,0);own[c]=own[e]=p;drop.set(c,d);drop.set(e,d);for(const i of [c,e])for(let k=off[names.indexOf('color')],n=0;n<3;n++)data[at(i)+k+n]*=.72;final.push(a,b,e,a,e,c,b,a,c,b,c,e)}
+    for(let i=0;i<count;i++){const k=at(i),x=data[k],y=data[k+1],z=data[k+2],p=own[i];data[k+1]=y+lift(x,y,z,p||null)-(drop.get(i)||0)}
+    if(self.HG_LOG)console.log('reshape',key,n0,count,final.length/3)
     const fresh=new T.BufferGeometry()
     for(let q=0;q<names.length;q++){const a=new Float32Array(count*size[q]);for(let i=0;i<count;i++)for(let k=0;k<size[q];k++)a[i*size[q]+k]=data[i*W+off[q]+k];fresh.setAttribute(names[q],new T.BufferAttribute(a,size[q]))}
-    fresh.setIndex(new T.BufferAttribute(new Uint32Array(done),1));mesh.geometry=fresh;if(done.length)prepareStreet(mesh);else s.remove(mesh)
+    fresh.setIndex(new T.BufferAttribute(new Uint32Array(final),1));mesh.geometry=fresh;if(final.length)prepareStreet(mesh);else s.remove(mesh)
   }
-  for(const w of [...night.win,...night.east.win])w[1]+=rise(w[0],w[2])
-  for(const p of kitchenLights)p[1]+=rise(p[0],p[2])
+  for(const w of [...night.win,...night.rooms,...night.east.win])w[1]+=lift(w[0],Math.max(w[1],.5),w[2])
   for(const p of sideLamps)p[1]+=rise(p[0],34.98)
-  night.win=night.win.filter(([x,y,z])=>!(x>36.3&&z<-3&&z>-23.3||x>56.5&&z<-23||x>63&&z<19.99||x>41.7&&z>3&&z<40))
-  night.east.win=night.east.win.filter(([x,y,z])=>!(x>63.7&&z<19.99)).concat(westWin)
+  night.win=night.win.filter(([x,y,z])=>!(x>36.3&&z<-3&&z>-19.5||x>41.3&&z<-19||x>63&&z<19.99||x>41.7&&z>3&&z<40))
+  night.east.win=night.east.win.filter(([x,y,z])=>!(x>63.7&&z<19.99||x>36.3&&z<-3&&z>-19||x>41.3&&z<-3)).concat(westWin)
 }
 reshape()
 
@@ -6388,7 +6445,7 @@ const geo=new T.PlaneGeometry(w,l,flat?1:32,flat?1:24),attr=geo.attributes.posit
 for(let i=0;i<attr.count;i++){
  const u=attr.getX(i),v=attr.getY(i),X=x+u*Math.cos(yaw)+v*Math.sin(yaw),Z=z-u*Math.sin(yaw)+v*Math.cos(yaw);
  const ramp=sloped===2&&X> -16.36&&X< -12.12&&Z< -3.19,drive=X<2.832&&X>-3.11&&Z< -3.228&&(X<1.035||Z> -5.15)
- attr.setXYZ(i,X,sloped===2?(ramp?.1405+(-Z-4.6)*.0943:.0135):x< -20.3?.026+(-20.3-X)*.086:sloped?(drive?.137+(-Z-4.53)*.0943:Z< -3.29?.018:.007):y,Z)
+ attr.setXYZ(i,X,(sloped===2?(ramp?.1405+(-Z-4.6)*.0943:.0135):x< -20.3?.026+(-20.3-X)*.086:sloped?(drive?.137+(-Z-4.53)*.0943:Z< -3.29?.018:.007):y)+lift(X,y,Z),Z)
 }
 let m=new T.MeshBasicMaterial({map:tex.shade,transparent:true,opacity:strength,color:0x0d0d11,side:T.DoubleSide,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2})
 let o=new T.Mesh(geo,m);o.renderOrder=1;s.add(o)
@@ -6513,14 +6570,14 @@ const now=K[0].map(x=>Array.isArray(x)?[...x]:x)
 function table(e){let i=1;while(i<K.length-1&&K[i][0]<e)i++;const a=K[i-1],b=K[i],t=Math.min(1,Math.max(0,(e-a[0])/(b[0]-a[0])));for(let j=1;j<a.length;j++){if(Array.isArray(a[j]))for(let k=0;k<3;k++)now[j][k]=a[j][k]+(b[j][k]-a[j][k])*t;else now[j]=a[j]+(b[j]-a[j])*t}}
 
 // Street lamps. Sodium, on the poles that stand along each road; Jiran 2 gets the same arm on its own poles.
-const SODIUM=V3(1,.50,.115),street=[[3.74,6.3,-3.32],[-16.24,6.3,-3.32],[3.83,6.3,8.0,1],[23.72,6.3,-3.32],[-26.17,7.7,-2.06],[5.42,6.3,24.79,2],[43.7,6.3,-3.32],[-40.33,8.92,2.06],[5.42,6.3,43.13,2],[-54.49,10.14,-2.06],[-68.65,11.35,2.06],...west.lamps,...lowerLamps.map(x=>[x,6.29,57.2]),...sideLamps].map((p,i)=>({at:V3(p[0],p[1]+(i<11?rise(p[0],p[2]):0),p[2]),arm:p[3],on:19+i*.0085,level:0,color:V3(0,0,0),near:0}))
+const SODIUM=V3(1,.50,.115),street=[[3.74,6.3,-3.32],[-16.24,6.3,-3.32],[3.83,6.3,8.0,1],[23.72,6.3,-3.32],[-26.17,7.7,-2.06],[5.42,6.3,24.79,2],[43.7,6.3,-3.32],[-40.33,8.92,2.06],[5.42,6.3,43.13,2],[-54.49,10.14,-2.06],[-68.65,11.35,2.06],...west.lamps,...lowerLamps.map(x=>[x,6.29+rise(x,57.2),57.2]),...sideLamps].map((p,i)=>({at:V3(p[0],p[1]+(i<11?rise(p[0],p[2]):0),p[2]),arm:p[3],on:19+i*.0085,level:0,color:V3(0,0,0),near:0}))
 street[2].at.set(5.22,6.58,6.44)      // this pole already carries its own lamp head
 const iron=new T.MeshStandardMaterial({color:0x5d615e,roughness:.55,metalness:.5});lit(iron,'arm')
-for(const l of street)if(l.arm&&l!==street[2]){const {x,z}=l.at,X=3.83,curve=new T.CatmullRomCurve3([V3(X,5.55,z),V3(X+.42,6.12,z),V3(x-.55,6.43,z),V3(x-.2,6.44,z)]),pipe=new T.Mesh(new T.TubeGeometry(curve,14,.026,7),iron),head=new T.Mesh(new T.BoxGeometry(.72,.12,.25),iron);head.position.set(x,6.43,z)
+for(const l of street)if(l.arm&&l!==street[2]){const {x,z}=l.at,X=3.83,e=rise(x,z),curve=new T.CatmullRomCurve3([V3(X,5.55+e,z),V3(X+.42,6.12+e,z),V3(x-.55,6.43+e,z),V3(x-.2,6.44+e,z)]),pipe=new T.Mesh(new T.TubeGeometry(curve,14,.026,7),iron),head=new T.Mesh(new T.BoxGeometry(.72,.12,.25),iron);head.position.set(x,6.43+e,z)
 for(const o of [pipe,head]){const n=o.geometry.attributes.position.count;o.castShadow=o.receiveShadow=true;s.add(o)}}
 // Small lights: [x,y,z, radius of bulb, reach, colour, strength, on, off, shape]   hours run 12 to 36
 const WARM=V3(1,.70,.36),WHITE=V3(.86,1,.94),RED=V3(1,.10,.035),small=[]
-const add=(at,size,reach,color,power,on,off,shape='ball')=>small.push({at:V3(...at),size,reach,color:color.clone(),power,on,off,shape,level:0})
+const add=(at,size,reach,color,power,on,off,shape='ball')=>small.push({at:V3(at[0],at[1]+lift(...at),at[2]),size,reach,color:color.clone(),power,on,off,shape,level:0})
 night.globes.forEach((g,i)=>add(g,.172,6,WARM,1.5,18.75+(i*37%11)*.045,i%5===2?24.4:30.55))
 for(const x of [5.672,9.654])add([x,2.264,-5.767],.131,5,WARM,1.35,18.82,30.5)
 for(const x of [-6.325,-2.37])add([x,2.76,10.355],.085,6,WARM,1.7,18.9,30.6)
@@ -7082,7 +7139,7 @@ return Object.assign(M,{away,step,get near(){return near},get served(){return se
 // ---- end of the bulldog's mind
 const bulldog1403=await (async()=>{
  if(!bulldog1403Bytes)return null
- return dogBody(bulldog1403Bytes,bulldog1403Mind(),x=>PORCH1403.floor(x),{size:1.25,sink:.058,wide:1.5,sound:'assets/audio/1403-bulldog-bark.wav.deflate',takes:8,gain:2.6,near:4.2,guest:true,name:'1403 bulldog'})
+ return dogBody(bulldog1403Bytes,bulldog1403Mind(),x=>PORCH1403.floor(x)+rise(0,46),{size:1.25,sink:.058,wide:1.5,sound:'assets/audio/1403-bulldog-bark.wav.deflate',takes:8,gain:2.6,near:4.2,guest:true,name:'1403 bulldog'})
 })().catch(err=>{console.error('1403 bulldog',err);return null})
 
 // Eyelids, lashes and brows use sparse morphs on the original meshes.
@@ -9180,7 +9237,7 @@ const GUARD = {
     ['kerbA','kerbB'],['kerbB','tipB'],['tipB','gate'],['gate','corner'],['corner','back'],['back','rear']],
   ground:(x,z)=>{
     const s=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)}
-    return hillHeight(x)+.12*s((z-58.26)/.22)*(1-s((z-59.02)/.2))
+    return hillHeight(x)+.12*s((z-58.26)/.22)*(1-s((z-59.02)/.2))+rise(x,z)
   }
 }
 function guardMind(random=Math.random) {
@@ -9747,7 +9804,7 @@ if(f||d){dist+=v*Math.hypot(f,d);if(current>=0){cam.fov=58;adjust();current=-1}l
 for(let [code,remaining] of held){if(remaining<=dt)held.delete(code);else held.set(code,remaining-dt)}
 const you=redCar?.who?.()||p;if(dirty||spin)dirty=true;if(giuZai.tick(dt,you))dirty=true;if(bulldog1403?.tick(dt,you))dirty=true;if(day.tick(dt,dirty,p))dirty=true;if(lunch?.tick(day.hour,frankDt,you))dirty=true;if(biker?.tick(frankDt,you))dirty=true;if(guard?.tick(frankDt,you))dirty=true;if(dirty){cam.rotation.set(pitch,yaw,0,'YXZ');bicycle?.show();redCar?.show();sky.position.copy(cam.position);giuZai.show();bulldog1403?.show();lunch?.show();biker?.show();guard?.show();frankShadow();redCar?.mirror();r.setRenderTarget(target);r.render(s,cam);bloom.run();r.setRenderTarget(null);r.render(post,ortho);if(photo){let a=document.createElement('a');a.download='Jiran6-'+Date.now()+'.jpg';a.href=r.domElement.toDataURL('image/jpeg',.96);a.click();photo=false}dirty=false}
 queueFrame()}
-parkWest();prepareDetail();day.resetClock();day.all(cam.position);frame(0);rehearse();loading.hidden=true;hud.hidden=false;pad.hidden=false;day.panel.hidden=false;focusGame();timer=setTimeout(()=>display(0),5900)
+seatParked();parkWest();prepareDetail();day.resetClock();day.all(cam.position);frame(0);rehearse();loading.hidden=true;hud.hidden=false;pad.hidden=false;day.panel.hidden=false;focusGame();timer=setTimeout(()=>display(0),5900)
 }
 play().catch(err=>{document.getElementById('load').textContent=err.message;console.error(err)})
 
