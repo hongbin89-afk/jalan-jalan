@@ -9609,7 +9609,7 @@ function safeSpot(x,z){
  return [0,0]
 }
 function adjust(){let t=Math.tan(cam.fov*Math.PI/360);uniforms.fov.value.set(t*cam.aspect,t);cam.updateProjectionMatrix();dirty=true}
-function view(i){bicycle?.leave();redCar?.leave();let [x,y,z,a,b,f]=views[i];current=i;cam.fov=2*Math.atan(Math.tan(f*Math.PI/360)*Math.max(1,1.77778/Math.max(.95,cam.aspect)))*180/Math.PI;[x,z]=safeSpot(x,z);y+=rise(x,z);cam.position.set(x,y,z);yaw=a;if(typeof document!=='undefined')document.getElementById('outside').hidden=i!==11;pitch=b;adjust()}
+function view(i){bicycle?.leave();redCar?.leave();body.rest();let [x,y,z,a,b,f]=views[i];current=i;cam.fov=2*Math.atan(Math.tan(f*Math.PI/360)*Math.max(1,1.77778/Math.max(.95,cam.aspect)))*180/Math.PI;[x,z]=safeSpot(x,z);y+=rise(x,z);cam.position.set(x,y,z);yaw=a;if(typeof document!=='undefined')document.getElementById('outside').hidden=i!==11;pitch=b;adjust()}
 // Eco targets a 30 Hz walking cadence and avoids rendering the whole
 // display at Retina density. Full uses the original desktop settings.
 const quality = document.getElementById('quality')
@@ -9652,7 +9652,7 @@ quality.onclick=()=>{
 }
 describeQuality()
 window.addEventListener('resize',resizeGame)
-resizeGame();view(0)
+resizeGame()
 
 const canvas=r.domElement
 canvas.tabIndex=0;canvas.style.outline='none'
@@ -9672,11 +9672,12 @@ function release(code){delete keys[code]}
 window.addEventListener('keydown',e=>{
  if(e.metaKey||e.ctrlKey||e.altKey)return
  const code=keycode(e)
+ if(e.key==='0'&&!e.repeat){stop();view(15);focusGame();display(0);return}                 // C is for crouching now
  if(['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','ShiftLeft','ShiftRight'].includes(code)){
  e.preventDefault();if(!e.repeat)press(code);return}
  if(e.repeat)return
  if(/^[1-9]$/.test(e.key)){stop();view(+e.key-1);focusGame()}
- const districtView=({KeyJ:12,KeyU:13,KeyT:14,KeyC:15,KeyV:16,KeyZ:17,KeyX:18,KeyN:19,KeyM:20,KeyK:21,KeyO:22})[code]
+ const districtView=({KeyJ:12,KeyU:13,KeyT:14,KeyV:16,KeyZ:17,KeyX:18,KeyN:19,KeyM:20,KeyK:21,KeyO:22})[code]
  if(districtView!==undefined){
    e.preventDefault();stop();view(districtView);focusGame();display(0);return
  }
@@ -9824,6 +9825,205 @@ document.addEventListener('visibilitychange',()=>{
   dirty=true
   queueFrame()
 })
+// ---- A body with height: jumping, climbing over gates and walls, crouching and crawling, walking on cars and roofs.
+// On the open street the walker follows the ground map as before. Off it, feet and shoulders are tried against the
+// real surfaces of the houses, gates and cars, gathered around the walker four metres at a time.
+const body=(()=>{
+  const CELL=4,KEEP=36,WIDE=.22,FOOT=.12,GRAVITY=12.5,LEAP=.98,REACH=2.3      // LEAP: as high as a bonnet. REACH: what the hands can get hold of, above the last footing
+  const TALL={stand:1.74,crouch:1.02,crawl:.52},EYE={stand:1.676,crouch:.93,crawl:.36},PACE={stand:2.32,crouch:1.35,crawl:.72}
+  const SOFT=/^(leaf|Dracaena_emerald|New_growth|Carpet_grass|Carpet_grass_green|Ixora_red|Ixora|Bamboo|Leaves|floral|Hibiscus_print|glass_glow|Laundry_line|.*(_cotton|_towel|_linen|_pink|_print|_cloth|ettering.*|_plate|_ink))$/i,LIVING=/Rockrider|Rider|Driver|Frank|EX5|Biker|Uncle|Helmet|ulldog|GiuZai|Guard \/|Scene|Cigarette/i
+  const METAL=/^(Vios|Iswara|Wira|Camry|Kelisa|W124|Vitara|Smoked|Jazz|Corolla|Myvi|Hiace|Saga)_|^(sheet|iron|steel|lens|chrome|front\d|Steel_utility_bin|.*_iron|.*_enamel|.*_aluminium)$/,TILE=/^(tile|Terracotta_fired|.*fibre_cement)$/
+  const names=new Map(Object.entries(mats).map(([k,v])=>[v,k])),cells=new Map();let sources=null,car=null,carWhere=''
+  const LIMIT={x:-20.55,X:168.55,z:-19.5,Z:68.55}
+  // ---------------------------------------------------------------- what there is to touch
+  function collect(){
+    sources=[];s.updateMatrixWorld()
+    s.traverse(o=>{
+      if(!o.isMesh||o.isSkinnedMesh||!o.geometry.attributes.position||Array.isArray(o.material))return
+      const m=o.material,name=names.get(m)||m.name||m.type;if(m.isMeshBasicMaterial||m.isShaderMaterial||SOFT.test(name)||name==='MeshStandardMaterial'&&(m.alphaTest>0||m.transparent))return
+      let own=false;for(let q=o;q;q=q.parent){if(q===redCar?.group)own=true;if(LIVING.test(q.name||''))return;if(!q.visible&&!own)return}
+      const g=o.geometry,runs=o.streetRuns,L=runs?.levels?.at(-1),I=g.index?.array||null,whole=runs?runs.whole:I?I.length:g.attributes.position.count,blocks_=o.streetBounds?o.streetBounds.length:1
+      const c=g.attributes.color,src={o,I,P:g.attributes.position,C:c||null,tint:m.color||{r:1,g:1,b:1},kind:METAL.test(name)||own?1:TILE.test(name)?2:0,mixed:/^(solid|MeshStandardMaterial)$/.test(name),name,parts:[],own}
+      for(let b=0;b<blocks_;b++)src.parts.push(L?[L[b],L[b+1]]:o.streetBounds?[b*streetBlock,Math.min(whole,(b+1)*streetBlock)]:[0,whole])
+      for(let n=0,N=o.isInstancedMesh?o.count:1;n<N;n++){
+        const M=new T.Matrix4();if(o.isInstancedMesh)o.getMatrixAt(n,M);M.premultiply(o.matrixWorld)
+        const plain=M.equals(new T.Matrix4());let boxes=o.streetBounds;if(!boxes||o.isInstancedMesh){if(!g.boundingBox)g.computeBoundingBox();boxes=[g.boundingBox.clone().applyMatrix4(M)]}
+        sources.push({...src,M:plain?null:M.elements.slice(),boxes,parts:o.isInstancedMesh?[[0,whole]]:src.parts})
+      }
+    })
+    car=sources.filter(q=>q.own);sources=sources.filter(q=>!q.own)
+  }
+  const A=new Float64Array(9)
+  function gather(list,x0,x1,z0,z1,fresh){
+    let out=new Float32Array(9*512),kind=new Uint8Array(512),n=0
+    for(const q of list){const {P,I,C,tint,mixed}=q,M=fresh?q.o.matrixWorld.elements:q.M,arr=P.isInterleavedBufferAttribute||P.normalized?null:P.array
+      for(let b=0;b<q.parts.length;b++){
+        if(!fresh){const B=q.boxes[b];if(B.min.x>x1||B.max.x<x0||B.min.z>z1||B.max.z<z0)continue}
+        for(let i=q.parts[b][0],e=q.parts[b][1];i+2<e;i+=3){
+          const a=I?I[i]:i
+          for(let k=0;k<3;k++){const v=I?I[i+k]:i+k;let x,y,z;if(arr){x=arr[3*v];y=arr[3*v+1];z=arr[3*v+2]}else{x=P.getX(v);y=P.getY(v);z=P.getZ(v)}
+            if(M){A[3*k]=M[0]*x+M[4]*y+M[8]*z+M[12];A[3*k+1]=M[1]*x+M[5]*y+M[9]*z+M[13];A[3*k+2]=M[2]*x+M[6]*y+M[10]*z+M[14]}else{A[3*k]=x;A[3*k+1]=y;A[3*k+2]=z}}
+          if(Math.min(A[0],A[3],A[6])>x1||Math.max(A[0],A[3],A[6])<x0||Math.min(A[2],A[5],A[8])>z1||Math.max(A[2],A[5],A[8])<z0)continue
+          if(mixed){                                                        // leaves and blossoms give way
+            const ux=A[3]-A[0],uy=A[4]-A[1],uz=A[5]-A[2],vx=A[6]-A[0],vy=A[7]-A[1],vz=A[8]-A[2],nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx,area=Math.hypot(nx,ny,nz)
+            if(area<.25){const most=Math.max(Math.abs(nx),Math.abs(ny),Math.abs(nz))/Math.max(area,1e-12),R=(C?C.getX(a):1)*tint.r,G=(C?C.getY(a):1)*tint.g,B_=(C?C.getZ(a):1)*tint.b
+              if(most<.995&&(G>R*1.12&&G>B_*1.3||q.name==='solid'&&area<.03&&(Math.max(R,G)>B_*3.5&&G>R*.6||Math.max(R,G,B_)>.3&&Math.max(R,G,B_)>6*Math.min(R,G,B_))))continue}
+          }
+          if(n===kind.length){const o=new Float32Array(out.length*2),k=new Uint8Array(n*2);o.set(out);k.set(kind);out=o;kind=k}
+          out.set(A,9*n);kind[n++]=q.kind
+        }
+      }
+    }
+    return {v:out.slice(0,9*n),kind:kind.slice(0,n),n}
+  }
+  let built=0
+  function cell(i,j){const k=i*1000+j;let c=cells.get(k);if(c){cells.delete(k);cells.set(k,c);return c}
+    if(!sources)collect();const x=i*CELL,z=j*CELL;c=gather(sources,x,x+CELL,z,z+CELL);cells.set(k,c);built++;if(cells.size>KEEP)cells.delete(cells.keys().next().value);return c}
+  // the red Iswara moves about: its surfaces are taken again wherever it has been parked
+  function movable(x,z){const g=redCar?.group;if(!g)return null;const p=g.position;if(Math.hypot(p.x-x,p.z-z)>5)return null;if(!sources)collect()
+    const at=[p.x,p.y,p.z,g.rotation.y,redCar.own?.open||0].map(v=>(+v).toFixed(3)).join();if(at!==carWhere){g.updateMatrixWorld(true);carWhere=at;car.hull=gather(car,-1e9,1e9,-1e9,1e9,true)}return car.hull}
+  function around(x,z,r,f){const i0=Math.floor((x-r)/CELL),i1=Math.floor((x+r)/CELL),j0=Math.floor((z-r)/CELL),j1=Math.floor((z+r)/CELL);for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++)f(cell(i,j));const m=movable(x,z);if(m)f(m)}
+  // a polygon cut by the plane where coordinate k equals at; keeps the side given by sign
+  let P_=new Float64Array(36),Q_=new Float64Array(36)
+  function trim(n,k,at,sign){let m=0;for(let i=0;i<n;i++){const a=3*i,b=3*((i+1)%n),u=(P_[a+k]-at)*sign,w=(P_[b+k]-at)*sign;if(u>=0){Q_[m]=P_[a];Q_[m+1]=P_[a+1];Q_[m+2]=P_[a+2];m+=3}if(u>0&&w<0||u<0&&w>0){const t=u/(u-w);Q_[m]=P_[a]+(P_[b]-P_[a])*t;Q_[m+1]=P_[a+1]+(P_[b+1]-P_[a+1])*t;Q_[m+2]=P_[a+2]+(P_[b+2]-P_[a+2])*t;m+=3}}const t=P_;P_=Q_;Q_=t;return m/3}
+  let under=0                                                               // what the last footing was made of
+  // the highest surface under a foot of the given half width, not above limit
+  function footing(x,z,half,limit){let best=-1e9
+    around(x,z,half,c=>{const v=c.v;for(let i=0,o=0;i<c.n;i++,o+=9){
+      const ax=v[o],bx=v[o+3],cx=v[o+6];if(ax>x+half&&bx>x+half&&cx>x+half||ax<x-half&&bx<x-half&&cx<x-half)continue
+      const az=v[o+2],bz=v[o+5],cz=v[o+8];if(az>z+half&&bz>z+half&&cz>z+half||az<z-half&&bz<z-half&&cz<z-half)continue
+      const ay=v[o+1],by=v[o+4],cy=v[o+7];if(ay<=best&&by<=best&&cy<=best||ay>limit&&by>limit&&cy>limit)continue
+      for(let k=0;k<9;k++)P_[k]=v[o+k];let n=trim(3,0,x-half,1);if(n)n=trim(n,0,x+half,-1);if(n)n=trim(n,2,z-half,1);if(n)n=trim(n,2,z+half,-1)
+      let top=-1e9;for(let k=0;k<n;k++)top=Math.max(top,P_[3*k+1]);if(top<=limit&&top>best){best=top;under=c.kind[i]}}})
+    return best}
+  // does an upright body of radius r touch anything between heights y0 and y1? The deepest contact comes back in push
+  const push={x:0,z:0,deep:0,inside:false}
+  function touches(x,z,y0,y1,r){push.deep=0;push.inside=false
+    around(x,z,r,c=>{const v=c.v;for(let i=0,o=0;i<c.n;i++,o+=9){
+      const ax=v[o],bx=v[o+3],cx=v[o+6];if(ax>x+r&&bx>x+r&&cx>x+r||ax<x-r&&bx<x-r&&cx<x-r)continue
+      const az=v[o+2],bz=v[o+5],cz=v[o+8];if(az>z+r&&bz>z+r&&cz>z+r||az<z-r&&bz<z-r&&cz<z-r)continue
+      const ay=v[o+1],by=v[o+4],cy=v[o+7];if(ay>y1&&by>y1&&cy>y1||ay<y0&&by<y0&&cy<y0)continue
+      for(let k=0;k<9;k++)P_[k]=v[o+k];let n=3;if(Math.min(ay,by,cy)<y0)n=trim(n,1,y0,1);if(n&&Math.max(ay,by,cy)>y1)n=trim(n,1,y1,-1);if(!n)continue
+      let d=1e9,hx=0,hz=0,area=0,left=0,right=0
+      for(let k=0;k<n;k++){const a=3*k,b=3*((k+1)%n),ux=P_[b]-P_[a],uz=P_[b+2]-P_[a+2],wx=x-P_[a],wz=z-P_[a+2],l=ux*ux+uz*uz,t=l>1e-12?Math.max(0,Math.min(1,(wx*ux+wz*uz)/l)):0,px=wx-t*ux,pz=wz-t*uz,q=px*px+pz*pz;if(q<d){d=q;hx=px;hz=pz}const s_=ux*wz-uz*wx;if(s_>0)left++;else if(s_<0)right++;area+=P_[a]*P_[b+2]-P_[b]*P_[a+2]}
+      if(Math.abs(area)>1e-5&&!(left&&right)){push.inside=true;push.deep=r;return}
+      d=Math.sqrt(d);if(r-d>push.deep){push.deep=r-d;if(d>1e-6){push.x=hx/d;push.z=hz/d}else push.inside=true}}})
+    return push.deep>.002}
+  // ---------------------------------------------------------------- moving about
+  const B={free:false,feet:0,vy:0,vx:0,vz:0,air:0,pose:'stand',eye:1.676,dip:0,dipV:0,roll:0,nod:0,climb:null,from:0,ready:null,bob:0}
+  let want=0,look=0,wedged=0
+  const forward=()=>[-Math.sin(yaw),-Math.cos(yaw)]
+  const inBounds=(x,z)=>x>LIMIT.x&&x<LIMIT.X&&z>LIMIT.z&&z<LIMIT.Z
+  function wake(p){if(B.free)return;B.free=true;B.feet=raised(p.x,-p.z);B.from=B.feet;B.vy=B.vx=B.vz=0;B.air=0;B.eye=p.y-B.feet;B.safe=[p.x,B.feet,p.z];wedged=0}
+  function rest(){B.free=false;B.climb=null;B.pose='stand';B.vy=B.vx=B.vz=0;B.air=0;B.roll=B.nod=B.dip=B.dipV=0;B.eye=1.676;B.ready=null;want=0;label()}
+  const roomFor=(x,z,y,pose,r=WIDE-.02)=>!touches(x,z,y+(pose==='crawl'?.16:.3),y+TALL[pose],r)
+  // one small step sideways; slides along what is in the way
+  function shift(p,dx,dz){const low=B.feet+(B.air?.17:B.pose==='crawl'?.17:.32),top=B.feet+TALL[B.pose];touches(p.x,p.z,low,top,WIDE);const before=push.inside?WIDE:push.deep
+    let x=p.x+dx,z=p.z+dz
+    for(let n=0;n<5;n++){if(!touches(x,z,low,top,WIDE))break;if(push.inside){if(before<WIDE)return false;break}x+=push.x*(push.deep+.0005);z+=push.z*(push.deep+.0005)}
+    if(touches(x,z,low,top,WIDE)&&push.deep>Math.max(.004,before+1e-4))return false
+    if(!inBounds(x,z)||Math.hypot(x-p.x,z-p.z)>Math.hypot(dx,dz)+before+.03||footing(x,z,FOOT,B.feet+.4)<-50)return false
+    p.x=x;p.z=z;return true}
+  // ---------------------------------------------------------------- hands: is there an edge ahead that can be climbed?
+  function edge(p,least){
+    const [fx,fz]=forward(),base=B.free?B.feet:raised(p.x,-p.z),ground=B.free&&B.air?Math.min(B.from,B.feet+.9):base,most=ground+REACH
+    for(const back of [0,.14,.28,.42]){
+      const X=p.x-fx*back,Z=p.z-fz*back;if(back&&touches(X,Z,base+.35,base+1.2,WIDE-.02))break
+      for(let d=.16;d<1.2;d+=.07){
+        const x=X+fx*d,z=Z+fz*d;if(!inBounds(x,z))break
+        for(let limit=most,n=0;n<5;n++){
+          let top=footing(x,z,FOOT,limit);if(top<base+least)break
+          const pose=['stand','crouch','crawl'].find(k=>roomFor(x,z,top,k));if(!pose){limit=top-.06;continue}
+          // the middle of a narrow top, or a little way in from the edge of a wide one
+          let far=d;while(far<d+.26&&Math.abs(footing(X+fx*(far+.03),Z+fz*(far+.03),FOOT,top+.06)-top)<.05)far+=.03
+          let m=far<d+.25?(d+far)/2:d+.2;if(!roomFor(X+fx*m,Z+fz*m,top,pose))m=d
+          // nothing overhead on the way up, nothing in front on the way in
+          const low=Math.min(base+.5,top),head=top+Math.min(.95,TALL[pose]);if(touches(X,Z,low+.3>head?head-.1:Math.max(base+.5,top-.1),head,WIDE-.05)||touches(X,Z,base+.5,top,.1)){limit=top-.06;continue}
+          let free=true;for(let u=.2;u<1&&free;u+=.2)free=!touches(X+fx*m*u,Z+fz*m*u,top+(pose==='crawl'?.16:.3),top+TALL[pose==='crawl'?'crawl':'crouch'],WIDE-.05)
+          if(!free){limit=top-.06;continue}
+          return {x:X+fx*m,z:Z+fz*m,X,Z,top:footing(X+fx*m,Z+fz*m,FOOT,top+.12),pose,kind:under}
+        }
+      }
+    }
+    return null}
+  function grab(p,e){wake(p);const h=e.top-B.feet;B.climb={...e,t:0,time:.34+.36*Math.max(.3,Math.abs(h)),x0:p.x,z0:p.z,y0:B.feet,eye0:B.eye,side:Math.random()<.5?-1:1};B.vy=B.vx=B.vz=0;B.air=0;noise(e.kind,.35,true);tell(null);dirty=true}
+  function leap(p){wake(p);B.from=B.feet;B.vy=Math.sqrt(2*GRAVITY*LEAP);B.air=1e-3;B.dipV=-.5;dirty=true}
+  function jump(){const p=cam.position;if(!usable())return
+    if(B.climb)return
+    if(B.pose!=='stand'&&!B.air){if(roomFor(p.x,p.z,B.feet,'stand')){B.pose='stand';label()}else if(B.pose==='crawl'&&roomFor(p.x,p.z,B.feet,'crouch')){B.pose='crouch';label()}else if(wedged>1&&B.safe){const q=B.safe;B.low=false;grab(p,{x:q[0],z:q[2],X:p.x,Z:p.z,top:q[1],pose:'stand',kind:0});wedged=0}else tell('No room to stand up here');return}
+    if(B.air){want=.25;return}
+    const e=edge(p,LEAP+.02);if(e)grab(p,e);else leap(p)}
+  function lower(){const p=cam.position;if(!usable()||B.climb||B.air)return;wake(p);B.low=false
+    if(B.pose==='stand')B.pose='crouch';else if(B.pose==='crouch')B.pose='crawl';else if(roomFor(p.x,p.z,B.feet,'stand'))B.pose='stand';else if(roomFor(p.x,p.z,B.feet,'crouch'))B.pose='crouch';else tell('No room to stand up here')
+    label();dirty=true}
+  const usable=()=>!(bicycle&&bicycle.mode!=='parked')&&!(redCar?.E.on||redCar?.E.busy)&&!redCar?.who?.()
+  // ---------------------------------------------------------------- one picture's worth of time. True when it moved the walker itself
+  function tick(dt,k,p,spin){
+    if(!usable()){if(B.free)rest();return false}
+    want=Math.max(0,want-dt)
+    if((look-=dt)<0&&!B.climb){look=.22;const e=!B.air&&B.pose==='stand'?edge(p,LEAP+.02):null;if(!!e!==!!B.ready){B.ready=e;label()}}
+    if(!B.free)return false
+    if(current>=0){cam.fov=58;adjust();current=-1}
+    const ahead=k('KeyW')-k('KeyS')+k('ArrowUp')-k('ArrowDown')+(joystick?.[4]||0),across=k('KeyD')-k('KeyA')+(joystick?.[3]||0)
+    if(B.climb){const c=B.climb;c.t+=dt;const u=Math.min(1,c.t/c.time),up=Math.min(1,u/.72),in_=Math.max(0,(u-.5)/.5),e1=up*up*(3-2*up),e2=in_*in_*(3-2*in_)
+      // first in front of the edge, then up hand over hand, then over it
+      const s_=Math.min(1,u/.2),bx=c.x0+(c.X-c.x0)*s_,bz=c.z0+(c.Z-c.z0)*s_
+      p.x=bx+(c.x-bx)*e2;p.z=bz+(c.z-bz)*e2;B.feet=c.y0+(c.top-c.y0)*e1;const low=c.pose==='stand'?.95:EYE[c.pose];B.eye=u<.72?c.eye0+(low-c.eye0)*e1:low+(EYE[c.pose]-low)*((u-.72)/.28)**2
+      B.roll=c.side*.05*Math.sin(u*Math.PI*2)*(1-u*.4);B.nod=-.13*Math.sin(Math.PI*Math.min(1,u*1.15))
+      if(u===1){B.pose=c.pose;B.low=c.pose!=='stand';B.climb=null;B.from=B.feet;B.eye=EYE[c.pose];B.roll=B.nod=0;B.dipV=-.35;label()}
+      p.y=B.feet+B.eye;dirty=true;return true}
+    const run=k('ShiftLeft')||k('ShiftRight'),pace=B.pose==='stand'&&run?4.84:PACE[B.pose],far=Math.max(1,Math.hypot(ahead,across)),sx=(across*Math.cos(yaw)-ahead*Math.sin(yaw))/far*pace,sz=-(ahead*Math.cos(yaw)+across*Math.sin(yaw))/far*pace
+    const grip=B.air?1-Math.exp(-dt*2.6):1-Math.exp(-dt*16);if(!B.air||ahead||across){B.vx+=(sx-B.vx)*grip;B.vz+=(sz-B.vz)*grip}
+    const way=Math.hypot(B.vx,B.vz)*dt,x0=p.x,z0=p.z,y0=B.feet
+    for(let n=Math.max(1,Math.ceil(Math.max(way/.07,B.air?Math.abs(B.vy)*dt/.09:0))),h=dt/n;n>0;n--){
+      if(way>1e-5&&!shift(p,B.vx*h,B.vz*h)&&!shift(p,B.vx*h,0))shift(p,0,B.vz*h)
+      if(B.air){
+        B.air+=h;const was=B.feet;B.vy-=GRAVITY*h;let y=B.feet+B.vy*h
+        if(B.vy>0&&touches(p.x,p.z,y+TALL[B.pose]-.12,y+TALL[B.pose],WIDE*.75)){y=was;B.vy=0}
+        const floor=footing(p.x,p.z,FOOT,Math.max(was,y)+.17)
+        if(floor>=y&&(B.vy<=1.2||floor>y+.02&&B.vy<2.4)){const fall=Math.max(0,-B.vy);B.feet=floor;B.vy=0;B.air=0;B.from=floor;B.dipV-=Math.min(3.4,.35+fall*.42);noise(under,Math.min(1,.25+fall*.1));if(B.ready===null)look=0}
+        else B.feet=y
+      }else{
+        const floor=footing(p.x,p.z,FOOT,B.feet+(B.pose==='crawl'?.18:.33))
+        if(floor>B.feet-.36)B.feet=floor;else{B.air=1e-3;B.vy=0;B.from=B.feet}
+        if(!B.air)B.from=B.feet
+      }
+    }
+    if(B.air&&B.feet<raised(p.x,-p.z)-4){const [x,z]=safeSpot(p.x,p.z);p.x=x;p.z=z;p.y=1.676+raised(x,-z);rest();dirty=true;return true}      // should the ground ever be missing
+    if(B.air&&(want||keys.Space)&&B.air>.12){const e=edge(p,.55);if(e){want=0;grab(p,e);return true}}
+    if(B.low&&B.pose!=='stand'&&roomFor(p.x,p.z,B.feet,'stand')){B.pose='stand';B.low=false;label()}      // squeezed in under something: up again as soon as there is room
+    const gone=Math.hypot(p.x-x0,p.z-z0);if(!B.air)dist+=gone
+    // wedged in while crawling: Space backs out to where one last stood upright
+    if(B.pose==='stand'){wedged=0;if(!B.air)B.safe=[p.x,B.feet,p.z]}else if(gone>pace*dt*.3)wedged=Math.max(0,wedged-dt*2);else if(ahead||across){const was=wedged;wedged+=dt;if(was<=1.4&&wedged>1.4&&!roomFor(p.x,p.z,B.feet,'crouch'))tell(phone?'Stuck? STAND backs you out':'Stuck? Space　backs you out')}
+    // eyes: follow the feet softly over steps, sink a little on landing, rise and fall with the pose
+    if(!B.air)B.eye-=Math.max(-.4,Math.min(.4,B.feet-y0));B.eye+=(EYE[B.pose]-B.eye)*(1-Math.exp(-dt*(B.air?5:11)))
+    const a=-170*B.dip-22*B.dipV;B.dipV+=a*dt;B.dip=Math.max(-.42,Math.min(.1,B.dip+B.dipV*dt))
+    const y=B.feet+B.eye+B.dip+(B.air?0:(B.pose==='crawl'?.022:.019)*Math.sin((B.pose==='stand'?9:12)*dist));B.roll=B.pose==='crawl'&&!B.air?.022*Math.sin(6*dist):B.roll*Math.exp(-dt*9)
+    if(Math.abs(y-p.y)>2e-4||gone>1e-4)dirty=true;p.y=y
+    // back on the open street: the ground map takes over again
+    if(!B.air&&B.pose==='stand'&&Math.abs(B.eye-1.676)<.02&&Math.abs(B.dip)<.006&&clear(p.x,p.z)&&Math.abs(raised(p.x,-p.z)-B.feet)<.1){rest()}
+    return true}
+  // ---------------------------------------------------------------- sounds: a thud, a hollow ring on metal, a clack on roof tiles
+  function noise(kind,loud,scrape){const audio=day.audio;if(!audio||audio.c.state!=='running')return;const {c,out}=audio,t=c.currentTime+.01,b=c.createBuffer(1,c.sampleRate*.4,c.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.exp(-i/c.sampleRate*(scrape?9:26))
+    const n=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();n.buffer=b;f.type=scrape?'bandpass':'lowpass';f.frequency.value=scrape?900:kind===2?1500:kind?620:330;g.gain.value=loud*(scrape?.16:.55);n.connect(f).connect(g).connect(out);n.start(t)
+    if(kind===1)for(const [hz,v,len] of [[96,.34,.30],[171,.16,.22],[263,.07,.16]]){const o=c.createOscillator(),e=c.createGain();o.frequency.setValueAtTime(hz*1.08,t);o.frequency.exponentialRampToValueAtTime(hz,t+.08);e.gain.setValueAtTime(loud*v*(scrape?.4:1),t);e.gain.exponentialRampToValueAtTime(.0008,t+len);o.connect(e).connect(out);o.start(t);o.stop(t+len+.05)}}
+  // ---------------------------------------------------------------- keys, and two buttons for the thumb
+  const css=document.createElement('style');css.textContent='.move{position:absolute;z-index:2;right:10px;width:66px;height:52px;margin:0;padding:0;border:1px solid #ffffff48;border-radius:9px;background:#111614af;font-size:11px;letter-spacing:.6px;color:#f6d8a3;touch-action:none;user-select:none;-webkit-user-select:none}.move.down,.move.hot{border-color:#f0cf97}.move.down{background:#c5934e;color:#000}#jumpB{bottom:246px}#lowB{bottom:186px}@media(max-height:490px){#jumpB{bottom:46px}#lowB{bottom:46px;right:84px}}#bodyNote{position:absolute;z-index:2;left:50%;bottom:26px;transform:translateX(-50%);font-size:12px;color:#fffd;background:#131512a0;border-radius:6px;padding:7px 12px;white-space:nowrap;pointer-events:none;transition:opacity .35s;opacity:0}@media(max-width:720px){#bodyNote{bottom:170px}}';document.head.append(css)
+  const jumpB=document.createElement('button'),lowB=document.createElement('button'),note_=document.createElement('div');jumpB.id='jumpB';lowB.id='lowB';note_.id='bodyNote';jumpB.className=lowB.className='move';jumpB.hidden=lowB.hidden=true;document.body.append(jumpB,lowB,note_)
+  let noteTimer,told=0
+  function tell(text){clearTimeout(noteTimer);if(!text){note_.style.opacity=0;return}note_.textContent=text;note_.style.opacity=1;noteTimer=setTimeout(()=>note_.style.opacity=0,1900)}
+  function label(){const a=B.pose!=='stand'?'STAND':B.ready?'CLIMB':'JUMP',b=B.pose==='stand'?'CROUCH':B.pose==='crouch'?'CRAWL':'STAND';if(jumpB.textContent!==a)jumpB.textContent=a;if(lowB.textContent!==b)lowB.textContent=b;jumpB.classList.toggle('hot',a==='CLIMB');if(a==='CLIMB'&&!phone&&told<6&&mode!==-1){told++;tell('Space　climb')}}
+  function buttons(){const off=!phone||mode===-1||!usable();if(jumpB.hidden!==off)jumpB.hidden=lowB.hidden=off}
+  label()
+  const press_=(b,f,code)=>{b.onpointerdown=e=>{e.preventDefault();focusGame();try{b.setPointerCapture(e.pointerId)}catch(x){}b.classList.add('down');if(code)keys[code]=1;f()};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>{if(code)delete keys[code];b.classList.remove('down')};b.onclick=e=>{if(e.detail===0)f()}}
+  press_(jumpB,jump,'Space');press_(lowB,lower)
+  window.addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey||!usable())return
+    if(e.code==='Space'){e.preventDefault();if(!e.repeat){keys.Space=1;jump()}}
+    else if((e.code==='KeyC'||e.key==='c'||e.key==='C')){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)lower()}},true)
+  window.addEventListener('keyup',e=>{if(e.code==='Space')e.preventDefault()},true)
+  return Object.assign(B,{tick,rest,jump,lower,buttons,edge,footing,touches,roomFor,shift,cells,wake,get aloft(){return B.free&&B.feet>raised(cam.position.x,-cam.position.z)+.45},get built(){return built},limit:LIMIT})
+})()
+const FAR=new T.Vector3(0,-500,0),yonder=new T.Vector3()
 function frame(t){
   if(document.hidden)return
   // Retain fractional time at 60/90/120 Hz. Never render catch-up frames.
@@ -9838,15 +10038,21 @@ function frame(t){
 const frankDt=frankTime==null?0:Math.max(0,Math.min(.35,(t-frankTime)/1000))
 frankTime=t
 let dt=Math.min(.064,(t-last)/1000),k=a=>(keys[a]||held.has(a))?1:0,p=cam.position;last=t
-const cycling=bicycle?.tick(dt,k,p)||0,incar=redCar&&!cycling?redCar.tick(dt,k,p):0,heard=redCar?.sounds(p),riding=cycling||Math.max(0,incar);if(riding>1||incar<0)dirty=true
-if(!riding&&!clear(p.x,p.z)){const [x,z]=safeSpot(p.x,p.z);p.x=x;p.z=z;dirty=true}
+const aloft=body.aloft,cycling=bicycle?.tick(dt,k,aloft?FAR:p)||0,incar=redCar&&!cycling?redCar.tick(dt,k,aloft?FAR:p):0,heard=redCar?.sounds(p),riding=cycling||Math.max(0,incar);if(riding>1||incar<0)dirty=true
+const own=!riding&&body.tick(dt,k,p);body.buttons()
+if(!riding&&!own&&!body.free&&!clear(p.x,p.z)){const [x,z]=safeSpot(p.x,p.z);p.x=x;p.z=z;dirty=true}
 let spin=riding?0:k('ArrowLeft')-k('ArrowRight');yaw+=spin*dt*1.59
 let f=riding?0:k('KeyW')-k('KeyS')+k('ArrowUp')-k('ArrowDown')+(joystick?.[4]||0),d=riding?0:k('KeyD')-k('KeyA')+(joystick?.[3]||0),v=dt*((k('ShiftLeft')||k('ShiftRight'))?4.84:2.32)/Math.max(1,Math.hypot(f,d))
-if(f||d){dist+=v*Math.hypot(f,d);if(current>=0){cam.fov=58;adjust();current=-1}let x=p.x+v*(d*Math.cos(yaw)-f*Math.sin(yaw)),z=p.z-v*(f*Math.cos(yaw)+d*Math.sin(yaw));if(clear(x,p.z))p.x=x;if(clear(p.x,z))p.z=z;{const y=1.676+raised(p.x,-p.z)+.019*Math.sin(9*dist),e=y-p.y;p.y=Math.abs(e)>.5||Math.abs(e)<.03?y:p.y+Math.sign(e)*Math.max(.03,Math.abs(e)*Math.min(1,dt*13))}dirty=true}
+if((f||d)&&!own){dist+=v*Math.hypot(f,d);if(current>=0){cam.fov=58;adjust();current=-1}let x=p.x+v*(d*Math.cos(yaw)-f*Math.sin(yaw)),z=p.z-v*(f*Math.cos(yaw)+d*Math.sin(yaw));if(clear(x,p.z))p.x=x;if(clear(p.x,z))p.z=z;{const y=1.676+raised(p.x,-p.z)+.019*Math.sin(9*dist),e=y-p.y;p.y=Math.abs(e)>.5||Math.abs(e)<.03?y:p.y+Math.sign(e)*Math.max(.03,Math.abs(e)*Math.min(1,dt*13))}dirty=true}
 for(let [code,remaining] of held){if(remaining<=dt)held.delete(code);else held.set(code,remaining-dt)}
-const you=redCar?.who?.()||p;if(dirty||spin)dirty=true;if(giuZai.tick(dt,you))dirty=true;if(bulldog1403?.tick(dt,you))dirty=true;if(day.tick(dt,dirty,p))dirty=true;if(lunch?.tick(day.hour,frankDt,you))dirty=true;if(biker?.tick(frankDt,you))dirty=true;if(guard?.tick(frankDt,you))dirty=true;if(dirty){cam.rotation.set(pitch,yaw,0,'YXZ');bicycle?.show();redCar?.show();sky.position.copy(cam.position);giuZai.show();bulldog1403?.show();lunch?.show();biker?.show();guard?.show();frankShadow();redCar?.mirror();r.setRenderTarget(target);r.render(s,cam);bloom.run();r.setRenderTarget(null);r.render(post,ortho);if(photo){let a=document.createElement('a');a.download='Jiran6-'+Date.now()+'.jpg';a.href=r.domElement.toDataURL('image/jpeg',.96);a.click();photo=false}dirty=false}
+const you=redCar?.who?.()||(body.aloft?yonder.copy(p):p);if(dirty||spin)dirty=true;if(giuZai.tick(dt,you))dirty=true;if(bulldog1403?.tick(dt,you))dirty=true;if(day.tick(dt,dirty,p))dirty=true;if(lunch?.tick(day.hour,frankDt,you))dirty=true;if(biker?.tick(frankDt,you))dirty=true;if(guard?.tick(frankDt,you))dirty=true;if(dirty){cam.rotation.set(Math.max(-1.5,Math.min(1.5,pitch+body.nod)),yaw,body.roll,'YXZ');bicycle?.show();redCar?.show();sky.position.copy(cam.position);giuZai.show();bulldog1403?.show();lunch?.show();biker?.show();guard?.show();frankShadow();redCar?.mirror();r.setRenderTarget(target);r.render(s,cam);bloom.run();r.setRenderTarget(null);r.render(post,ortho);if(photo){let a=document.createElement('a');a.download='Jiran6-'+Date.now()+'.jpg';a.href=r.domElement.toDataURL('image/jpeg',.96);a.click();photo=false}dirty=false}
 queueFrame()}
-seatParked();parkWest();prepareDetail();
+seatParked();parkWest();
+// Flat concrete overhead - porch roofs, parapets, wall tops - has had years of rain and sun on it, seen now that one can stand there.
+for(const o of s.children){const g=o.geometry,c=g?.attributes.color,n=g?.attributes.normal,p=g?.attributes.position;if(!o.isMesh||!o.streetBounds||!c||!/^(plaster|stucco|slab|blocks|cement|paint|.*_render)$/.test(Object.keys(mats).find(k=>mats[k]===o.material)||o.name.split(' / ').pop()))continue
+  let any=false;for(let i=0;i<c.count;i++)if(n.getY(i)>.96&&p.getY(i)>rise(p.getX(i),p.getZ(i))+2.15){const k=c.getX(i)*.3+c.getY(i)*.6+c.getZ(i)*.1,m=Math.min(1,.34/Math.max(k,.01));if(m<1){c.setXYZ(i,(c.getX(i)*.55+k*.45)*m,(c.getY(i)*.55+k*.45)*m,(c.getZ(i)*.55+k*.45)*m*.93);any=true}}
+  if(any)c.needsUpdate=true}
+prepareDetail();view(0);
 HG.stage(.86,.2,'Letting the light in');await turn()
 await warmUp(k=>HG.show(.86+.12*k,.1))
 HG.show(1,.5);await turn()
